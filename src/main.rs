@@ -1,10 +1,8 @@
 mod about;
 mod api;
 mod catalogue;
-#[allow(dead_code)]
 mod covers;
 mod data;
-#[allow(dead_code)]
 mod edits;
 mod pages;
 mod purge;

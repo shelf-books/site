@@ -1,5 +1,5 @@
 use crate::about::About;
-use crate::data::{FactKind, Kind, Snapshot};
+use crate::data::{Edit, FactKind, Kind, Snapshot};
 use books::isbn::{isbn_key, isbn10, isbn13};
 use books::search::Query;
 use books::words::tokenize;
@@ -402,6 +402,8 @@ const MIN_SIMILARITY: f32 = 0.2;
 const RANK_DAMPING: f64 = 10.0;
 const FIRST_LIBRARY_NUMBER: u32 = 500_000_000;
 const NO_IMAGE: &str = "none";
+const SERIES_HITS: usize = 20;
+pub const ADDED: u32 = 4_000_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sort {
@@ -914,6 +916,9 @@ impl Snapshot {
     }
 
     pub fn book(&self, number: u32) -> Book {
+        if let Some(added) = number.checked_sub(ADDED) {
+            return self.added_book(added);
+        }
         let (edition, card) = self.card(number);
         let authors = self.authors(edition, &card).into_iter().map(|(index, name)| {
             AuthorRef { id: self.author_number(index), name: name.to_string() }
@@ -935,6 +940,65 @@ impl Snapshot {
             }),
             cover_path,
         }
+    }
+
+    pub fn added_book(&self, number: u32) -> Book {
+        let edits = self.edits(Kind::New, number).filter(|edit| !edit.removed);
+        let edits: Vec<&Edit> = edits.collect();
+        let values = |field: &'static str| {
+            let fitting = edits.iter().filter(move |edit| edit.field == field);
+            fitting.map(|edit| edit.value.as_str())
+        };
+        let first = |field| values(field).next().unwrap_or_default();
+        let authors = values("author").map(|name| AuthorRef {
+            id: self
+                .books
+                .author_of_name(name)
+                .map_or(0, |index| self.author_number(index)),
+            name: name.to_string(),
+        });
+        let (id, language) = (ADDED + number, first("language"));
+        let has_cover = !first("cover").is_empty();
+        Book {
+            id,
+            language: language.to_string(),
+            title: first("title").to_string(),
+            authors: authors.collect(),
+            year: first("first_published").parse().ok(),
+            cover: has_cover,
+            cover_path: has_cover.then(|| format!("/b/{id}/{language}")),
+            ..Book::default()
+        }
+    }
+
+    fn accepts_added(&self, filter: &Filter, book: &Book) -> bool {
+        let year = book.year.map_or(0, |year| year as u16);
+        filter.language.is_none_or(|language| self.books.code(language) == book.language)
+            && filter.cover.is_none_or(|wanted| book.cover == wanted)
+            && filter.years.contains(&year)
+            && filter.author.is_none()
+            && filter.tags.is_none()
+    }
+
+    fn found_added(&self, query: &str, accepts: impl Fn(&Book) -> bool) -> [Vec<u32>; 2] {
+        let wanted = tokenize(query);
+        let mut found = [Vec::new(), Vec::new()];
+        let Some((last, others)) = wanted.split_last() else { return found };
+        for number in self.edits.new_books() {
+            let book = self.added_book(number);
+            let title = tokenize(&book.title);
+            let names = book.authors.iter().flat_map(|author| tokenize(&author.name));
+            let known: Vec<String> = title.iter().cloned().chain(names).collect();
+            let has_words = known.iter().any(|word| word.starts_with(last.as_str()))
+                && others.iter().all(|word| known.contains(word));
+            if !has_words || !accepts(&book) {
+                continue;
+            }
+            let is_whole =
+                !title.is_empty() && title.iter().all(|word| wanted.contains(word));
+            found[usize::from(!is_whole)].push(ADDED + number);
+        }
+        found
     }
 
     fn list(&self, numbers: &[u32]) -> Vec<Book> {
@@ -1076,25 +1140,69 @@ impl Snapshot {
         edited.unwrap_or_else(|| self.books.series_name(series))
     }
 
-    pub fn series_of(&self, edition: &BookEdition) -> Option<SeriesOf<'_>> {
+    fn series_edit(&self, id: u32, code: &str) -> Option<&Edit> {
+        let edits = self.edits(Kind::Work, id);
+        let edits = edits.filter(|edit| edit.field == "series" && !edit.removed);
+        let fitting = edits.filter(|edit| [code, ""].contains(&edit.language.as_str()));
+        fitting.max_by_key(|edit| !edit.language.is_empty())
+    }
+
+    fn volume_place(&self, edition: &BookEdition) -> Option<(&str, u32)> {
+        let (id, code) = (self.id(edition), self.code(edition));
+        if let Some(edit) = self.series_edit(id, code) {
+            return Some((&edit.value, edit.detail.parse().unwrap_or(0)));
+        }
         let series = edition.series()?;
-        let volumes = self.books.volumes(series);
-        let shown = volumes.iter().map(|&[position, group]| {
-            (position, self.books.shown(group, Some(edition.language)))
-        });
         let name = self.series_name(series, edition.language);
-        let is_removed = self.removes(
-            Kind::Work,
-            self.id(edition),
-            "series",
-            self.code(edition),
-            name,
-        );
-        (!is_removed).then(|| SeriesOf {
-            name,
-            id: self.books.id(volumes[0][1]),
-            position: edition.position,
-            volumes: shown.collect(),
+        let is_removed = |name| self.removes(Kind::Work, id, "series", code, name);
+        let is_gone = is_removed(name) || is_removed(self.books.series_name(series));
+        (!is_gone).then_some((name, edition.position))
+    }
+
+    fn names_series(&self, series: u32, language: u8, name: &str) -> bool {
+        let name = name.to_lowercase();
+        let names = [self.books.series_name(series), self.series_name(series, language)];
+        names.iter().any(|known| known.to_lowercase() == name)
+    }
+
+    fn series_named(&self, name: &str, language: u8) -> Option<u32> {
+        let query = Query::new(&self.books, name);
+        let hits = query.search(SERIES_HITS, |_, edition| edition.series().is_some());
+        let series =
+            hits.iter().filter_map(|hit| self.books.edition(hit.edition).series());
+        series.into_iter().find(|&series| self.names_series(series, language, name))
+    }
+
+    pub fn series_of(&self, edition: &BookEdition) -> Option<SeriesOf<'_>> {
+        let (name, position) = self.volume_place(edition)?;
+        let language = edition.language;
+        let own = edition.series().filter(|&own| self.names_series(own, language, name));
+        let series = own.or_else(|| self.series_named(name, language))?;
+        let is_named = |name: &str| self.names_series(series, language, name);
+        let code = self.code(edition);
+        let added = self.edits.volumes().into_iter().filter(|(_, edit)| {
+            is_named(&edit.value) && [code, ""].contains(&edit.language.as_str())
+        });
+        let added = added.filter_map(|(id, _)| self.books.group(id));
+        let known = self.books.volumes(series).iter().map(|&[_, group]| group);
+        let mut volumes: Vec<(u32, u32)> = Vec::new();
+        for number in
+            known.chain(added).map(|group| self.books.shown(group, Some(language)))
+        {
+            let volume = self.books.edition(number);
+            let is_merged = self.edits.merged_into(Kind::Work, self.id(volume)).is_some();
+            let place = self.volume_place(volume).filter(|&(name, _)| is_named(name));
+            let is_known = volumes.iter().any(|&(_, known)| known == number);
+            if let Some((_, position)) = place.filter(|_| !is_merged && !is_known) {
+                volumes.push((position, number));
+            }
+        }
+        volumes.sort_by_key(|&(position, _)| (position == 0, position));
+        (!volumes.is_empty()).then(|| SeriesOf {
+            name: self.series_name(series, language),
+            id: self.books.id(self.books.volumes(series)[0][1]),
+            position,
+            volumes,
         })
     }
 
@@ -1189,7 +1297,7 @@ impl Snapshot {
     pub fn named_authors(&self, found: &[u32], query: &str) -> Vec<(u32, &str)> {
         let wanted = tokenize(query);
         let mut authors: Vec<(u32, &str)> = Vec::new();
-        for &number in found {
+        for &number in found.iter().filter(|&&number| number < ADDED) {
             let (edition, card) = self.card(number);
             for (author, name) in self.authors(edition, &card) {
                 let is_known = authors.iter().any(|(known, _)| *known == author);
@@ -1211,6 +1319,37 @@ impl Snapshot {
             Query::new(&self.books, query).search(wanted, |_, edition| accepts(edition));
         hits.iter().map(|hit| hit.edition).collect()
     }
+
+    fn found_with_added(
+        &self,
+        query: &str,
+        wanted: usize,
+        accepts: impl Fn(&BookEdition) -> bool,
+        accepts_added: impl Fn(&Book) -> bool,
+    ) -> Vec<u32> {
+        let [mut found, partial] = self.found_added(query, accepts_added);
+        found.extend(self.found(query, wanted, accepts));
+        found.extend(partial);
+        found.truncate(wanted);
+        found
+    }
+
+    fn isbn_number(&self, key: u32) -> Option<u32> {
+        if let Some(id) = self.edits.book_of(&isbn13(key)) {
+            let group = self.books.group(self.current_work(id)?)?;
+            return Some(self.books.shown(group, None));
+        }
+        let has_isbn = |number: &u32| {
+            let mut edits = self.edits(Kind::New, *number);
+            edits.any(|edit| {
+                edit.field == "isbn"
+                    && !edit.removed
+                    && isbn_key(&edit.value) == Some(key)
+            })
+        };
+        let added = self.edits.new_books().into_iter().find(has_isbn);
+        added.map(|number| ADDED + number).or_else(|| self.books.isbn(key))
+    }
 }
 
 impl Snapshot {
@@ -1222,16 +1361,25 @@ impl Snapshot {
             return Ok(self.page(self.browse(&filter), paging));
         }
         let wanted = paging.0.saturating_add(paging.1).saturating_add(1).min(MAX_BOOKS);
-        let found = self.found(query, wanted, |edition| self.accepts(&filter, edition));
+        let found = self.found_with_added(
+            query,
+            wanted,
+            |edition| self.accepts(&filter, edition),
+            |book| self.accepts_added(&filter, book),
+        );
         Ok(self.page(found.into_iter(), paging))
     }
 
     pub fn suggest(&self, query: &str, options: Options) -> Answer<Vec<Suggestion>> {
         let language = self.wanted_language(&options)?;
         let query = query.trim_start();
-        let found = self.found(query, SUGGESTED_BOOKS, |edition| {
-            language.is_none_or(|wanted| edition.language == wanted)
-        });
+        let code = language.map(|language| self.books.code(language));
+        let found = self.found_with_added(
+            query,
+            SUGGESTED_BOOKS,
+            |edition| language.is_none_or(|wanted| edition.language == wanted),
+            |book| code.is_none_or(|code| code == book.language),
+        );
         let authors =
             self.named_authors(&found, query).into_iter().take(SUGGESTED_AUTHORS);
         let authors = authors.map(|(author, name)| Suggestion {
@@ -1313,7 +1461,7 @@ impl Snapshot {
 
     pub fn isbn(&self, isbn: &str) -> Answer<Book> {
         let key = isbn_key(isbn).ok_or_else(|| Error::invalid("not a valid ISBN"))?;
-        let found = self.books.isbn(key).ok_or_else(|| Error::not_found("ISBN"))?;
+        let found = self.isbn_number(key).ok_or_else(|| Error::not_found("ISBN"))?;
         Ok(self.book(found))
     }
 
@@ -1324,7 +1472,7 @@ impl Snapshot {
                 found.invalid.push(isbn.to_string());
                 continue;
             };
-            match self.books.isbn(key) {
+            match self.isbn_number(key) {
                 Some(number) => found
                     .results
                     .push(IsbnMatch { isbn: isbn13(key), book: self.book(number) }),

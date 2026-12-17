@@ -267,7 +267,7 @@ async fn new_books_get_numbers_and_merges_lead_to_the_one_that_stays() {
     assert_eq!(status, 200, "{answer}");
     assert_eq!(answer["links"], json!(["/n/1001"]));
     let overlay = test.edits.overlay();
-    assert_eq!(overlay.new_books().collect::<Vec<_>>(), [1001]);
+    assert_eq!(overlay.new_books(), [1001]);
 
     let known = json!([
         new("title", "Harbour Lights"),
@@ -306,7 +306,8 @@ fn overlays_replace_and_remove_and_follow_merges() {
     let values = overlay.about(WORK, 5).filter(|edit| edit.field == "main_character");
     let values: Vec<&str> = values.map(|edit| edit.value.as_str()).collect();
     assert_eq!(values, ["Mira Tollander", "Olaf Dahlberg"]);
-    assert!(overlay.removes(&edit(5, "main_character", "", "Emil Falk")));
+    let mut shown = overlay.edits(Kind::Work, 5).iter();
+    assert!(shown.any(|edit| edit.removed && edit.value == "Emil Falk"));
     assert_eq!(overlay.merged_into(Kind::Work, 5), Some(7));
     assert_eq!(overlay.merged_into(Kind::Work, 8), None, "a circle leads nowhere");
     assert_eq!(overlay.version(), 3);

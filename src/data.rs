@@ -19,6 +19,7 @@ pub enum Kind {
     Author,
     Series,
     Edition,
+    New,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -39,6 +40,18 @@ pub trait Overlay: Send + Sync {
 
     fn version(&self) -> u64 {
         0
+    }
+
+    fn new_books(&self) -> Vec<u32> {
+        Vec::new()
+    }
+
+    fn book_of(&self, _isbn: &str) -> Option<u32> {
+        None
+    }
+
+    fn volumes(&self) -> Vec<(u32, &Edit)> {
+        Vec::new()
     }
 }
 

@@ -239,6 +239,7 @@ fn kind(name: &str) -> Option<Kind> {
         AUTHOR => Some(Kind::Author),
         SERIES => Some(Kind::Series),
         EDITION => Some(Kind::Edition),
+        NEW => Some(Kind::New),
         _ => None,
     }
 }
@@ -301,12 +302,6 @@ impl Overlay {
         self.added.range(kinds).flat_map(|(_, edits)| edits)
     }
 
-    pub fn new_books(&self) -> impl Iterator<Item = u32> {
-        let kinds = target(NEW, 0)..=target(NEW, u32::MAX);
-        let books = self.added.range(kinds).rev().filter(|(_, edits)| !edits.is_empty());
-        books.map(|((_, id), _)| *id)
-    }
-
     pub fn text(&self, kind: &str, id: u32, field: &str, language: &str) -> Option<&str> {
         let mut edits = self.about(kind, id);
         let found = edits.find(|edit| edit.field == field && edit.language == language);
@@ -321,14 +316,6 @@ impl Overlay {
             found = further;
         }
         None
-    }
-
-    pub fn removes(&self, edit: &Edit) -> bool {
-        self.removed.contains_key(&(place(edit), normalized(&edit.value)))
-    }
-
-    pub fn book_of(&self, isbn: &str) -> Option<u32> {
-        self.all(EDITION).find(|edit| edit.edition == isbn).map(|edit| edit.id)
     }
 }
 
@@ -348,6 +335,24 @@ impl data::Overlay for Overlay {
 
     fn version(&self) -> u64 {
         self.version
+    }
+
+    fn new_books(&self) -> Vec<u32> {
+        let kinds = target(NEW, 0)..=target(NEW, u32::MAX);
+        let books = self.added.range(kinds).rev().filter(|(_, edits)| !edits.is_empty());
+        books.map(|((_, id), _)| *id).collect()
+    }
+
+    fn book_of(&self, isbn: &str) -> Option<u32> {
+        let mut edits = self.all(EDITION);
+        edits.find(|edit| edit.edition == isbn).map(|edit| edit.id)
+    }
+
+    fn volumes(&self) -> Vec<(u32, &data::Edit)> {
+        let works = self.shown.iter().filter(|((kind, _), _)| *kind == Kind::Work);
+        let edits =
+            works.flat_map(|((_, id), edits)| edits.iter().map(move |edit| (*id, edit)));
+        edits.filter(|(_, edit)| edit.field == SERIES && !edit.removed).collect()
     }
 }
 

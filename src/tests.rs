@@ -420,3 +420,53 @@ async fn edits_are_compacted_only_when_the_catalogue_itself_shows_them() {
     assert!(shows_unedited(&data, &edits, &title(&original)));
     std::fs::remove_dir_all(directory).ok();
 }
+
+#[test]
+fn reader_edits_reach_search_isbn_and_series() {
+    use crate::edits::{EDITION, Edit, NEW, Overlay, SERIES, WORK};
+    use crate::views::ADDED;
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    let plain = Snapshot::new(books.clone(), None, Arc::new(NoEdits));
+    let shown = |id| books.shown(books.group(id).expect("work"), None);
+    let name =
+        plain.series_of(books.edition(shown(10))).expect("series").name.to_string();
+    let edit = |kind: &str, id: u32, field: &str, value: &str| Edit {
+        kind: kind.into(),
+        id,
+        field: field.into(),
+        value: value.into(),
+        ..Edit::default()
+    };
+    let edits = [
+        edit(NEW, 1001, "title", "The Lantern Keeper"),
+        edit(NEW, 1001, "author", "Olaf Dahl"),
+        edit(NEW, 1001, "language", "en"),
+        edit(NEW, 1001, "isbn", "9780000000019"),
+        Edit {
+            edition: "9780000000026".into(),
+            ..edit(EDITION, 12, "format", "paperback")
+        },
+        Edit { detail: "7".into(), ..edit(WORK, 12, SERIES, &name) },
+        Edit { old: name.clone(), ..edit(WORK, 11, SERIES, "") },
+    ];
+    let data =
+        Snapshot::new(books.clone(), None, Arc::new(Overlay::of(edits.into_iter(), 1)));
+    let options = Options::default();
+
+    let found = data.search("lantern", options).expect("search").results;
+    assert_eq!(found.first().map(|book| book.id), Some(ADDED + 1001));
+    let suggested = data.suggest("olaf da", options).expect("suggest");
+    assert!(suggested.iter().any(|suggestion| suggestion.id == ADDED + 1001));
+    assert_eq!(data.isbn("9780000000019").map(|book| book.id).ok(), Some(ADDED + 1001));
+    assert_eq!(data.isbn("9780000000026").map(|book| book.id).ok(), Some(12));
+
+    let series = data.series_of(books.edition(shown(10))).expect("series");
+    let ids: Vec<u32> =
+        series.volumes.iter().map(|&(_, number)| data.book(number).id).collect();
+    assert!(ids.contains(&12) && !ids.contains(&11), "{ids:?}");
+    assert!(data.series_of(books.edition(shown(11))).is_none());
+    assert_eq!(
+        data.series_of(books.edition(shown(12))).map(|series| series.position),
+        Some(7)
+    );
+}
