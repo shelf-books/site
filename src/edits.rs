@@ -228,6 +228,10 @@ impl Edits {
         tokio::spawn(keep_exporting(self.clone()));
     }
 
+    pub async fn edited_image(&self, image: &str, file: &str) -> Response {
+        covers::edited(&self.directory, image, file).await
+    }
+
     pub fn overlay(&self) -> Arc<Overlay> {
         self.overlay.read().unwrap_or_else(|error| error.into_inner()).clone()
     }
