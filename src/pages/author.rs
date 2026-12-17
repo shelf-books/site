@@ -68,20 +68,33 @@ async fn photo(site: &Site, snapshot: &Snapshot, number: u32, file: &str) -> Res
     }
 }
 
-fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> Response {
+pub fn canonical(snapshot: &Snapshot, number: u32, code: Option<&str>) -> Option<String> {
+    let (index, language) = place(snapshot, number, code)?;
+    let id = snapshot.author_number(index);
+    Some(format!("/author/{id}/{}", snapshot.books.code(language)))
+}
+
+fn place(snapshot: &Snapshot, number: u32, code: Option<&str>) -> Option<(u32, u8)> {
     let books = &snapshot.books;
     let current = snapshot.current_author(number).unwrap_or(number);
-    let Some(index) = books.author_of_number(current) else { return not_found() };
-    let wanted = code.map(|code| books.language(code));
-    if wanted == Some(None) {
-        return not_found();
-    }
+    let index = books.author_of_number(current)?;
+    let wanted = match code {
+        Some(code) => Some(books.language(code)?),
+        None => None,
+    };
     let languages: Vec<u8> = books.author_languages(index).collect();
-    let language = wanted.flatten().filter(|language| languages.contains(language));
-    let language = language.unwrap_or(languages[0]);
+    let language = wanted.filter(|language| languages.contains(language));
+    Some((index, language.unwrap_or(languages[0])))
+}
+
+fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> Response {
+    let books = &snapshot.books;
+    let Some((index, language)) = place(snapshot, number, code) else {
+        return not_found();
+    };
     let own_code = books.code(language);
     let id = books.author(index).number;
-    let base = format!("/a/{id}/{own_code}");
+    let base = format!("/author/{id}/{own_code}");
     if id != number || code != Some(own_code) {
         return moved(base);
     }
@@ -97,9 +110,9 @@ fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> 
     });
     let rows = shown[pager.shown.clone()].iter().map(|&number| row(snapshot, number));
     let photo = sized(snapshot.photo_path(id), 192);
-    let alternates = languages.iter().map(|&language| {
+    let alternates = books.author_languages(index).map(|language| {
         let code = books.code(language);
-        (code.to_string(), format!("/a/{id}/{code}"))
+        (code.to_string(), format!("/author/{id}/{code}"))
     });
     let page = AuthorPage {
         name: view.name.clone(),
@@ -183,7 +196,7 @@ fn author_link(snapshot: &Snapshot, name: &str) -> Option<String> {
     let index = snapshot.books.author_of_name(name)?;
     let language = snapshot.books.author_languages(index).next()?;
     let code = snapshot.books.code(language);
-    Some(format!("/a/{}/{code}", snapshot.author_number(index)))
+    Some(format!("/author/{}/{code}", snapshot.author_number(index)))
 }
 
 fn awards(view: &AuthorView) -> Vec<String> {

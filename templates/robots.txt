@@ -10,6 +10,7 @@ User-agent: *
 Content-Signal: search=yes, ai-train=no
 Disallow: /api/
 Disallow: /s?
+Disallow: /search
 Disallow: /random
 Disallow: /suggest
 

@@ -111,21 +111,29 @@ async fn cover(
     tagged(site.covers.book(sources, file).await, tag(WORK, work))
 }
 
-fn book(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Response {
+pub fn canonical(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Option<String> {
     if let Some(number) = id.checked_sub(ADDED) {
-        return moved(format!("/n/{number}"));
+        return Some(format!("/new/{number}"));
     }
     let books = &snapshot.books;
-    let Some(current) = snapshot.current_work(id) else { return not_found() };
-    let Some(group) = books.group(current) else { return not_found() };
+    let current = snapshot.current_work(id)?;
+    let group = books.group(current)?;
     let wanted = code.and_then(|code| books.language(code));
     let member = wanted.and_then(|language| books.member(group, language));
     let number = member.unwrap_or_else(|| books.shown(group, None));
-    let own_code = snapshot.code(books.edition(number));
-    if current != id || code != Some(own_code) {
-        return moved(book_link(current, own_code));
-    }
-    let options = Options { language: Some(own_code), ..Options::default() };
+    Some(book_link(current, snapshot.code(books.edition(number))))
+}
+
+fn book(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Response {
+    let Some(link) = canonical(snapshot, id, code) else { return not_found() };
+    let Some(code) = code.filter(|code| link == book_link(id, code)) else {
+        return moved(link);
+    };
+    let books = &snapshot.books;
+    let language = books.language(code).expect("canonical languages are known");
+    let group = books.group(id).expect("canonical books are known");
+    let number = books.member(group, language).expect("canonical editions are known");
+    let options = Options { language: Some(code), ..Options::default() };
     let Ok(work) = snapshot.work(id, options) else { return not_found() };
     tagged(page(snapshot, number, work), tag(WORK, id))
 }
@@ -159,7 +167,7 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         let works: Vec<u32> = works.take(SHELF_BOOKS).collect();
         excluded.extend(works.iter().map(|&work| books.edition(work).group));
         Shown {
-            link: format!("/a/{}/{code}", snapshot.author_number(author)),
+            link: format!("/author/{}/{code}", snapshot.author_number(author)),
             name: name.to_string(),
             total: works.len(),
             more: String::new(),
@@ -209,7 +217,7 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
             .iter()
             .map(|&(author, name)| Item {
                 text: name.to_string(),
-                link: format!("/a/{}/{code}", snapshot.author_number(author)),
+                link: format!("/author/{}/{code}", snapshot.author_number(author)),
             })
             .collect(),
         overview,
@@ -382,7 +390,7 @@ fn crumbs(page: &BookPage) -> String {
         page.series.as_ref().map(|series| (series.name.as_str(), series.link.clone()));
     let trail = [
         Some(("Books", "/".to_string())),
-        Some((english_name(&page.code), format!("/l/{}", page.code))),
+        Some((english_name(&page.code), format!("/language/{}", page.code))),
         series,
         Some((page.title.as_str(), page.link.clone())),
     ];

@@ -905,14 +905,14 @@ impl Snapshot {
         if let Some(image) = self.edited(Kind::Work, self.id(edition), "cover", code) {
             return (image != NO_IMAGE).then(|| format!("/i/{image}"));
         }
-        edition.has_cover().then(|| format!("/b/{}/{code}", edition.work))
+        edition.has_cover().then(|| format!("/book/{}/{code}", edition.work))
     }
 
     pub fn photo_path(&self, number: u32) -> Option<String> {
         if let Some(image) = self.edited(Kind::Author, number, "photo", "") {
             return (image != NO_IMAGE).then(|| format!("/i/{image}"));
         }
-        is_open_library(number).then(|| format!("/a/{number}"))
+        is_open_library(number).then(|| format!("/author/{number}"))
     }
 
     pub fn book(&self, number: u32) -> Book {

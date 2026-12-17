@@ -348,7 +348,7 @@ impl Edits {
                 }
                 None => {
                     edit.id += first;
-                    links.insert(format!("/n/{}", edit.id));
+                    links.insert(format!("/new/{}", edit.id));
                     tags.push(tag(NEW, edit.id));
                 }
             }
@@ -485,12 +485,12 @@ impl View {
 impl Target {
     fn link(&self, language: &str) -> String {
         if self.kind == NEW {
-            return format!("/n/{}", self.id);
+            return format!("/new/{}", self.id);
         }
         let letter = match self.kind {
-            AUTHOR => "a",
+            AUTHOR => "author",
             SERIES => "series",
-            _ => "b",
+            _ => "book",
         };
         let is_known = self.languages.iter().any(|known| known == language);
         let first = self.languages.first().map_or("en", String::as_str);

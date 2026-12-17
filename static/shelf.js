@@ -1,11 +1,11 @@
 const card = (book) => {
   const link = Object.assign(document.createElement('a'), {
-    href: `/b/${book.id}/${book.language}`,
+    href: `/book/${book.id}/${book.language}`,
     title: [book.authors[0]?.name, book.year].filter(Boolean).join(' · '),
   });
   const cover = book.cover
     ? Object.assign(document.createElement('img'), {
-        src: `/b/${book.id}/${book.language}/160.avif`,
+        src: `/book/${book.id}/${book.language}/160.avif`,
         loading: 'lazy',
         alt: '',
       })
@@ -29,7 +29,7 @@ for (const button of document.querySelectorAll('[data-more]')) {
     if (!response.ok) return (button.disabled = false);
     const shown = new Set([...shelf.querySelectorAll('a')].map((link) => link.pathname));
     const { works } = await response.json();
-    const missing = works.filter((book) => !shown.has(`/b/${book.id}/${book.language}`));
+    const missing = works.filter((book) => !shown.has(`/book/${book.id}/${book.language}`));
     shelf.append(...missing.map(card));
     button.remove();
   };

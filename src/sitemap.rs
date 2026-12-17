@@ -73,7 +73,7 @@ pub fn write(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()>
         let code = snapshot.books.code(language);
         let mut seen = HashSet::new();
         let mut count = 0;
-        let mut part = vec![Entry { link: format!("/l/{code}"), image: None }];
+        let mut part = vec![Entry { link: format!("/language/{code}"), image: None }];
         let listed = snapshot.books.listed(language).iter().take(BOOKS_PER_LANGUAGE);
         for &number in listed {
             for entry in entries(snapshot, number) {
@@ -116,12 +116,14 @@ fn entries(snapshot: &Snapshot, number: u32) -> Vec<Entry> {
     let (edition, card) = snapshot.card(number);
     let code = snapshot.code(edition);
     let cover = snapshot.cover_path(edition).map(|path| format!("{path}/320.avif"));
-    let mut entries =
-        vec![Entry { link: format!("/b/{}/{code}", snapshot.id(edition)), image: cover }];
+    let mut entries = vec![Entry {
+        link: format!("/book/{}/{code}", snapshot.id(edition)),
+        image: cover,
+    }];
     if let Some(&(author, _)) = snapshot.authors(edition, &card).first() {
         let author = snapshot.author_number(author);
         let photo = snapshot.photo_path(author).map(|path| format!("{path}/192.avif"));
-        entries.push(Entry { link: format!("/a/{author}/{code}"), image: photo });
+        entries.push(Entry { link: format!("/author/{author}/{code}"), image: photo });
     }
     if let Some(series) = snapshot.series_of(edition) {
         entries

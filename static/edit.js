@@ -9,7 +9,7 @@ import {
   sendBatch,
   sendImage,
   signedIn,
-} from '/s/common.js';
+} from '/assets/common.js';
 
 const FIRST = {
   work: ['title', 'author', 'summary', 'cover', 'first_published', 'series'],
@@ -260,7 +260,7 @@ const open = (hash) => {
 
 const start = () => {
   const choose = ({ kind, id, language }) =>
-    open(`page=${kind === 'author' ? `/a/${id}` : `/b/${id}/${language}`}`);
+    open(`page=${kind === 'author' ? `/author/${id}` : `/book/${id}/${language}`}`);
   const sent = own.all().reverse().slice(0, 10);
   main.replaceChildren(
     ...(key ? [signedIn()] : []),
@@ -486,8 +486,8 @@ const submit = async (found, page, name, note, status) => {
 };
 
 const editPage = async (page) => {
-  const [, letter, id, language = ''] = page.match(/\/([abn])\/(\d+)(?:\/(\w+))?/) ?? [];
-  const kind = { a: 'author', b: 'work', n: 'new' }[letter];
+  const [, letter, id, language = ''] = page.match(/\/(book|author|new)\/(\d+)(?:\/(\w+))?/) ?? [];
+  const kind = { author: 'author', book: 'work', new: 'new' }[letter];
   if (!kind) return start();
   const target = await ask(`/edits/page?kind=${kind}&id=${id}&language=${language}`);
   const fields = fieldset(kind, target.values, target.image);
@@ -532,7 +532,7 @@ const addBook = (title) => {
     const alike = suggestions.filter(({ kind, label }) => kind === 'work' && isAlike(label));
     const books = title ? alike.slice(0, 3) : [];
     const links = books.map(({ id, language, label, author }) =>
-      element('a', { href: `/b/${id}/${language}`, target: '_blank' }, `${label} (${author})`),
+      element('a', { href: `/book/${id}/${language}`, target: '_blank' }, `${label} (${author})`),
     );
     known.replaceChildren(...(links.length ? ['Is it one of these? ', ...links.flatMap((link) => [link, ' '])] : []));
   };
@@ -647,9 +647,9 @@ const parsed = (text) => {
   return rows.map((row) => {
     const cells = names.map((name, at) => [name, (row[at] ?? '').trim()]);
     const { page, ...edit } = Object.fromEntries(cells.filter(([name, value]) => value || name === 'value'));
-    const [, letter, id, language] = (page ?? '').match(/\/([abn])\/(\d+)(?:\/(\w+))?/) ?? [];
+    const [, letter, id, language] = (page ?? '').match(/\/(book|author|new)\/(\d+)(?:\/(\w+))?/) ?? [];
     if (letter) {
-      edit.kind = { a: 'author', b: 'work', n: 'new' }[letter];
+      edit.kind = { author: 'author', book: 'work', new: 'new' }[letter];
       edit.id = id;
       if (language && WRITTEN.includes(edit.field)) edit.language ??= language;
     }

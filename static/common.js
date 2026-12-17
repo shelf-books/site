@@ -57,7 +57,7 @@ const textHash = (text) => hash(new TextEncoder().encode(text));
 
 const solved = (work, bits) =>
   new Promise((resolve, reject) => {
-    const worker = new Worker('/s/pow.js');
+    const worker = new Worker('/assets/pow.js');
     worker.onerror = reject;
     worker.onmessage = ({ data }) => {
       worker.terminate();

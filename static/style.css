@@ -2,14 +2,14 @@
   font-family: Fraunces;
   font-weight: 500;
   font-display: swap;
-  src: url(/s/fraunces.woff2) format("woff2");
+  src: url(/assets/fraunces.woff2) format("woff2");
 }
 
 @font-face {
   font-family: Figtree;
   font-weight: 400 600;
   font-display: swap;
-  src: url(/s/figtree.woff2) format("woff2");
+  src: url(/assets/figtree.woff2) format("woff2");
 }
 
 :root {
@@ -32,7 +32,7 @@
   --card: calc(var(--radius) + 4px);
   --gutter: clamp(16px, 5vw, 72px);
   --wide: calc(81.9rem + 34px);
-  --image: url(/s/library_dark_wide.avif);
+  --image: url(/assets/library_dark_wide.avif);
   --scrim: linear-gradient(rgb(16 10 17 / 0.5), rgb(16 10 17 / 0) 45%);
   color-scheme: dark;
 }
@@ -710,7 +710,7 @@ footer {
 
 @media (max-aspect-ratio: 5/6) {
   :root {
-    --image: url(/s/library_dark_tall.avif);
+    --image: url(/assets/library_dark_tall.avif);
   }
 
   .hero {

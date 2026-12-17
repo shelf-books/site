@@ -38,7 +38,7 @@ impl Catalogue for Fake {
     }
 
     fn image(&self, target: &Target, language: &str) -> Option<String> {
-        Some(format!("/b/{}/{language}/160.avif", target.id))
+        Some(format!("/book/{}/{language}/160.avif", target.id))
     }
 
     fn values(&self, target: &Target, language: &str, _: &str) -> Vec<Edit> {
@@ -174,7 +174,7 @@ async fn suggestions_wait_and_edits_with_the_key_do_not() {
     let queue = test.queue().await;
     let waiting = &queue["waiting"][0];
     assert_eq!(waiting["note"], "Hello");
-    assert_eq!(waiting["about"][0]["link"], "/b/12/en");
+    assert_eq!(waiting["about"][0]["link"], "/book/12/en");
     let batch = &waiting["batch"];
     let take = json!({ "take": [taken(batch, 0), taken(batch, 1)] });
     let (_, answer) = test.decide(take.clone()).await;
@@ -265,7 +265,7 @@ async fn new_books_get_numbers_and_merges_lead_to_the_one_that_stays() {
     ]);
     let (status, answer) = test.edit(EDIT_KEY, book).await;
     assert_eq!(status, 200, "{answer}");
-    assert_eq!(answer["links"], json!(["/n/1001"]));
+    assert_eq!(answer["links"], json!(["/new/1001"]));
     let overlay = test.edits.overlay();
     assert_eq!(overlay.new_books(), [1001]);
 

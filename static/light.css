@@ -2,14 +2,14 @@
   font-family: "Bricolage Grotesque";
   font-weight: 700;
   font-display: swap;
-  src: url(/s/bricolage.woff2) format("woff2");
+  src: url(/assets/bricolage.woff2) format("woff2");
 }
 
 @font-face {
   font-family: "Instrument Sans";
   font-weight: 400 600;
   font-display: swap;
-  src: url(/s/instrument_sans.woff2) format("woff2");
+  src: url(/assets/instrument_sans.woff2) format("woff2");
 }
 
 :root {
@@ -29,7 +29,7 @@
   --body: "Instrument Sans", system-ui, sans-serif;
   --heavy: 700;
   --radius: 6px;
-  --image: url(/s/library_wide.avif);
+  --image: url(/assets/library_wide.avif);
   --scrim: linear-gradient(rgb(233 223 208 / 0.5), rgb(233 223 208 / 0) 40%);
   color-scheme: light;
 }
@@ -53,7 +53,7 @@ h2 {
 
 @media (max-aspect-ratio: 5/6) {
   :root {
-    --image: url(/s/library_tall.avif);
+    --image: url(/assets/library_tall.avif);
     --scrim: linear-gradient(
       rgb(233 223 208 / 0.45),
       rgb(233 223 208 / 0) 38%,

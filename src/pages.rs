@@ -66,12 +66,12 @@ pub fn router(edits: Arc<Edits>) -> Router {
     let covers = env::var("COVERS_DIR").unwrap_or_else(|_| "covers".into());
     let site = Arc::new(Site { covers: Covers::new(covers.into()), edits });
     let catalogue = Router::new()
-        .route("/s", get(lists::search))
-        .route("/b/{*path}", get(book::book_or_cover))
-        .route("/a/{*path}", get(author::author_or_photo))
+        .route("/search", get(lists::search))
+        .route("/book/{*path}", get(book::book_or_cover))
+        .route("/author/{*path}", get(author::author_or_photo))
         .route("/series/{*path}", get(lists::series))
-        .route("/n/{id}", get(lists::new_book))
-        .route("/l/{code}", get(lists::language))
+        .route("/new/{id}", get(lists::new_book))
+        .route("/language/{code}", get(lists::language))
         .route("/isbn/{isbn}", get(lists::isbn))
         .route("/random", get(lists::random))
         .layer(middleware::from_fn(prepare));
@@ -84,7 +84,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/edit", get(|| fixed(Edit)))
         .route("/review", get(|| fixed(Review)))
         .route("/robots.txt", get(|| async { cached(ROBOTS.into_response()) }))
-        .route("/s/{file}", get(assets::asset))
+        .route("/assets/{file}", get(assets::asset))
         .route("/sitemap.xml", get(sitemap::index))
         .route("/sitemap/{file}", get(sitemap::file))
         .route("/books", get(|| async { Redirect::permanent("/") }))
@@ -133,7 +133,24 @@ async fn one_address(request: Request, next: Next) -> Response {
     if uri.path_and_query().is_some_and(|given| given.as_str() == wanted) {
         return next.run(request).await;
     }
-    cached(moved(wanted))
+    let snapshot = data::current();
+    let canonical = snapshot.and_then(|snapshot| canonical(&snapshot, &wanted));
+    cached(moved(canonical.unwrap_or(wanted)))
+}
+
+fn canonical(snapshot: &Snapshot, wanted: &str) -> Option<String> {
+    let (path, query) = wanted
+        .split_once('?')
+        .map_or((wanted, None), |(path, query)| (path, Some(query)));
+    let (kind, rest) = path.strip_prefix('/')?.split_once('/')?;
+    let (id, code) = number_and_code(rest)?;
+    let found = match kind {
+        "book" => book::canonical(snapshot, id, code),
+        "author" => author::canonical(snapshot, id, code),
+        "series" => lists::series_link(snapshot, id, code),
+        _ => None,
+    }?;
+    Some(query.map_or_else(|| found.clone(), |query| format!("{found}?{query}")))
 }
 
 async fn fixed(page: impl Template) -> Response {
@@ -239,7 +256,7 @@ fn row(snapshot: &Snapshot, number: u32) -> Row {
 }
 
 fn book_link(id: u32, code: &str) -> String {
-    format!("/b/{id}/{code}")
+    format!("/book/{id}/{code}")
 }
 
 fn sized(path: Option<String>, width: u32) -> String {
@@ -322,11 +339,11 @@ fn address(path: &str, query: &str) -> String {
             _ => segment,
         }
     });
-    let path = segments.collect::<Vec<_>>().join("/");
+    let path = renamed(&segments.collect::<Vec<_>>().join("/"));
     let known: &[&str] = match path.as_str() {
-        "/s" => &["q", "p"],
+        "/search" => &["q", "p"],
         "/random" => &[],
-        _ if path.starts_with("/b/") || path.starts_with("/isbn/") => &[],
+        _ if path.starts_with("/book/") || path.starts_with("/isbn/") => &[],
         _ => &["p"],
     };
     let parameters = query.split('&').filter(|parameter| {
@@ -335,6 +352,20 @@ fn address(path: &str, query: &str) -> String {
     });
     let query = parameters.collect::<Vec<_>>().join("&");
     if query.is_empty() { path } else { format!("{path}?{query}") }
+}
+
+fn renamed(path: &str) -> String {
+    let (first, rest) = path[1..].split_once('/').unwrap_or((&path[1..], ""));
+    let first = match (first, rest) {
+        ("s", "") => "search",
+        ("s", _) => return assets::current(rest),
+        ("b", _) => "book",
+        ("a", _) => "author",
+        ("l", _) => "language",
+        ("n", _) => "new",
+        _ => return path.to_string(),
+    };
+    if rest.is_empty() { format!("/{first}") } else { format!("/{first}/{rest}") }
 }
 
 #[cfg(test)]
@@ -363,13 +394,15 @@ mod unit_tests {
     #[test]
     fn pages_have_one_address() {
         for (path, query, wanted) in [
-            ("/b/010/en/", "", "/b/10/en"),
-            ("/b/10/en", "utm_source=x", "/b/10/en"),
-            ("/l/en", "p=0", "/l/en"),
-            ("/a/100/en", "p=2&x=1", "/a/100/en?p=2"),
-            ("/s", "q=dune&x=1", "/s?q=dune"),
+            ("/b/010/en/", "", "/book/10/en"),
+            ("/book/10/en", "utm_source=x", "/book/10/en"),
+            ("/l/en", "p=0", "/language/en"),
+            ("/a/100/en", "p=2&x=1", "/author/100/en?p=2"),
+            ("/s", "q=dune&x=1", "/search?q=dune"),
+            ("/n/7", "", "/new/7"),
             ("/isbn/0747532699", "", "/isbn/0747532699"),
-            ("/b/0", "", "/b/0"),
+            ("/book/0", "", "/book/0"),
+            ("/s/style.000000000000.css", "", assets::STYLE_CSS),
             ("/", "", "/"),
         ] {
             assert_eq!(address(path, query), wanted, "{path}?{query}");

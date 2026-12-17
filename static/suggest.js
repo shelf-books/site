@@ -5,7 +5,7 @@ if (input) {
     Object.assign(document.createElement(tag), { textContent });
   const entry = ({ kind, id, language, label, author, year }) => {
     const link = element('a', label);
-    link.href = kind === 'work' ? `/b/${id}/${language}` : `/a/${id}`;
+    link.href = kind === 'work' ? `/book/${id}/${language}` : `/author/${id}`;
     const detail = kind === 'work' ? [author, year].filter(Boolean).join(' · ') : 'Author';
     if (detail) link.append(element('small', detail));
     return link;

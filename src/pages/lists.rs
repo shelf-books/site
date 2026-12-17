@@ -177,7 +177,7 @@ pub async fn search(
             name: author.name,
         }
     });
-    let base = format!("/s?q={}", encoded(query));
+    let base = format!("/search?q={}", encoded(query));
     let has_more = found.more && page < MAX_RESULTS_PAGE;
     render(Results {
         query: query.to_string(),
@@ -222,7 +222,7 @@ pub async fn language(
     let Some(index) = snapshot.books.language(&code) else { return not_found() };
     let listed = snapshot.books.listed(index);
     let popular = &listed[..listed.len().min(POPULAR)];
-    let base = format!("/l/{code}");
+    let base = format!("/language/{code}");
     let page = parameters.p.min(MAX_PAGE);
     let Some(pager) = Pager::new(&base, page, popular.len()) else { return moved(base) };
     let name = english_name(&code);
@@ -267,7 +267,7 @@ pub async fn series(
         seen.push(author.id);
         is_new.then(|| Item {
             text: author.name.clone(),
-            link: format!("/a/{}/{}", author.id, view.language),
+            link: format!("/author/{}/{}", author.id, view.language),
         })
     });
     let authors: Vec<Item> = authors.take(SERIES_AUTHORS).collect();
@@ -318,6 +318,12 @@ pub async fn series(
     tagged(render(page), tag(SERIES, id))
 }
 
+pub fn series_link(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Option<String> {
+    let options = Options { language: code, ..Options::default() };
+    let view = snapshot.series(id, options).ok()?;
+    Some(format!("/series/{}/{}", view.id, view.language))
+}
+
 fn series_languages(snapshot: &Snapshot, id: u32) -> Vec<(String, String)> {
     let Some(group) = snapshot.books.group(id) else { return Vec::new() };
     let members = snapshot.books.members(group).iter();
@@ -344,7 +350,8 @@ pub async fn new_book(
     }
     let authors = all("author").into_iter().map(|name| {
         let index = snapshot.books.author_of_name(&name);
-        let link = index.map(|index| format!("/a/{}", snapshot.author_number(index)));
+        let link =
+            index.map(|index| format!("/author/{}", snapshot.author_number(index)));
         Item { text: name, link: link.unwrap_or_default() }
     });
     let authors: Vec<Item> = authors.collect();
@@ -368,7 +375,7 @@ pub async fn new_book(
     let data = linked_data(json!({
         "@type": "Book",
         "name": title,
-        "url": format!("{SITE}/n/{id}"),
+        "url": format!("{SITE}/new/{id}"),
         "author": authors.iter()
             .map(|author| json!({ "@type": "Person", "name": author.text })).collect::<Vec<_>>(),
         "inLanguage": first("language"),

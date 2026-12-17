@@ -1,4 +1,4 @@
-import { ask, celebrate, element, key, languageName, signedIn } from '/s/common.js';
+import { ask, celebrate, element, key, languageName, signedIn } from '/assets/common.js';
 
 const main = document.querySelector('#review');
 const schema = await (await fetch('/edit.schema.json')).json();

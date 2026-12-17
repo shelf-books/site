@@ -1,7 +1,7 @@
-import { ask, celebrate, element, own } from '/s/common.js';
+import { ask, celebrate, element, own } from '/assets/common.js';
 
 const page = document.querySelector('main[data-page]');
-const [, letter, id] = page?.dataset.page.match(/\/([abn])\/(\d+)/) ?? [];
+const [, letter, id] = page?.dataset.page.match(/\/(book|author|new)\/(\d+)/) ?? [];
 const isHere = (entry) => entry.page.startsWith(`/${letter}/${id}`);
 
 const isShown = (edit, values) => {
@@ -21,7 +21,7 @@ const renew = async () => {
 const show = async () => {
   const mine = own.all().filter(isHere);
   if (!letter || !mine.length) return;
-  const kind = { a: 'author', b: 'work', n: 'new' }[letter];
+  const kind = { author: 'author', book: 'work', new: 'new' }[letter];
   const language = page.dataset.page.split('/')[3] ?? '';
   const { values } = await ask(`/edits/page?kind=${kind}&id=${id}&language=${language}`);
   const edits = mine.flatMap((entry) => entry.edits);

@@ -41,7 +41,8 @@ fn main() {
         )
         .unwrap();
         let constant = name.to_uppercase().replace('.', "_");
-        writeln!(constants, "pub const {constant}: &str = \"/s/{hashed}\";").unwrap();
+        writeln!(constants, "pub const {constant}: &str = \"/assets/{hashed}\";")
+            .unwrap();
     }
     code += "];\n";
     fs::write(output.join("assets.rs"), code + &constants).unwrap();
@@ -75,7 +76,7 @@ fn rewritten(name: &str, source: &[u8], names: &BTreeMap<String, String>) -> Vec
     }
     let mut text = String::from_utf8(source.to_vec()).unwrap();
     for (plain, hashed) in names {
-        text = text.replace(&format!("/s/{plain}"), &format!("/s/{hashed}"));
+        text = text.replace(&format!("/assets/{plain}"), &format!("/assets/{hashed}"));
     }
     text.into_bytes()
 }

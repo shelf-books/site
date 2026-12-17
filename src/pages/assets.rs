@@ -55,3 +55,11 @@ fn content_type(extension: &str) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+pub fn current(file: &str) -> String {
+    let (stem, extension) = (file.split('.').next(), file.rsplit('.').next());
+    let found = ASSETS.iter().find(|asset| {
+        asset.name.split('.').next() == stem && Some(asset.extension) == extension
+    });
+    format!("/assets/{}", found.map_or(file, |asset| asset.name))
+}
