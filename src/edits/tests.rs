@@ -384,12 +384,32 @@ fn old_logs_are_migrated_with_undos_and_decisions() {
 }
 
 #[test]
-fn the_export_is_readable_by_everyone() {
+fn the_export_is_published_like_a_crawl_dump() {
     let directory = scratch("export");
     write_export(&directory, "{\"field\":\"title\"}\n").unwrap();
-    let exported = directory.join(EXPORTED);
+    let first = fs::read_link(directory.join("current")).unwrap();
+    write_export(&directory, "{\"field\":\"summary\"}\n").unwrap();
+    write_export(&directory, "{\"field\":\"tag\"}\n").unwrap();
+    let current = directory.join("current");
+    let exported = current.join(EXPORTED);
     let mode = fs::metadata(&exported).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o644);
-    assert_eq!(fs::read_to_string(exported).unwrap(), "{\"field\":\"title\"}\n");
+    assert_eq!(fs::read_to_string(&exported).unwrap(), "{\"field\":\"tag\"}\n");
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(current.join(MANIFEST)).unwrap()).unwrap();
+    assert_eq!(manifest["counts"]["edits"], 1);
+    assert_eq!(manifest["files"][0]["size"], 16);
+    let names =
+        fs::read_dir(&directory).unwrap().flatten().map(|entry| entry.file_name());
+    let dumps = names.filter(|name| name.to_string_lossy().starts_with(".dump-"));
+    assert_eq!(dumps.count(), 2);
+    assert!(!directory.join(first).exists());
     fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn dates_are_written_as_days() {
+    assert_eq!(date(0), "1970-01-01");
+    assert_eq!(date(951_782_400), "2000-02-29");
+    assert_eq!(date(1_797_513_018), "2026-12-17");
 }

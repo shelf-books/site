@@ -46,7 +46,7 @@ Cloudflare's country `T1` and the Tor Project's exit list. The proxy in front mu
 | Setting | Default | Holds |
 | --- | --- | --- |
 | `EDITS_DIR` | `edits` | The log, `edits.key`, `edits.closed` and `images/` |
-| `EDITS_EXPORT` | none | Where `edits.jsonl` is written for the catalogue build |
+| `EDITS_EXPORT` | none | Where the edits are dumped for the catalogue build |
 | `CLOUDFLARE_ZONE`, `CLOUDFLARE_TOKEN_FILE` | none | Purging by cache tag |
 
 `edits.key` holds the SHA-256 of the key. Opening `/review#key=<key>` once keeps it in that
@@ -75,9 +75,12 @@ the catalogue already shows without them, for example a cover that the catalogue
 
 ### Export
 
-Every 5 minutes, if anything changed, `<EDITS_EXPORT>/edits.jsonl` is replaced (written
-next to it, then renamed). tn1 serves it at `https://dl.shlf.bid/edits/edits.jsonl`. Each
-line is one edit on the pages, oldest first; later lines win:
+Every 5 minutes, if anything changed, the edits are dumped like the crawl: a new folder
+`<EDITS_EXPORT>/.dump-<time>` with `edits.jsonl` and `manifest.json` (`format`, `release`,
+`created`, `counts.edits`, and `files` with size and SHA-256), then the `current` link moves
+to it and only it and the one before stay. tn1 serves `current` at
+`https://dl.shlf.bid/edits/`. Each line of `edits.jsonl` is one edit on the pages, oldest
+first; later lines win:
 
 ```json
 {"batch":"9f2c4e1a7b3d","added":1765000000,"kind":"work","id":12,"field":"title","value":"Harbor Lights","old":"Harbour Lights","language":"en","source":"https://…"}

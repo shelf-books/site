@@ -1,3 +1,5 @@
+use crate::data::Edit;
+use crate::edits::{fields, is_single};
 use facts::Row;
 
 const MAX_PER_FIELD: usize = 10;
@@ -107,6 +109,42 @@ impl About {
         About { facts }
     }
 
+    pub fn edited<'a>(
+        mut self,
+        kind: &str,
+        edits: impl Iterator<Item = &'a Edit>,
+    ) -> About {
+        let mut added: Vec<Fact> = Vec::new();
+        for edit in edits {
+            if edit.removed {
+                self.facts.retain(|fact| !is_removed_by(fact, edit));
+                continue;
+            }
+            let Some(field) = fields(kind).find(|field| *field == edit.field) else {
+                continue;
+            };
+            let Some(mut fact) = read(field, edit.value.trim(), &edit.detail, u64::MAX)
+            else {
+                continue;
+            };
+            if field == "link" && !edit.detail.is_empty() {
+                fact.detail.clone_from(&edit.detail);
+            }
+            fact.language.clone_from(&edit.language);
+            added.push(fact);
+        }
+        for fact in &added {
+            let is_replaced = |known: &Fact| {
+                known.field == fact.field
+                    && (is_single(kind, fact.field)
+                        || known.value.eq_ignore_ascii_case(&fact.value))
+            };
+            self.facts.retain(|known| !is_replaced(known));
+        }
+        added.append(&mut self.facts);
+        About { facts: added }
+    }
+
     pub fn all(&self, field: &str) -> impl Iterator<Item = &Fact> {
         self.facts.iter().filter(move |fact| fact.field == field)
     }
@@ -147,6 +185,11 @@ impl About {
         found.truncate(MAX_OCCUPATIONS);
         found
     }
+}
+
+fn is_removed_by(fact: &Fact, edit: &Edit) -> bool {
+    let is_value = edit.value.is_empty() || fact.value.eq_ignore_ascii_case(&edit.value);
+    fact.field == edit.field && is_value
 }
 
 fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fact> {

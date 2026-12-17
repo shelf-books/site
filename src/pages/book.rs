@@ -32,7 +32,10 @@ struct Printing {
     year: String,
     publisher: String,
     format: String,
+    pages: String,
     language: &'static str,
+    translator: String,
+    narrator: String,
     price: String,
     isbn: String,
 }
@@ -378,7 +381,10 @@ fn printings(work: &WorkView) -> Vec<Printing> {
         year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
         publisher: edition.publisher.clone().unwrap_or_default(),
         format: edition.formats.join(", "),
+        pages: edition.pages.map(|pages| pages.to_string()).unwrap_or_default(),
         language: edition.language.as_deref().map(english_name).unwrap_or_default(),
+        translator: edition.translator.clone().unwrap_or_default(),
+        narrator: edition.narrator.clone().unwrap_or_default(),
         price: edition.price.clone().unwrap_or_default(),
         isbn: edition.isbn.clone().unwrap_or_default(),
     });

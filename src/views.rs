@@ -1,5 +1,6 @@
 use crate::about::About;
 use crate::data::{Edit, FactKind, Kind, Snapshot};
+use crate::edits::{AUTHOR, WORK};
 use books::isbn::{isbn_key, isbn10, isbn13};
 use books::search::Query;
 use books::words::tokenize;
@@ -128,7 +129,13 @@ pub struct Edition {
     pub publisher: Option<String>,
     pub formats: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narrator: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -671,6 +678,22 @@ fn printing(printing: Printing) -> Edition {
         list_price: list_price(printing.price),
         cover: (printing.cover > 0).then_some(printing.cover),
         identifier: filled(printing.identifier),
+        ..Edition::default()
+    }
+}
+
+fn edit_edition(edition: &mut Edition, field: &str, value: &str) {
+    let value = value.to_string();
+    match field {
+        "isbn" => edition.isbn = Some(value),
+        "year" => edition.year = value.parse().ok(),
+        "publisher" => edition.publisher = Some(value),
+        "format" => edition.formats = vec![value],
+        "pages" => edition.pages = value.parse().ok(),
+        "language" => edition.language = Some(value),
+        "translator" => edition.translator = Some(value),
+        "narrator" => edition.narrator = Some(value),
+        _ => {}
     }
 }
 
@@ -1070,11 +1093,13 @@ impl Snapshot {
     }
 
     pub fn work_about(&self, id: u32) -> About {
-        About::of_work(&self.crawled(FactKind::Book, id))
+        let crawled = About::of_work(&self.crawled(FactKind::Book, id));
+        crawled.edited(WORK, self.edits(Kind::Work, id))
     }
 
     pub fn author_about(&self, number: u32) -> About {
-        About::of_author(&self.crawled(FactKind::Author, number))
+        let crawled = About::of_author(&self.crawled(FactKind::Author, number));
+        crawled.edited(AUTHOR, self.edits(Kind::Author, number))
     }
 
     pub fn details(&self, number: u32) -> Details {
@@ -1678,7 +1703,7 @@ impl Snapshot {
             contributors: contributors(&details, &about),
             records: records(&details.identifiers),
             isbns: details.isbns.iter().map(|&key| isbn13(key)).collect(),
-            editions: details.printings().map(printing).collect(),
+            editions: self.editions(id, details.printings().map(printing).collect()),
             form: owned(about.value("form")),
             audience: owned(about.value("audience")),
             pages: count("page_count"),
@@ -1696,6 +1721,29 @@ impl Snapshot {
             buy: Vec::new(),
             identifiers: details.identifiers,
         })
+    }
+
+    fn editions(&self, id: u32, mut editions: Vec<Edition>) -> Vec<Edition> {
+        let mut edits: Vec<&Edit> = self.edits(Kind::Edition, id).collect();
+        edits.sort_by_key(|edit| edit.field == "isbn");
+        for edit in edits {
+            let is_edited = |known: &Edition| known.isbn.as_ref() == Some(&edit.detail);
+            if edit.removed {
+                if edit.field == "isbn" {
+                    editions.retain(|known| !is_edited(known));
+                }
+                continue;
+            }
+            let place = editions.iter().position(is_edited).unwrap_or_else(|| {
+                editions.push(Edition {
+                    isbn: Some(edit.detail.clone()),
+                    ..Edition::default()
+                });
+                editions.len() - 1
+            });
+            edit_edition(&mut editions[place], &edit.field, &edit.value);
+        }
+        editions
     }
 
     fn work_tags(&self, number: u32, about: &About) -> Vec<Tag> {
@@ -1732,9 +1780,12 @@ fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
     let known = details.contributors.iter();
     let mut found: Vec<Contributor> =
         known.map(|(role, name)| contributor(role, name)).collect();
-    for name in about.values("illustrator") {
+    let edited =
+        about.all("contributor").map(|fact| (fact.detail.as_str(), fact.value.as_str()));
+    let illustrators = about.values("illustrator").into_iter();
+    for (role, name) in edited.chain(illustrators.map(|name| ("illustrator", name))) {
         if !found.iter().any(|known| known.name == name) {
-            found.push(contributor("illustrator", name));
+            found.push(contributor(role, name));
         }
     }
     found

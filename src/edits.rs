@@ -46,6 +46,8 @@ const SITE: &str = "https://shlf.bid";
 const KEY: &str = "edits.key";
 const CLOSED: &str = "edits.closed";
 const EXPORTED: &str = "edits.jsonl";
+const MANIFEST: &str = "manifest.json";
+const EXPORT_FORMAT: u32 = 1;
 const GRACE: Duration = Duration::from_secs(7 * 86_400);
 const READERS: usize = 4;
 const MAX_READ: usize = 3;
@@ -423,11 +425,66 @@ async fn keep_exporting(edits: Arc<Edits>) {
 }
 
 fn write_export(directory: &Path, lines: &str) -> io::Result<()> {
-    fs::create_dir_all(directory)?;
-    let partial = directory.join(format!("{EXPORTED}.partial"));
-    fs::write(&partial, lines)?;
-    fs::set_permissions(&partial, fs::Permissions::from_mode(0o644))?;
-    fs::rename(partial, directory.join(EXPORTED))
+    let temporary = directory.join(".edits.tmp");
+    let _ = fs::remove_dir_all(&temporary);
+    fs::create_dir_all(&temporary)?;
+    fs::write(temporary.join(EXPORTED), lines)?;
+    let created = now();
+    let manifest = json!({
+        "format": EXPORT_FORMAT,
+        "release": format!("edits-{}", date(created)),
+        "created": created,
+        "counts": { "edits": lines.lines().count() },
+        "files": [{
+            "name": EXPORTED,
+            "size": lines.len(),
+            "sha256": guard::hex(&Sha256::digest(lines)),
+        }],
+    });
+    let manifest = serde_json::to_vec_pretty(&manifest).map_err(io::Error::other)?;
+    fs::write(temporary.join(MANIFEST), manifest)?;
+    for file in [EXPORTED, MANIFEST] {
+        fs::set_permissions(temporary.join(file), fs::Permissions::from_mode(0o644))?;
+    }
+    fs::set_permissions(&temporary, fs::Permissions::from_mode(0o755))?;
+    publish_dump(directory, &temporary)
+}
+
+fn publish_dump(directory: &Path, temporary: &Path) -> io::Result<()> {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let folder = format!(".dump-{}", stamp.as_nanos());
+    fs::rename(temporary, directory.join(&folder))?;
+    let current = directory.join("current");
+    let previous = fs::read_link(&current).ok();
+    let link = directory.join(".current.tmp");
+    let _ = fs::remove_file(&link);
+    std::os::unix::fs::symlink(&folder, &link)?;
+    fs::rename(&link, &current)?;
+    for entry in fs::read_dir(directory)?.flatten() {
+        let name = entry.file_name();
+        let is_kept =
+            name == folder.as_str() || previous.as_deref() == Some(name.as_ref());
+        if name.to_string_lossy().starts_with(".dump-") && !is_kept {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(())
+}
+
+fn date(seconds: u64) -> String {
+    let days = (seconds / 86_400) as i64 + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524
+        - day_of_era / 146_096)
+        / 365;
+    let day_of_year =
+        day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 fn delete_old_uploads(directory: &Path) {

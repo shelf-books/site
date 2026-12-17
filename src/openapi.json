@@ -2502,9 +2502,21 @@
             },
             "description": "Empty if unknown"
           },
+          "pages": {
+            "type": "integer",
+            "description": "Page count"
+          },
           "language": {
             "type": "string",
             "description": "Catalogue code like `en`"
+          },
+          "translator": {
+            "type": "string",
+            "description": "Translator of this edition"
+          },
+          "narrator": {
+            "type": "string",
+            "description": "Narrator of this recording"
           },
           "price": {
             "type": "string",

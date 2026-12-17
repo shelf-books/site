@@ -14,6 +14,6 @@
 {% if let Some(shelf) = series %}<h2><a href={{ shelf.link }}>{{ shelf.name }}</a> <small>{{ shelf.total }} books</small></h2>{% let rows = &shelf.rows %}{% include "shelf.html" %}{% if !shelf.more.is_empty() %}<button class="button more" data-more="{{ shelf.more }}" hidden>Show all {{ shelf.total }} books</button>{% endif %}{% endif %}
 {% if let Some(shelf) = more %}{% if !shelf.rows.is_empty() %}<h2>More by <a href={{ shelf.link }}>{{ shelf.name }}</a></h2>{% let rows = &shelf.rows %}{% include "shelf.html" %}{% endif %}{% endif %}
 {% if !rows.is_empty() %}<h2>You might also like</h2>{% include "shelf.html" %}{% endif %}
-{% if !printings.is_empty() %}<h2>Editions ({{ printings.len() }})</h2><div class=scroll><table><tr><th>Year<th>Publisher<th>Format<th>Language<th>Price<th>ISBN</tr>
-{% for printing in printings %}<tr><td>{{ printing.year }}<td>{{ printing.publisher }}<td>{{ printing.format }}<td>{{ printing.language }}<td>{{ printing.price }}<td class=muted>{{ printing.isbn }}</tr>{% endfor %}
+{% if !printings.is_empty() %}<h2>Editions ({{ printings.len() }})</h2><div class=scroll><table><tr><th>Year<th>Publisher<th>Format<th>Pages<th>Language<th>Price<th>ISBN</tr>
+{% for printing in printings %}<tr><td>{{ printing.year }}<td>{{ printing.publisher }}{% if !printing.translator.is_empty() %}<br><small>Translated by {{ printing.translator }}</small>{% endif %}{% if !printing.narrator.is_empty() %}<br><small>Read by {{ printing.narrator }}</small>{% endif %}<td>{{ printing.format }}<td>{{ printing.pages }}<td>{{ printing.language }}<td>{{ printing.price }}<td class=muted>{{ printing.isbn }}</tr>{% endfor %}
 </table></div>{% endif %}</main>{% endblock %}

@@ -470,3 +470,38 @@ fn reader_edits_reach_search_isbn_and_series() {
         Some(7)
     );
 }
+
+#[test]
+fn edited_facts_and_editions_reach_the_work() {
+    use crate::edits::{EDITION, Edit, Overlay, WORK};
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    let edit = |kind: &str, field: &str, value: &str| Edit {
+        kind: kind.into(),
+        id: 10,
+        field: field.into(),
+        value: value.into(),
+        ..Edit::default()
+    };
+    let edits = [
+        edit(WORK, "setting_place", "Harbour Lane"),
+        edit(WORK, "original_language", "fr"),
+        edit(WORK, "page_count", "313"),
+        Edit { detail: "illustrator".into(), ..edit(WORK, "contributor", "Ida Lund") },
+        Edit { edition: "9780000000033".into(), ..edit(EDITION, "pages", "212") },
+        Edit { edition: "9780000000033".into(), ..edit(EDITION, "narrator", "Per Holm") },
+    ];
+    let data = Snapshot::new(books, None, Arc::new(Overlay::of(edits.into_iter(), 1)));
+    let work = data.work(10, Options::default()).expect("work 10");
+
+    assert_eq!(work.settings, ["Harbour Lane"]);
+    assert_eq!(work.original_language.as_deref(), Some("fr"));
+    assert_eq!(work.pages, Some(313));
+    assert!(work.contributors.iter().any(|known| known.name == "Ida Lund"));
+    let isbn = Some("9780000000033".to_string());
+    let edition =
+        work.editions.iter().find(|edition| edition.isbn == isbn).expect("edition");
+    assert_eq!(
+        (edition.pages, edition.narrator.as_deref()),
+        (Some(212), Some("Per Holm"))
+    );
+}
