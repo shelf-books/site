@@ -2,28 +2,15 @@ use askama::Template;
 use axum::{
     Router,
     extract::Path,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
 
-pub mod assets {
-    #![allow(dead_code)]
-
-    pub struct Asset {
-        pub name: &'static str,
-        pub extension: &'static str,
-        pub plain: &'static [u8],
-        pub brotli: Option<&'static [u8]>,
-        pub gzip: Option<&'static [u8]>,
-    }
-
-    include!(concat!(env!("OUT_DIR"), "/assets/assets.rs"));
-}
+pub mod assets;
 
 const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
-const ASSET_CACHE: &str = "public, max-age=31536000, immutable";
 const ROBOTS: &str = include_str!("../templates/robots.txt");
 
 macro_rules! fixed_pages {
@@ -55,7 +42,7 @@ pub fn router() -> Router {
         .route("/edit", get(|| fixed(Edit)))
         .route("/review", get(|| fixed(Review)))
         .route("/robots.txt", get(|| async { cached(ROBOTS.into_response()) }))
-        .route("/s/{file}", get(asset))
+        .route("/s/{file}", get(assets::asset))
         .route("/books", get(|| async { Redirect::permanent("/") }))
         .route(
             "/books/sitemap.xml",
@@ -90,41 +77,49 @@ async fn old_sitemap(Path(file): Path<String>) -> Redirect {
     Redirect::permanent(&format!("/sitemap/{file}"))
 }
 
-async fn asset(Path(file): Path<String>, headers: HeaderMap) -> Response {
-    let found = assets::ASSETS.iter().find(|asset| asset.name == file);
-    let Some(asset) = found else { return not_found() };
-    let accepted = headers.get(header::ACCEPT_ENCODING);
-    let accepted = accepted.and_then(|value| value.to_str().ok()).unwrap_or_default();
-    let (encoding, body) = match (asset.brotli, asset.gzip) {
-        (Some(brotli), _) if accepted.contains("br") => (Some("br"), brotli),
-        (_, Some(gzip)) if accepted.contains("gzip") => (Some("gzip"), gzip),
-        _ => (None, asset.plain),
+fn address(path: &str, query: &str) -> String {
+    let is_isbn = path.starts_with("/isbn/");
+    let path = path.trim_end_matches('/');
+    let segments = path.split('/').map(|segment| {
+        let is_number =
+            !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit());
+        match segment.trim_start_matches('0') {
+            "" if is_number => "0",
+            number if is_number && !is_isbn => number,
+            _ => segment,
+        }
+    });
+    let path = segments.collect::<Vec<_>>().join("/");
+    let known: &[&str] = match path.as_str() {
+        "/s" => &["q", "p"],
+        "/random" => &[],
+        _ if path.starts_with("/b/") || path.starts_with("/isbn/") => &[],
+        _ => &["p"],
     };
-    let mut response = (
-        [
-            (header::CONTENT_TYPE, content_type(asset.extension)),
-            (header::CACHE_CONTROL, ASSET_CACHE),
-            (header::VARY, "Accept-Encoding"),
-        ],
-        body,
-    )
-        .into_response();
-    if let Some(encoding) = encoding {
-        let encoding = HeaderValue::from_static(encoding);
-        response.headers_mut().insert(header::CONTENT_ENCODING, encoding);
-    }
-    response
+    let parameters = query.split('&').filter(|parameter| {
+        let name = parameter.split('=').next().unwrap_or_default();
+        known.contains(&name) && *parameter != "p=0"
+    });
+    let query = parameters.collect::<Vec<_>>().join("&");
+    if query.is_empty() { path } else { format!("{path}?{query}") }
 }
 
-fn content_type(extension: &str) -> &'static str {
-    match extension {
-        "css" => "text/css; charset=utf-8",
-        "js" => "text/javascript; charset=utf-8",
-        "svg" => "image/svg+xml",
-        "woff2" => "font/woff2",
-        "avif" => "image/avif",
-        "webp" => "image/webp",
-        "jpg" => "image/jpeg",
-        _ => "application/octet-stream",
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_have_one_address() {
+        for (path, query, wanted) in [
+            ("/b/010/en/", "", "/b/10/en"),
+            ("/b/10/en", "utm_source=x", "/b/10/en"),
+            ("/l/en", "p=0", "/l/en"),
+            ("/a/100/en", "p=2&x=1", "/a/100/en?p=2"),
+            ("/s", "q=dune&x=1", "/s?q=dune"),
+            ("/isbn/0747532699", "", "/isbn/0747532699"),
+            ("/b/0", "", "/b/0"),
+        ] {
+            assert_eq!(address(path, query), wanted, "{path}?{query}");
+        }
     }
 }
