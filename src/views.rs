@@ -966,7 +966,7 @@ impl Snapshot {
             authors: authors.collect(),
             year: first("first_published").parse().ok(),
             cover: has_cover,
-            cover_path: has_cover.then(|| format!("/b/{id}/{language}")),
+            cover_path: has_cover.then(|| format!("/book/{id}/{language}")),
             ..Book::default()
         }
     }
