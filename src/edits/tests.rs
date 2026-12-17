@@ -382,3 +382,14 @@ fn old_logs_are_migrated_with_undos_and_decisions() {
     fs::remove_dir_all(old).unwrap();
     fs::remove_dir_all(new).unwrap();
 }
+
+#[test]
+fn the_export_is_readable_by_everyone() {
+    let directory = scratch("export");
+    write_export(&directory, "{\"field\":\"title\"}\n").unwrap();
+    let exported = directory.join(EXPORTED);
+    let mode = fs::metadata(&exported).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o644);
+    assert_eq!(fs::read_to_string(exported).unwrap(), "{\"field\":\"title\"}\n");
+    fs::remove_dir_all(directory).unwrap();
+}

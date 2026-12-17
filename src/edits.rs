@@ -26,6 +26,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     env, fs, io,
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     sync::{
         Arc, RwLock,
@@ -425,6 +426,7 @@ fn write_export(directory: &Path, lines: &str) -> io::Result<()> {
     fs::create_dir_all(directory)?;
     let partial = directory.join(format!("{EXPORTED}.partial"));
     fs::write(&partial, lines)?;
+    fs::set_permissions(&partial, fs::Permissions::from_mode(0o644))?;
     fs::rename(partial, directory.join(EXPORTED))
 }
 
