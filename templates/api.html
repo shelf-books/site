@@ -101,7 +101,7 @@ books = Bookinfo.search("dune", tag: "science-fiction", year_to: 1970)</code></p
 <tr><th scope=row>Goodreads<td colspan=5>Closed to new developers since 2020</tr>
 </table></div>
 <h2>Questions</h2>
-<details><summary>Is the book API really free?</summary><p>Yes. No API key, no account and no paid plan. Requests are limited per IP to keep it fast for everyone: up to 50 every 10 seconds, then HTTP 429 for a few seconds. Answers are cached, so repeated requests are cheap.</p></details>
+<details><summary>Is the book API really free?</summary><p>Yes. No API key, no account and no paid plan. Requests are limited per IP to keep it fast for everyone: up to 1,000 every 10 seconds, then HTTP 429 for 10 seconds. Answers are cached, so repeated requests are cheap.</p></details>
 <details><summary>Where does the data come from?</summary><p>Open Library, Wikidata, Project Gutenberg, the Library of Congress and national libraries, merged into one catalogue that updates every month. The same catalogue runs offline in the <a href=/>Shelf app</a>. When you reuse it, credit the <a href=/#credits>sources</a>: CiNii, NDL, BAnQ, BnF, NLK, NCL and KB ask for attribution.</p></details>
 <details><summary>Can I use it in my app or website?</summary><p>Yes. Answers are JSON, covers are AVIF, and every book, author and series also has a page on <a href=/>shlf.bid</a> you can link to.</p></details>
 </main>{% endblock %}

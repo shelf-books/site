@@ -37,7 +37,7 @@ With MCP, read a page with `get_page`, then send changes with `suggest_edits`, e
 
 ## Limits
 
-50 requests in 10 seconds, then status 429 for a few seconds. For whole lists download the
+1,000 requests in 10 seconds, then status 429 for 10 seconds. For whole lists download the
 catalogue from https://dl.shlf.bid/ and use it offline.
 
 Full schema: https://shlf.bid/openapi.json
