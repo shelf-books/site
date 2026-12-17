@@ -1,3 +1,95 @@
 # site
 
 shlf.bid: the book pages and API of [Shelf](https://github.com/tn3w/Shelf), in one Rust binary.
+
+## Edits
+
+`/edit` changes books, authors and series and adds new books without an account; `/review`
+is for those with the key. Changes follow `/edit.schema.json`
+(`src/edits/edit.schema.json`). Without the key a change waits in a queue nobody else sees;
+with the key it is on the pages at once.
+
+| Route | Does |
+| --- | --- |
+| `POST /edits` | A batch, with a solved puzzle from `GET /edits/challenge` |
+| `GET /edits/page` | The values a page shows now, for the editor |
+| `GET /edits/history`, `GET /edits/queue` | What changed on a page, what waits (key) |
+| `POST /edits/queue` | `take`, `drop`, `undo` or `revert` (key) |
+| `POST /edits/image`, `GET /edits/image/{name}` | Uploads, which wait until accepted |
+| `GET /i/{name}/{width}.avif` | Accepted images, kept forever |
+
+Spam has no readers, since nothing unchecked is public. Every batch and image needs a
+SHA-256 puzzle signed for one network (/24 or /48), which gets harder with use. Requests
+must come from the page itself. Networks and everyone have daily and hourly limits, and so
+does the queue. Fields have fixed forms, texts hold no links or markup, and changes must
+change something. Images are decoded and encoded anew. Values with a source at Wikipedia
+(as it was a week ago), ISFDB or the BnF are looked up there. Tor is refused by
+Cloudflare's country `T1` and the Tor Project's exit list. The proxy in front must set
+`X-Visitor-Address` itself and drop the one sent by visitors.
+
+| Setting | Default | Holds |
+| --- | --- | --- |
+| `EDITS_DIR` | `edits` | The log, `edits.key`, `edits.closed` and `images/` |
+| `EDITS_EXPORT` | none | Where `edits.jsonl` is written for the catalogue build |
+| `CLOUDFLARE_ZONE`, `CLOUDFLARE_TOKEN_FILE` | none | Purging by cache tag |
+
+`edits.key` holds the SHA-256 of the key. Opening `/review#key=<key>` once keeps it in that
+browser. While `edits.closed` exists only those with the key can send anything.
+
+### Log
+
+`<EDITS_DIR>/edits.log.jsonl` is only added to, and read once at start. Each line is one
+record with a `type` and `added` (Unix seconds):
+
+| `type` | Fields | Means |
+| --- | --- | --- |
+| `publish` | `batch`, `editor`, `edits` | Edits on the pages. An edit is known by batch and its place among all edits of that batch |
+| `suggest` | `batch`, `editor`, `note`, `edits`, `checks` | Edits that wait |
+| `decide` | `batch`, `places` | Suggested edits that were taken or dropped; no `places` means all |
+| `undo` | `name`, `places` | Takes edits off the pages. `name` is a batch, or without `places` also an editor |
+| `compact` | `batch`, `places` | Edits the catalogue now shows by itself, so they leave the overlay |
+
+`editor` is a name for a network that changes every day. Undone and compacted edits stay in
+the log. `site undo-edits <EDITS_DIR> <batch or editor>` undoes from the shell, with the
+server stopped (it keeps the log in memory).
+
+Every data swap hands the new catalogue to `Edits::set_catalogue`, which compacts the edits
+the catalogue already shows without them, for example a cover that the catalogue now has.
+
+### Export
+
+Every 5 minutes, if anything changed, `<EDITS_EXPORT>/edits.jsonl` is replaced (written
+next to it, then renamed). tn1 serves it at `https://dl.shlf.bid/edits/edits.jsonl`. Each
+line is one edit on the pages, oldest first; later lines win:
+
+```json
+{"batch":"9f2c4e1a7b3d","added":1765000000,"kind":"work","id":12,"field":"title","value":"Harbor Lights","old":"Harbour Lights","language":"en","source":"https://…"}
+```
+
+The fields are those of the schema: `kind`, `id`, `field`, `value`, and when set `old`,
+`detail`, `year`, `language`, `source` and `edition` (an ISBN-13). An empty `value` removes
+`old`. `cover` and `photo` name an image at `https://shlf.bid/i/<name>/<width>.avif`, widths
+160, 320 and 640 for covers and 96, 192 and 384 for photos; `none` hides a wrong one. New
+books have kind `new` and numbers from 1000.
+
+### Moving from the old server
+
+```sh
+site migrate-edits <old data> <EDITS_DIR>
+```
+
+Reads `edits.jsonl` and `suggestions.jsonl` of the old server, writes the log in time
+order and copies `images/`, `edits.key` and `edits.closed`. It refuses to write over an
+existing log.
+
+### Covers and purging
+
+Covers and author photos are fetched, trimmed and encoded to AVIF on the first request,
+kept on disk and served as immutable (`src/covers.rs`). At most two images are encoded and
+two decoded at once. Sources without a cover are asked again after 30 days, failing ones
+after 15 minutes. Accepted images replace those of the catalogue for an hour at the browser
+and a week at Cloudflare.
+
+`src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` on a data
+swap, and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
+after an edit. Pages and covers carry these tags in `Cache-Tag`.

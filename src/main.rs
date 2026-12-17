@@ -1,17 +1,43 @@
 #[allow(dead_code)]
+mod covers;
+#[allow(dead_code)]
 mod data;
+#[allow(dead_code)]
+mod edits;
 mod pages;
+#[allow(dead_code)]
+mod purge;
 #[allow(dead_code)]
 mod views;
 
 use axum::{Router, routing::get};
+use std::path::Path;
 
 #[tokio::main]
 async fn main() {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    match arguments[..] {
+        ["migrate-edits", old, new] => {
+            let count = edits::migrate(Path::new(old), Path::new(new));
+            println!("{} records written", count.expect("edits are migrated"));
+            return;
+        }
+        ["undo-edits", directory, name] => {
+            let count = edits::undo(Path::new(directory), name);
+            println!("{} edits undone", count.expect("edits are written"));
+            return;
+        }
+        _ => {}
+    }
+    let edits = edits::Edits::open(edits::Settings::from_env()).expect("edits are read");
+    edits.start();
     let address =
         std::env::var("SITE_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&address).await.expect("listen");
-    let router =
-        Router::new().route("/health", get(|| async { "ok" })).merge(pages::router());
+    let router = Router::new()
+        .route("/health", get(|| async { "ok" }))
+        .merge(pages::router())
+        .merge(edits::router(edits));
     axum::serve(listener, router).await.expect("serve");
 }

@@ -1,0 +1,1883 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://shlf.bid/edit.schema.json",
+ "title": "Changes to the Shelf catalogue",
+ "description": "A batch of changes to books (kind work), authors, series, editions of a book and new books. A change adds a value, replaces the old one, or with an empty value removes the old one.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "edits"
+ ],
+ "properties": {
+  "edits": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 50,
+   "items": {
+    "oneOf": [
+     {
+      "$ref": "#/$defs/work"
+     },
+     {
+      "$ref": "#/$defs/author"
+     },
+     {
+      "$ref": "#/$defs/series"
+     },
+     {
+      "$ref": "#/$defs/edition"
+     },
+     {
+      "$ref": "#/$defs/new"
+     }
+    ]
+   }
+  },
+  "note": {
+   "type": "string",
+   "maxLength": 500
+  }
+ },
+ "$defs": {
+  "work": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "field",
+    "value"
+   ],
+   "properties": {
+    "kind": {
+     "const": "work"
+    },
+    "id": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The number in the address of the page"
+    },
+    "field": {
+     "enum": [
+      "title",
+      "author",
+      "summary",
+      "first_published",
+      "series",
+      "original_title",
+      "original_language",
+      "title_translation",
+      "translator",
+      "illustrator",
+      "contributor",
+      "page_count",
+      "main_character",
+      "setting_place",
+      "setting_period",
+      "tag",
+      "theme",
+      "form",
+      "audience",
+      "award",
+      "adaptation",
+      "related_work",
+      "link",
+      "cover",
+      "merged_into",
+      "other"
+     ]
+    },
+    "value": {
+     "type": "string",
+     "description": "Empty to remove the old value"
+    },
+    "old": {
+     "type": "string",
+     "description": "The value this replaces"
+    },
+    "detail": {
+     "type": "string"
+    },
+    "year": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "maximum": 2100
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}$",
+     "description": "Of titles, names, texts and covers"
+    },
+    "source": {
+     "type": "string",
+     "format": "uri",
+     "maxLength": 400,
+     "pattern": "^https://"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "title"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Title",
+        "maxLength": 300
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "author"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Author",
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Number of the author",
+        "pattern": "^[1-9][0-9]*$"
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "summary"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Description",
+        "examples": [
+         "In your own words, without links"
+        ],
+        "format": "text",
+        "minLength": 20,
+        "maxLength": 4000
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "first_published"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "First published",
+        "examples": [
+         "1964"
+        ],
+        "pattern": "^[0-9]{4}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "series"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Series",
+        "examples": [
+         "The Expanse"
+        ],
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Number in the series",
+        "pattern": "^[1-9][0-9]{0,2}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "original_title"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Original title",
+        "maxLength": 300
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "original_language"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Original language",
+        "format": "language"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "title_translation"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Title in another language",
+        "maxLength": 300
+       },
+       "detail": {
+        "title": "Language",
+        "format": "language"
+       }
+      },
+      "required": [
+       "detail"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "translator"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Translator",
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Language",
+        "format": "language"
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "illustrator"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Illustrator",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "contributor"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Other contributor",
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "What they did",
+        "enum": [
+         "editor",
+         "narrator",
+         "foreword",
+         "afterword",
+         "cover artist",
+         "photographer"
+        ]
+       }
+      },
+      "required": [
+       "detail"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "page_count"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Pages",
+        "examples": [
+         "318"
+        ],
+        "pattern": "^[1-9][0-9]{0,3}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "main_character"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Character",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "setting_place"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Place",
+        "examples": [
+         "Prague"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "setting_period"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Time",
+        "examples": [
+         "19th century"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "tag"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Genre",
+        "examples": [
+         "Fantasy"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "theme"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Theme",
+        "examples": [
+         "Friendship"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "form"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Form",
+        "examples": [
+         "novella"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "audience"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Audience",
+        "enum": [
+         "children",
+         "middle-grade",
+         "young-adult",
+         "adult"
+        ]
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "award"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Award",
+        "examples": [
+         "Hugo Award"
+        ],
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Result",
+        "enum": [
+         "won",
+         "shortlisted",
+         "nominated"
+        ]
+       }
+      },
+      "required": [
+       "detail",
+       "year"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "adaptation"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Adaptation",
+        "examples": [
+         "Title of the film or series"
+        ],
+        "maxLength": 300
+       },
+       "detail": {
+        "title": "Kind",
+        "enum": [
+         "film",
+         "tv",
+         "play",
+         "opera",
+         "musical",
+         "comic",
+         "game"
+        ]
+       }
+      },
+      "required": [
+       "detail",
+       "year"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "related_work"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Related book",
+        "maxLength": 300
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "link"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Link",
+        "examples": [
+         "https://"
+        ],
+        "format": "uri",
+        "pattern": "^https://"
+       },
+       "detail": {
+        "title": "Name of the site"
+       }
+      },
+      "required": [
+       "detail"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "cover"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Cover",
+        "format": "image",
+        "pattern": "^([0-9a-f]{32}|none)$"
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "merged_into"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Duplicate of",
+        "pattern": "^[1-9][0-9]*$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "other"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Something else",
+        "examples": [
+         "A duplicate, a wrong author, anything without a field"
+        ],
+        "format": "text",
+        "minLength": 20,
+        "maxLength": 4000
+       }
+      },
+      "x-single": false
+     }
+    }
+   ]
+  },
+  "author": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "field",
+    "value"
+   ],
+   "properties": {
+    "kind": {
+     "const": "author"
+    },
+    "id": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The number in the address of the page"
+    },
+    "field": {
+     "enum": [
+      "name",
+      "bio",
+      "born",
+      "birthplace",
+      "died",
+      "deathplace",
+      "nationality",
+      "occupation",
+      "education",
+      "writing_language",
+      "movement",
+      "influence",
+      "pseudonym",
+      "legal_name",
+      "award",
+      "missing_work",
+      "link",
+      "photo",
+      "merged_into",
+      "other"
+     ]
+    },
+    "value": {
+     "type": "string",
+     "description": "Empty to remove the old value"
+    },
+    "old": {
+     "type": "string",
+     "description": "The value this replaces"
+    },
+    "detail": {
+     "type": "string"
+    },
+    "year": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "maximum": 2100
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}$",
+     "description": "Of titles, names, texts and covers"
+    },
+    "source": {
+     "type": "string",
+     "format": "uri",
+     "maxLength": 400,
+     "pattern": "^https://"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "name"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Name",
+        "maxLength": 100
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "bio"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Biography",
+        "examples": [
+         "In your own words, without links"
+        ],
+        "format": "text",
+        "minLength": 20,
+        "maxLength": 4000
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "born"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Born",
+        "examples": [
+         "1912 or 1912-11-12"
+        ],
+        "pattern": "^[0-9]{4}(-[0-9]{2}-[0-9]{2})?$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "birthplace"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Birthplace",
+        "maxLength": 100
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "died"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Died",
+        "examples": [
+         "1999 or 1999-11-24"
+        ],
+        "pattern": "^[0-9]{4}(-[0-9]{2}-[0-9]{2})?$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "deathplace"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Place of death",
+        "maxLength": 100
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "nationality"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Nationality",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "occupation"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Occupation",
+        "examples": [
+         "historian"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "education"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Education",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "writing_language"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Writes in",
+        "format": "language"
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "movement"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Movement",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "influence"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Influenced by",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "pseudonym"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Pseudonym",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "legal_name"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Legal name",
+        "maxLength": 100
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "award"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Award",
+        "examples": [
+         "Hugo Award"
+        ],
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Result",
+        "enum": [
+         "won",
+         "shortlisted",
+         "nominated"
+        ]
+       }
+      },
+      "required": [
+       "detail",
+       "year"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "missing_work"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Missing book",
+        "examples": [
+         "Title of a book that is not listed"
+        ],
+        "maxLength": 300
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "link"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Link",
+        "examples": [
+         "https://"
+        ],
+        "format": "uri",
+        "pattern": "^https://"
+       },
+       "detail": {
+        "title": "Name of the site"
+       }
+      },
+      "required": [
+       "detail"
+      ],
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "photo"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Photo",
+        "format": "image",
+        "pattern": "^([0-9a-f]{32}|none)$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "merged_into"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Duplicate of",
+        "pattern": "^[1-9][0-9]*$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "other"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Something else",
+        "examples": [
+         "A duplicate, a wrong author, anything without a field"
+        ],
+        "format": "text",
+        "minLength": 20,
+        "maxLength": 4000
+       }
+      },
+      "x-single": false
+     }
+    }
+   ]
+  },
+  "series": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "field",
+    "value"
+   ],
+   "properties": {
+    "kind": {
+     "const": "series"
+    },
+    "id": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The number of the first book of the series"
+    },
+    "field": {
+     "enum": [
+      "name",
+      "summary"
+     ]
+    },
+    "value": {
+     "type": "string",
+     "description": "Empty to remove the old value"
+    },
+    "old": {
+     "type": "string",
+     "description": "The value this replaces"
+    },
+    "detail": {
+     "type": "string"
+    },
+    "year": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "maximum": 2100
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}$",
+     "description": "Of titles, names, texts and covers"
+    },
+    "source": {
+     "type": "string",
+     "format": "uri",
+     "maxLength": 400,
+     "pattern": "^https://"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "name"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Name",
+        "maxLength": 300
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "summary"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Description",
+        "format": "text",
+        "minLength": 20,
+        "maxLength": 4000
+       }
+      },
+      "required": [
+       "language"
+      ],
+      "x-single": true
+     }
+    }
+   ]
+  },
+  "edition": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "field",
+    "value",
+    "edition"
+   ],
+   "properties": {
+    "kind": {
+     "const": "edition"
+    },
+    "id": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "The number of the book"
+    },
+    "field": {
+     "enum": [
+      "isbn",
+      "year",
+      "publisher",
+      "format",
+      "pages",
+      "language",
+      "translator",
+      "narrator"
+     ]
+    },
+    "value": {
+     "type": "string",
+     "description": "Empty to remove the old value"
+    },
+    "old": {
+     "type": "string",
+     "description": "The value this replaces"
+    },
+    "detail": {
+     "type": "string"
+    },
+    "year": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "maximum": 2100
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}$",
+     "description": "Of titles, names, texts and covers"
+    },
+    "source": {
+     "type": "string",
+     "format": "uri",
+     "maxLength": 400,
+     "pattern": "^https://"
+    },
+    "edition": {
+     "type": "string",
+     "pattern": "^[0-9]{13}$",
+     "description": "The ISBN of the edition. An unknown one adds an edition to the book"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "isbn"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "ISBN",
+        "pattern": "^[0-9]{13}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "year"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Year",
+        "pattern": "^[0-9]{4}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "publisher"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Publisher",
+        "maxLength": 300
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "format"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Format",
+        "enum": [
+         "Hardcover",
+         "Paperback",
+         "Ebook",
+         "Audiobook",
+         "Comic",
+         "Mass market"
+        ]
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "pages"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Pages",
+        "pattern": "^[1-9][0-9]{0,3}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "language"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Language",
+        "format": "language"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "translator"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Translator",
+        "maxLength": 100
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "narrator"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Narrator",
+        "maxLength": 100
+       }
+      },
+      "x-single": true
+     }
+    }
+   ]
+  },
+  "new": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "kind",
+    "id",
+    "field",
+    "value"
+   ],
+   "properties": {
+    "kind": {
+     "const": "new"
+    },
+    "id": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "For a new book any number below 1000, the same for all its fields. For one that was added before the number in its address"
+    },
+    "field": {
+     "enum": [
+      "title",
+      "author",
+      "language",
+      "first_published",
+      "summary",
+      "cover",
+      "isbn",
+      "publisher",
+      "page_count",
+      "series",
+      "translator",
+      "original_title",
+      "tag",
+      "deleted"
+     ]
+    },
+    "value": {
+     "type": "string",
+     "description": "Empty to remove the old value"
+    },
+    "old": {
+     "type": "string",
+     "description": "The value this replaces"
+    },
+    "detail": {
+     "type": "string"
+    },
+    "year": {
+     "type": [
+      "integer",
+      "null"
+     ],
+     "minimum": 1,
+     "maximum": 2100
+    },
+    "language": {
+     "type": "string",
+     "pattern": "^[a-z]{2,3}$",
+     "description": "Of titles, names, texts and covers"
+    },
+    "source": {
+     "type": "string",
+     "format": "uri",
+     "maxLength": 400,
+     "pattern": "^https://"
+    }
+   },
+   "allOf": [
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "title"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Title",
+        "maxLength": 300
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "author"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Author",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "language"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Language",
+        "format": "language"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "first_published"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "First published",
+        "examples": [
+         "1964"
+        ],
+        "pattern": "^[0-9]{4}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "summary"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Description",
+        "examples": [
+         "In your own words, without links"
+        ],
+        "format": "text",
+        "minLength": 20,
+        "maxLength": 4000
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "cover"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Cover",
+        "format": "image",
+        "pattern": "^([0-9a-f]{32}|none)$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "isbn"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "ISBN",
+        "examples": [
+         "9783161484100"
+        ],
+        "pattern": "^[0-9Xx -]{10,17}$"
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "publisher"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Publisher",
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "page_count"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Pages",
+        "examples": [
+         "318"
+        ],
+        "pattern": "^[1-9][0-9]{0,3}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "series"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Series",
+        "examples": [
+         "The Expanse"
+        ],
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Number in the series",
+        "pattern": "^[1-9][0-9]{0,2}$"
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "translator"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Translator",
+        "maxLength": 100
+       },
+       "detail": {
+        "title": "Language",
+        "format": "language"
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "original_title"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Original title",
+        "maxLength": 300
+       }
+      },
+      "x-single": true
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "tag"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Genre",
+        "examples": [
+         "Fantasy"
+        ],
+        "maxLength": 100
+       }
+      },
+      "x-single": false
+     }
+    },
+    {
+     "if": {
+      "properties": {
+       "field": {
+        "const": "deleted"
+       }
+      }
+     },
+     "then": {
+      "properties": {
+       "value": {
+        "title": "Delete this book",
+        "const": "yes"
+       }
+      },
+      "x-single": true
+     }
+    }
+   ]
+  }
+ }
+}

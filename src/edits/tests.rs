@@ -1,0 +1,353 @@
+use super::*;
+use crate::{
+    covers::tests::scratch,
+    data::{Kind, Overlay as _},
+};
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use tower::ServiceExt;
+
+const EDIT_KEY: &str = "a key only for this test";
+
+struct Fake;
+
+impl Catalogue for Fake {
+    fn target(&self, kind: &str, id: u32) -> Option<Target> {
+        let names = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        match (kind, id) {
+            (WORK, 12) => Some(Target {
+                kind: WORK,
+                id: 12,
+                names: names(&["Harbour Lights"]),
+                authors: names(&["Mira Tollander"]),
+                languages: names(&["en"]),
+            }),
+            (AUTHOR, 100) => Some(Target {
+                kind: AUTHOR,
+                id: 100,
+                names: names(&["Mira Tollander"]),
+                authors: Vec::new(),
+                languages: names(&["en"]),
+            }),
+            _ => None,
+        }
+    }
+
+    fn name(&self, target: &Target, _: &str) -> String {
+        target.names[0].clone()
+    }
+
+    fn image(&self, target: &Target, language: &str) -> Option<String> {
+        Some(format!("/b/{}/{language}/160.avif", target.id))
+    }
+
+    fn values(&self, target: &Target, language: &str, _: &str) -> Vec<Edit> {
+        let title = Edit {
+            kind: WORK.into(),
+            id: target.id,
+            field: "title".into(),
+            value: "Harbour Lights".into(),
+            language: language.into(),
+            ..Edit::default()
+        };
+        vec![title]
+    }
+
+    fn editions(&self, _: &Target, _: &str) -> Vec<Value> {
+        Vec::new()
+    }
+
+    fn series(&self, _: u32, _: &str) -> Option<Value> {
+        None
+    }
+
+    fn book_with_isbn(&self, _: &str) -> Option<u32> {
+        None
+    }
+
+    fn has_book(&self, title: &str, _: &[&str]) -> bool {
+        title == "Harbour Lights"
+    }
+
+    fn shows_unedited(&self, edit: &Edit) -> bool {
+        edit.value == "Known Already"
+    }
+}
+
+struct Test {
+    edits: Arc<Edits>,
+    directory: PathBuf,
+}
+
+impl Drop for Test {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.directory);
+    }
+}
+
+impl Test {
+    async fn new() -> Test {
+        let directory = scratch("edits");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join(KEY), guard::hex(&Sha256::digest(EDIT_KEY))).unwrap();
+        let settings = Settings { directory: directory.clone(), export: None };
+        let edits = Edits::open(settings).unwrap();
+        edits.guard.know_exits(&["203.0.113.9".to_string()]);
+        edits.set_catalogue(Arc::new(Fake)).await.unwrap();
+        Test { edits, directory }
+    }
+
+    async fn send(&self, key: &str, address: &str, body: Option<String>) -> (u16, Value) {
+        let request = Request::builder()
+            .method(if body.is_some() { "POST" } else { "GET" })
+            .uri(address)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .header(header::ORIGIN, SITE)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-visitor-address", "198.51.100.7")
+            .header("cf-ipcountry", "DE");
+        let request = request.body(Body::from(body.unwrap_or_default())).unwrap();
+        let response = router(self.edits.clone()).oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (status, serde_json::from_slice(&body).unwrap_or(Value::Null))
+    }
+
+    async fn edit(&self, key: &str, edits: Value) -> (u16, Value) {
+        let batch = json!({ "edits": edits, "note": "Hello" }).to_string();
+        let (_, challenge) = self.send(key, "/edits/challenge", None).await;
+        let token = challenge["token"].as_str().unwrap().to_string();
+        let bits = challenge["bits"].as_u64().unwrap() as u32;
+        let counter = Guard::solve(&token, &batch, bits);
+        let body = json!({ "token": token, "counter": counter, "batch": batch });
+        self.send(key, "/edits", Some(body.to_string())).await
+    }
+
+    async fn decide(&self, decision: Value) -> (u16, Value) {
+        self.send(EDIT_KEY, "/edits/queue", Some(decision.to_string())).await
+    }
+
+    async fn queue(&self) -> Value {
+        self.send(EDIT_KEY, "/edits/queue", None).await.1
+    }
+}
+
+fn change(field: &str, old: &str, value: &str) -> Value {
+    let mut edit = json!({ "kind": "work", "id": 12, "field": field, "value": value,
+        "source": "https://library.example.com/harbour" });
+    if !old.is_empty() {
+        edit["old"] = json!(old);
+    }
+    if ["title", "summary", "cover"].contains(&field) {
+        edit["language"] = json!("en");
+    }
+    edit
+}
+
+#[tokio::test]
+async fn only_the_key_opens_the_queue() {
+    let test = Test::new().await;
+    for key in ["", "wrong"] {
+        let undo = Some(r#"{"undo":"x"}"#.to_string());
+        assert_eq!(test.send(key, "/edits/queue", None).await.0, 403);
+        assert_eq!(test.send(key, "/edits/queue", undo).await.0, 403);
+        let image = format!("/edits/image/{}", "0".repeat(32));
+        assert_eq!(test.send(key, &image, None).await.0, 403);
+    }
+    assert_eq!(test.send(EDIT_KEY, "/edits/queue", None).await.0, 200);
+}
+
+#[tokio::test]
+async fn suggestions_wait_and_edits_with_the_key_do_not() {
+    let test = Test::new().await;
+    let summary = "Mira sails home and finds the harbour gone.";
+    let suggested = json!([
+        change("title", "Harbour Lights", "Harbor Lights"),
+        change("summary", "", summary),
+        change("main_character", "", "Emil Falk"),
+    ]);
+    let (status, answer) = test.edit("", suggested.clone()).await;
+    assert_eq!((status, &answer["waiting"]), (200, &json!(true)), "{answer}");
+    assert_eq!(test.edit("", suggested).await.0, 409, "suggested twice");
+    assert!(test.edits.overlay().about(WORK, 12).next().is_none());
+
+    let queue = test.queue().await;
+    let waiting = &queue["waiting"][0];
+    assert_eq!(waiting["note"], "Hello");
+    assert_eq!(waiting["about"][0]["link"], "/b/12/en");
+    let batch = &waiting["batch"];
+    let take = json!({ "take": [taken(batch, 0), taken(batch, 1)] });
+    let (_, answer) = test.decide(take.clone()).await;
+    assert_eq!(
+        (&answer["taken"], &answer["errors"]),
+        (&json!(2), &json!([])),
+        "{answer}"
+    );
+    let (_, answer) = test.decide(take).await;
+    assert!(answer.to_string().contains("decided already"));
+    let left = test.queue().await["waiting"][0].clone();
+    assert_eq!(
+        (&left["places"], &left["edits"][0]["value"]),
+        (&json!([2]), &json!("Emil Falk"))
+    );
+    let drop = json!({ "drop": [{ "batch": waiting["batch"], "index": 2 }] });
+    assert_eq!(test.decide(drop).await.1["dropped"], 1);
+    assert_eq!(test.queue().await["waiting"], json!([]));
+    let overlay = test.edits.overlay();
+    assert_eq!(overlay.text(WORK, 12, "title", "en"), Some("Harbor Lights"));
+    assert_eq!(overlay.edits(Kind::Work, 12).len(), 3, "two values and a removal");
+
+    let (status, answer) = test.edit(EDIT_KEY, json!([change("tag", "", "Sea")])).await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(test.edits.overlay().about(WORK, 12).any(|edit| edit.value == "Sea"));
+    assert_eq!(test.decide(json!({ "undo": answer["batch"] })).await.1["undone"], 1);
+    assert!(!test.edits.overlay().about(WORK, 12).any(|edit| edit.value == "Sea"));
+}
+
+fn taken(batch: &Value, index: usize) -> Value {
+    json!({ "batch": batch, "index": index, "edit": suggested(index) })
+}
+
+fn suggested(index: usize) -> Value {
+    let summary = "Mira sails home and finds the harbour gone.";
+    [change("title", "Harbour Lights", "Harbor Lights"), change("summary", "", summary)]
+        [index]
+        .clone()
+}
+
+#[tokio::test]
+async fn useless_suggestions_are_refused_with_a_reason() {
+    let test = Test::new().await;
+    let mut unsourced = change("main_character", "", "Emil Falk");
+    unsourced["source"] = json!("");
+    for (edit, reason) in [
+        (change("title", "", "Harbour Two"), "a value already"),
+        (change("title", "Harbor", "Harbour Two"), "not on the page"),
+        (change("title", "Harbour Lights", "Harbour Lights"), "on the page already"),
+        (change("title", "Harbour Lights", ""), "no value"),
+        (change("summary", "", "Visit www.example.com for cheap watches"), "no links"),
+        (change("cover", "", &"0".repeat(32)), "image again"),
+        (unsourced, "where this can be read"),
+    ] {
+        let (status, answer) = test.edit("", json!([edit])).await;
+        assert_eq!(status, 422, "{answer}");
+        assert!(answer.to_string().contains(reason), "{reason}: {answer}");
+    }
+    assert_eq!(test.queue().await["waiting"], json!([]));
+}
+
+#[tokio::test]
+async fn the_log_is_read_again_and_duplicates_of_the_catalogue_leave() {
+    let test = Test::new().await;
+    let edits =
+        json!([change("tag", "", "Known Already"), change("tag", "", "Lighthouses")]);
+    assert_eq!(test.edit(EDIT_KEY, edits).await.0, 200);
+    let tags = |overlay: &Overlay| overlay.about(WORK, 12).count();
+    assert_eq!(tags(&test.edits.overlay()), 2);
+
+    assert_eq!(test.edits.set_catalogue(Arc::new(Fake)).await.unwrap(), 1);
+    assert_eq!(tags(&test.edits.overlay()), 1);
+    let store = Store::open(&test.directory).unwrap();
+    assert_eq!(tags(&store.overlay(0)), 1, "compaction is in the log");
+    assert_eq!(store.entries.len(), 2, "the history keeps both");
+    let exported = store.export();
+    assert!(exported.contains("Lighthouses") && !exported.contains("Known Already"));
+    assert!(!exported.contains("editor"));
+}
+
+#[tokio::test]
+async fn new_books_get_numbers_and_merges_lead_to_the_one_that_stays() {
+    let test = Test::new().await;
+    let book = json!([
+        new("title", "The Lantern Keeper"),
+        new("author", "Olaf Dahl"),
+        new("language", "en")
+    ]);
+    let (status, answer) = test.edit(EDIT_KEY, book).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["links"], json!(["/n/1001"]));
+    let overlay = test.edits.overlay();
+    assert_eq!(overlay.new_books().collect::<Vec<_>>(), [1001]);
+
+    let known = json!([
+        new("title", "Harbour Lights"),
+        new("author", "Mira Tollander"),
+        new("language", "en")
+    ]);
+    let (status, answer) = test.edit(EDIT_KEY, known).await;
+    assert!(status == 422 && answer.to_string().contains("in the catalogue already"));
+}
+
+fn new(field: &str, value: &str) -> Value {
+    json!({ "kind": "new", "id": 1, "field": field, "value": value })
+}
+
+#[test]
+fn overlays_replace_and_remove_and_follow_merges() {
+    let edit = |id: u32, field: &str, old: &str, value: &str| Edit {
+        kind: WORK.into(),
+        id,
+        field: field.into(),
+        old: old.into(),
+        value: value.into(),
+        ..Edit::default()
+    };
+    let edits = [
+        edit(5, "main_character", "Mira Tolander", "Mira Tollander"),
+        edit(5, "main_character", "Emil Falk", ""),
+        edit(5, "main_character", "", "Olaf Dahl"),
+        edit(5, "main_character", "Olaf Dahl", "Olaf Dahlberg"),
+        edit(5, MERGED, "", "6"),
+        edit(6, MERGED, "", "7"),
+        edit(8, MERGED, "", "9"),
+        edit(9, MERGED, "", "8"),
+    ];
+    let overlay = Overlay::of(edits.into_iter(), 3);
+    let values = overlay.about(WORK, 5).filter(|edit| edit.field == "main_character");
+    let values: Vec<&str> = values.map(|edit| edit.value.as_str()).collect();
+    assert_eq!(values, ["Mira Tollander", "Olaf Dahlberg"]);
+    assert!(overlay.removes(&edit(5, "main_character", "", "Emil Falk")));
+    assert_eq!(overlay.merged_into(Kind::Work, 5), Some(7));
+    assert_eq!(overlay.merged_into(Kind::Work, 8), None, "a circle leads nowhere");
+    assert_eq!(overlay.version(), 3);
+}
+
+#[test]
+fn old_logs_are_migrated_with_undos_and_decisions() {
+    let old = scratch("old-edits");
+    let new = scratch("new-edits");
+    fs::create_dir_all(old.join("images/waiting")).unwrap();
+    fs::write(old.join("images/a.160.avif"), "image").unwrap();
+    fs::write(old.join(KEY), "hash").unwrap();
+    let entry = |batch: &str, value: &str, added: u64| {
+        json!({ "batch": batch, "editor": "e1", "added": added, "kind": "work", "id": 5,
+            "field": "tag", "value": value })
+        .to_string()
+    };
+    let lines = [
+        entry("b1", "Sea", 10),
+        entry("b1", "Ships", 10),
+        entry("b2", "Storms", 20),
+        json!({ "undo": "b1", "places": [1], "added": 30 }).to_string(),
+        json!({ "undo": "b2", "added": 31 }).to_string(),
+    ];
+    fs::write(old.join("edits.jsonl"), lines.join("\n") + "\n").unwrap();
+    let suggestion = json!({ "batch": "s1", "editor": "e2", "added": 15, "note": "",
+        "edits": [{ "kind": "work", "id": 5, "field": "tag", "value": "Gulls" },
+                  { "kind": "work", "id": 5, "field": "tag", "value": "Waves" }],
+        "checks": ["open", "open"] });
+    let decided = json!({ "decided": "s1", "places": [0], "added": 16 });
+    fs::write(old.join("suggestions.jsonl"), format!("{suggestion}\n{decided}\n"))
+        .unwrap();
+
+    assert_eq!(migrate(&old, &new).unwrap(), 6);
+    assert!(migrate(&old, &new).is_err(), "never twice");
+    let store = Store::open(&new).unwrap();
+    let active: Vec<&str> =
+        store.active().map(|entry| entry.edit.value.as_str()).collect();
+    assert_eq!(active, ["Sea"]);
+    assert_eq!(store.waiting[0].places, [1]);
+    assert!(new.join("images/a.160.avif").exists() && new.join(KEY).exists());
+    fs::remove_dir_all(old).unwrap();
+    fs::remove_dir_all(new).unwrap();
+}

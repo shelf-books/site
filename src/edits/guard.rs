@@ -1,0 +1,269 @@
+use super::now;
+use hmac::{Hmac, KeyInit, Mac};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::{HashMap, HashSet},
+    net::IpAddr,
+    sync::{Mutex, MutexGuard, PoisonError},
+};
+
+const DAY: u64 = 86_400;
+const HOUR: u64 = 3600;
+const TOKEN_SECONDS: u64 = 900;
+const EXITS_SECONDS: u64 = DAY;
+const BITS: u32 = if cfg!(test) { 4 } else { 21 };
+const MAX_BITS: u32 = 24;
+const BATCHES_PER_BIT: u32 = 50;
+const READS_PER_NETWORK: u32 = 300;
+const READS_PER_HOUR: u32 = 1000;
+const BATCHES_PER_NETWORK: u32 = 250;
+const BATCHES_PER_HOUR: u32 = 1000;
+const IMAGES_PER_NETWORK: u32 = 500;
+const REFUSED_COUNTRIES: [&str; 2] = ["T1", "XX"];
+
+#[derive(Default)]
+struct Counts {
+    day: u64,
+    hour: u64,
+    salt: [u8; 32],
+    reads: HashMap<String, u32>,
+    batches: HashMap<String, u32>,
+    images: HashMap<String, u32>,
+    hourly_reads: u32,
+    hourly_batches: u32,
+    used: HashMap<String, u64>,
+}
+
+#[derive(Default)]
+struct Exits {
+    read: u64,
+    addresses: HashSet<IpAddr>,
+}
+
+pub struct Guard {
+    key: [u8; 32],
+    counts: Mutex<Counts>,
+    exits: Mutex<Exits>,
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub fn random_bytes() -> [u8; 32] {
+    let mut bytes = [0; 32];
+    getrandom::fill(&mut bytes).expect("the system has random numbers");
+    bytes
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+pub fn solution(token: &str, batch: &str, counter: u64) -> [u8; 32] {
+    let work = hex(&Sha256::digest(format!("{token}{batch}")));
+    Sha256::digest(format!("{work}:{counter}")).into()
+}
+
+fn zero_bits(hash: &[u8; 32]) -> u32 {
+    let whole = hash.iter().take_while(|&&byte| byte == 0).count();
+    whole as u32 * 8 + hash.get(whole).map_or(0, |byte| byte.leading_zeros())
+}
+
+impl Guard {
+    pub fn new() -> Guard {
+        Guard { key: random_bytes(), counts: Mutex::default(), exits: Mutex::default() }
+    }
+
+    pub fn know_exits(&self, lines: &[String]) {
+        let addresses: HashSet<IpAddr> =
+            lines.iter().filter_map(|line| line.trim().parse().ok()).collect();
+        if !addresses.is_empty() {
+            *locked(&self.exits) = Exits { read: now(), addresses };
+        }
+    }
+
+    pub fn network(&self, address: &str, country: &str) -> Option<String> {
+        if country.is_empty() || REFUSED_COUNTRIES.contains(&country) {
+            return None;
+        }
+        let address: IpAddr = address.parse().ok()?;
+        let address = address.to_canonical();
+        let exits = locked(&self.exits);
+        let is_current = exits.read + EXITS_SECONDS > now();
+        if !is_current || exits.addresses.contains(&address) {
+            return None;
+        }
+        Some(match address {
+            IpAddr::V4(address) => {
+                let [a, b, c, _] = address.octets();
+                format!("{a}.{b}.{c}")
+            }
+            IpAddr::V6(address) => {
+                let [a, b, c, ..] = address.segments();
+                format!("{a:x}:{b:x}:{c:x}")
+            }
+        })
+    }
+
+    fn counts(&self) -> MutexGuard<'_, Counts> {
+        let mut counts = locked(&self.counts);
+        let now = now();
+        if counts.day != now / DAY {
+            let used = std::mem::take(&mut counts.used);
+            let salt = random_bytes();
+            *counts = Counts { day: now / DAY, salt, used, ..Counts::default() };
+        }
+        if counts.hour != now / HOUR {
+            (counts.hour, counts.hourly_reads, counts.hourly_batches) =
+                (now / HOUR, 0, 0);
+            counts.used.retain(|_, expiry| *expiry > now);
+        }
+        counts
+    }
+
+    fn signature(&self, text: &str) -> Hmac<Sha256> {
+        let mac = Hmac::<Sha256>::new_from_slice(&self.key).expect("any length is a key");
+        mac.chain_update(text)
+    }
+
+    pub fn challenge(&self, network: &str) -> (String, u32) {
+        let batches = self.counts().batches.get(network).copied().unwrap_or(0);
+        let bits = (BITS + batches / BATCHES_PER_BIT).min(MAX_BITS);
+        let nonce = hex(&random_bytes()[..16]);
+        let text = format!("{nonce}.{}.{bits}", now() + TOKEN_SECONDS);
+        let signature = self.signature(&format!("{text}.{network}")).finalize();
+        (format!("{text}.{}", hex(&signature.into_bytes())), bits)
+    }
+
+    pub fn redeem(&self, network: &str, token: &str, hash: &[u8; 32]) -> bool {
+        let parts: Vec<&str> = token.split('.').collect();
+        let &[nonce, expiry, bits, signature] = parts.as_slice() else { return false };
+        let text = format!("{nonce}.{expiry}.{bits}.{network}");
+        let given = (0..signature.len() / 2).map(|at| {
+            let digits = signature.get(at * 2..at * 2 + 2)?;
+            u8::from_str_radix(digits, 16).ok()
+        });
+        let Some(given) = given.collect::<Option<Vec<u8>>>() else { return false };
+        if self.signature(&text).verify_slice(&given).is_err() {
+            return false;
+        }
+        let (Ok(expiry), Ok(bits)) = (expiry.parse::<u64>(), bits.parse::<u32>()) else {
+            return false;
+        };
+        if expiry < now() || zero_bits(hash) < bits {
+            return false;
+        }
+        self.counts().used.insert(nonce.to_string(), expiry).is_none()
+    }
+
+    pub fn may_read(&self, network: &str, pages: u32) -> bool {
+        let mut counts = self.counts();
+        let own = counts.reads.get(network).copied().unwrap_or(0) + pages;
+        let all = counts.hourly_reads + pages;
+        if own > READS_PER_NETWORK || all > READS_PER_HOUR {
+            return false;
+        }
+        counts.hourly_reads = all;
+        counts.reads.insert(network.to_string(), own);
+        true
+    }
+
+    pub fn may_upload(&self, network: &str) -> bool {
+        let mut counts = self.counts();
+        let own = counts.images.entry(network.to_string()).or_default();
+        *own += 1;
+        *own <= IMAGES_PER_NETWORK
+    }
+
+    pub fn may_suggest(&self, network: &str) -> bool {
+        let mut counts = self.counts();
+        let own = counts.batches.get(network).copied().unwrap_or(0) + 1;
+        if own > BATCHES_PER_NETWORK || counts.hourly_batches >= BATCHES_PER_HOUR {
+            return false;
+        }
+        counts.hourly_batches += 1;
+        counts.batches.insert(network.to_string(), own);
+        true
+    }
+
+    pub fn editor(&self, network: &str) -> String {
+        let salt = self.counts().salt;
+        hex(&Sha256::new().chain_update(salt).chain_update(network).finalize()[..6])
+    }
+}
+
+#[cfg(test)]
+impl Guard {
+    pub fn solve(token: &str, batch: &str, bits: u32) -> u64 {
+        let solves = |&counter: &u64| zero_bits(&solution(token, batch, counter)) >= bits;
+        (0..).find(solves).unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guard() -> Guard {
+        let guard = Guard::new();
+        guard.know_exits(&["203.0.113.9".to_string()]);
+        guard
+    }
+
+    #[test]
+    fn tor_and_unknown_visitors_have_no_network() {
+        let guard = guard();
+        assert_eq!(guard.network("198.51.100.7", "DE").as_deref(), Some("198.51.100"));
+        assert_eq!(
+            guard.network("::ffff:198.51.100.7", "DE"),
+            guard.network("198.51.100.8", "DE")
+        );
+        assert_eq!(guard.network("2001:db8:1:2::3", "DE").as_deref(), Some("2001:db8:1"));
+        for (address, country) in [
+            ("203.0.113.9", "DE"),
+            ("::ffff:203.0.113.9", "DE"),
+            ("198.51.100.7", "T1"),
+            ("198.51.100.7", ""),
+            ("", "DE"),
+            ("198.51.100.7, 198.51.100.8", "DE"),
+        ] {
+            assert_eq!(guard.network(address, country), None, "{address} {country}");
+        }
+        assert_eq!(Guard::new().network("198.51.100.7", "DE"), None, "no list of exits");
+    }
+
+    #[test]
+    fn puzzles_count_once_for_one_network_and_batch() {
+        let guard = guard();
+        let token = |network: &str| {
+            let text = format!("00.{}.8", now() + 60);
+            let signature = guard.signature(&format!("{text}.{network}")).finalize();
+            format!("{text}.{}", hex(&signature.into_bytes()))
+        };
+        let token = token("a");
+        let counter = Guard::solve(&token, "batch", 8);
+        let hash = solution(&token, "batch", counter);
+        assert!(!guard.redeem("b", &token, &hash), "another network");
+        assert!(!guard.redeem("a", &token, &[255; 32]), "unsolved");
+        assert!(!guard.redeem("a", &token.replace(".8.", ".0."), &hash), "made easier");
+        assert!(!guard.redeem("a", "", &hash));
+        assert!(guard.redeem("a", &token, &hash));
+        assert!(!guard.redeem("a", &token, &hash), "used");
+    }
+
+    #[test]
+    fn networks_and_everyone_have_limits() {
+        let guard = guard();
+        assert!((0..READS_PER_NETWORK).all(|_| guard.may_read("a", 1)));
+        assert!(!guard.may_read("a", 1) && guard.may_read("b", 1));
+
+        assert_eq!(guard.challenge("a").1, BITS);
+        assert!((0..BATCHES_PER_NETWORK).all(|_| guard.may_suggest("a")));
+        assert!(!guard.may_suggest("a") && guard.may_suggest("b"));
+        assert_eq!(guard.challenge("a").1, BITS + BATCHES_PER_NETWORK / BATCHES_PER_BIT);
+        let others =
+            (0..BATCHES_PER_HOUR).filter(|other| guard.may_suggest(&other.to_string()));
+        assert_eq!(others.count() as u32, BATCHES_PER_HOUR - BATCHES_PER_NETWORK - 1);
+    }
+}

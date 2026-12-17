@@ -10,9 +10,23 @@ publish = false
 [dependencies]
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+getrandom = "0.4"
+hmac = "0.13"
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+ravif = "0.13"
+reqwest = { version = "0.13", default-features = false, features = ["hickory-dns", "http2", "json", "rustls"] }
+rgb = "0.8"
+rustix = { version = "1", features = ["fs"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+sha2 = "0.11"
+tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[profile.dev.package."*"]
+opt-level = 3
 
 [profile.release]
 lto = true
