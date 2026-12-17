@@ -1,0 +1,1 @@
+{% if !details.is_empty() %}<dl class=key>{% for detail in details %}<dt>{{ detail.label }}<dd>{% for item in detail.items %}{% if !loop.first %} · {% endif %}{% if item.link.is_empty() %}{{ item.text }}{% else %}<a href="{{ item.link }}">{{ item.text }}</a>{% endif %}{% endfor %}{% endfor %}</dl>{% endif %}

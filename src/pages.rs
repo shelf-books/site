@@ -1,18 +1,46 @@
+mod assets;
+mod author;
+mod book;
+mod lists;
+#[cfg(test)]
+mod tests;
+
+use crate::{
+    api::CACHE_TAG,
+    covers::Covers,
+    data::{self, Snapshot},
+    edits::Edits,
+    purge::CATALOGUE,
+    sitemap,
+    views::english_name,
+};
 use askama::Template;
 use axum::{
-    Router,
-    extract::{Path, Request},
+    Extension, Router,
+    extract::{Path, Query, Request},
     http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
-
-pub mod assets;
+use serde::Deserialize;
+use serde_json::{Map, Value, json};
+use std::{env, sync::Arc};
 
 const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
 const ROBOTS: &str = include_str!("../templates/robots.txt");
+const PER_PAGE: usize = 50;
+const MAX_PAGE: usize = 50;
+const MIN_RATINGS: u32 = 5;
+pub const SITE: &str = "https://shlf.bid";
+
+type Loaded = Extension<Arc<Snapshot>>;
+
+pub struct Site {
+    covers: Covers,
+    edits: Arc<Edits>,
+}
 
 macro_rules! fixed_pages {
     ($($name:ident = $path:literal),* $(,)?) => {
@@ -34,8 +62,21 @@ fixed_pages! {
     Missing = "404.html",
 }
 
-pub fn router() -> Router {
+pub fn router(edits: Arc<Edits>) -> Router {
+    let covers = env::var("COVERS_DIR").unwrap_or_else(|_| "covers".into());
+    let site = Arc::new(Site { covers: Covers::new(covers.into()), edits });
+    let catalogue = Router::new()
+        .route("/s", get(lists::search))
+        .route("/b/{*path}", get(book::book_or_cover))
+        .route("/a/{*path}", get(author::author_or_photo))
+        .route("/series/{*path}", get(lists::series))
+        .route("/n/{id}", get(lists::new_book))
+        .route("/l/{code}", get(lists::language))
+        .route("/isbn/{isbn}", get(lists::isbn))
+        .route("/random", get(lists::random))
+        .layer(middleware::from_fn(prepare));
     Router::new()
+        .merge(catalogue)
         .route("/", get(|| fixed(Home)))
         .route("/api", get(|| fixed(Api)))
         .route("/docs", get(|| fixed(Docs)))
@@ -44,6 +85,8 @@ pub fn router() -> Router {
         .route("/review", get(|| fixed(Review)))
         .route("/robots.txt", get(|| async { cached(ROBOTS.into_response()) }))
         .route("/s/{file}", get(assets::asset))
+        .route("/sitemap.xml", get(sitemap::index))
+        .route("/sitemap/{file}", get(sitemap::file))
         .route("/books", get(|| async { Redirect::permanent("/") }))
         .route(
             "/books/sitemap.xml",
@@ -52,6 +95,36 @@ pub fn router() -> Router {
         .route("/books/sitemap/{file}", get(old_sitemap))
         .fallback(|| async { not_found() })
         .layer(middleware::from_fn(one_address))
+        .layer(Extension(site))
+}
+
+async fn prepare(mut request: Request, next: Next) -> Response {
+    let Some(snapshot) = data::current() else {
+        let message = "The catalogue is loading, try again in a minute.";
+        return (StatusCode::SERVICE_UNAVAILABLE, message).into_response();
+    };
+    let version = format!("W/\"{:x}\"", snapshot.version);
+    let known = request.headers().get(header::IF_NONE_MATCH);
+    let known = known.and_then(|known| known.to_str().ok()).unwrap_or_default();
+    if known.split(',').any(|known| known.trim() == version) {
+        let etag = [(header::ETAG, version)];
+        return cached((StatusCode::NOT_MODIFIED, etag).into_response());
+    }
+    request.extensions_mut().insert(snapshot);
+    let mut response = next.run(request).await;
+    let status = response.status();
+    let headers = response.headers_mut();
+    let tags = headers.get(CACHE_TAG).and_then(|tags| tags.to_str().ok());
+    let tags = tags.map_or(CATALOGUE.to_string(), |tags| format!("{CATALOGUE},{tags}"));
+    headers.insert(CACHE_TAG, HeaderValue::from_str(&tags).expect("tags are a header"));
+    if headers.contains_key(header::CACHE_CONTROL) || status.is_client_error() {
+        return response;
+    }
+    if status == StatusCode::OK {
+        let version = HeaderValue::from_str(&version).expect("version is a header");
+        headers.insert(header::ETAG, version);
+    }
+    cached(response)
 }
 
 async fn one_address(request: Request, next: Next) -> Response {
@@ -60,7 +133,7 @@ async fn one_address(request: Request, next: Next) -> Response {
     if uri.path_and_query().is_some_and(|given| given.as_str() == wanted) {
         return next.run(request).await;
     }
-    cached((StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, wanted)]).into_response())
+    cached(moved(wanted))
 }
 
 async fn fixed(page: impl Template) -> Response {
@@ -86,6 +159,152 @@ pub fn not_found() -> Response {
 
 async fn old_sitemap(Path(file): Path<String>) -> Redirect {
     Redirect::permanent(&format!("/sitemap/{file}"))
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Parameters {
+    q: String,
+    p: usize,
+}
+
+struct Row {
+    link: String,
+    title: String,
+    subtitle: String,
+    author: String,
+    detail: String,
+    rating: String,
+    cover: String,
+}
+
+struct Item {
+    text: String,
+    link: String,
+}
+
+struct Detail {
+    label: &'static str,
+    items: Vec<Item>,
+}
+
+struct Pager {
+    shown: std::ops::Range<usize>,
+    link: String,
+    previous: Option<String>,
+    next: Option<String>,
+}
+
+impl Pager {
+    fn new(base: &str, page: usize, total: usize) -> Option<Pager> {
+        let start = page * PER_PAGE;
+        let end = total.min(start + PER_PAGE);
+        (page == 0 || start < total).then(|| Pager {
+            shown: start..end,
+            link: page_link(base, page),
+            previous: page.checked_sub(1).map(|page| page_link(base, page)),
+            next: (end < total).then(|| page_link(base, page + 1)),
+        })
+    }
+}
+
+fn page_link(base: &str, page: usize) -> String {
+    let separator = if base.contains('?') { '&' } else { '?' };
+    if page == 0 { base.to_string() } else { format!("{base}{separator}p={page}") }
+}
+
+fn row(snapshot: &Snapshot, number: u32) -> Row {
+    let (edition, card) = snapshot.card(number);
+    let authors = snapshot.authors(edition, &card);
+    let names = authors.iter().take(2).map(|(_, name)| *name).collect::<Vec<_>>();
+    let year = year(edition.year);
+    let language = english_name(snapshot.code(edition));
+    let series = snapshot.series_of(edition);
+    let series = series.map(|series| format!("{} #{}", series.name, series.position));
+    let rating = (edition.ratings >= MIN_RATINGS).then(|| edition.rating());
+    Row {
+        link: book_link(snapshot.id(edition), snapshot.code(edition)),
+        title: card.title.to_string(),
+        subtitle: card.subtitle.to_string(),
+        author: names.first().copied().unwrap_or_default().to_string(),
+        detail: joined(&[
+            &names.join(", "),
+            &year,
+            language,
+            &series.unwrap_or_default(),
+        ]),
+        rating: rating.map(|rating| format!("★ {rating:.1}")).unwrap_or_default(),
+        cover: sized(snapshot.cover_path(edition), 160),
+    }
+}
+
+fn book_link(id: u32, code: &str) -> String {
+    format!("/b/{id}/{code}")
+}
+
+fn sized(path: Option<String>, width: u32) -> String {
+    path.map(|path| format!("{path}/{width}.avif")).unwrap_or_default()
+}
+
+fn year(year: impl Into<i64>) -> String {
+    match year.into() {
+        0 => String::new(),
+        year => year.to_string(),
+    }
+}
+
+fn joined(texts: &[&str]) -> String {
+    let texts = texts.iter().copied().filter(|text| !text.is_empty());
+    texts.collect::<Vec<_>>().join(" · ")
+}
+
+fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut grouped = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
+fn counted(count: usize, thing: &str) -> String {
+    format!("{} {thing}{}", grouped(count), if count == 1 { "" } else { "s" })
+}
+
+fn linked_data(value: Value) -> String {
+    let is_filled = |value: &Value| match value {
+        Value::Null => false,
+        Value::String(text) => !text.is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        _ => true,
+    };
+    let Value::Object(fields) = value else { return String::new() };
+    let mut fields: Map<String, Value> =
+        fields.into_iter().filter(|(_, value)| is_filled(value)).collect();
+    fields.insert("@context".into(), json!("https://schema.org"));
+    Value::Object(fields).to_string().replace('<', "\\u003c")
+}
+
+fn number_and_code(path: &str) -> Option<(u32, Option<&str>)> {
+    let (number, code) = match path.split_once('/') {
+        Some((number, code)) if !code.contains('/') => (number, Some(code)),
+        Some(_) => return None,
+        None => (path, None),
+    };
+    Some((number.parse().ok()?, code))
+}
+
+fn tagged(mut response: Response, tag: String) -> Response {
+    let tag = HeaderValue::from_str(&tag).expect("tags are a header");
+    response.headers_mut().insert(CACHE_TAG, tag);
+    response
+}
+
+fn moved(target: String) -> Response {
+    (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, target)]).into_response()
 }
 
 fn address(path: &str, query: &str) -> String {
@@ -119,8 +338,27 @@ fn address(path: &str, query: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+mod unit_tests {
     use super::*;
+
+    #[test]
+    fn lists_are_cut_into_linked_pages() {
+        let first = Pager::new("/l/en", 0, 120).unwrap();
+        assert_eq!((first.shown, first.link.as_str()), (0..50, "/l/en"));
+        assert_eq!((first.previous, first.next.as_deref()), (None, Some("/l/en?p=1")));
+        let last = Pager::new("/l/en", 2, 120).unwrap();
+        assert_eq!((last.shown, last.next), (100..120, None));
+        assert!(Pager::new("/l/en", 3, 120).is_none());
+    }
+
+    #[test]
+    fn numbers_are_grouped() {
+        assert_eq!(
+            [grouped(7), grouped(1000), grouped(1234567)],
+            ["7", "1,000", "1,234,567"]
+        );
+        assert_eq!([counted(1, "book"), counted(2, "book")], ["1 book", "2 books"]);
+    }
 
     #[test]
     fn pages_have_one_address() {

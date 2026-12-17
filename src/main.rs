@@ -8,6 +8,7 @@ mod data;
 mod edits;
 mod pages;
 mod purge;
+mod sitemap;
 #[cfg(test)]
 mod tests;
 mod views;
@@ -36,13 +37,14 @@ async fn main() {
     edits.start();
     data::keep_updated();
     catalogue::keep_edits_current(edits.clone());
+    sitemap::keep_written();
     let address =
         std::env::var("SITE_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&address).await.expect("listen");
     let router = Router::new()
         .route("/health", get(|| async { "ok" }))
         .merge(api::router())
-        .merge(pages::router())
+        .merge(pages::router(edits.clone()))
         .merge(edits::router(edits));
     axum::serve(listener, router).await.expect("serve");
 }

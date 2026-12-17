@@ -1149,3 +1149,7 @@ footer {
   border-radius: var(--radius);
   background: var(--field);
 }
+
+.more {
+  margin-top: 0.5rem;
+}

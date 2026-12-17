@@ -1,0 +1,447 @@
+use super::*;
+use crate::{
+    covers,
+    data::Kind,
+    edits::{NEW, WORK, tag},
+    views::{Options, WorkView},
+};
+use books::isbn::isbn13;
+
+const SHELF_BOOKS: usize = 12;
+const SIMILAR_BOOKS: usize = 8;
+const SUMMARY_TAGS: usize = 3;
+const ADDED: u32 = 4_000_000_000;
+
+pub struct Shown {
+    link: String,
+    name: String,
+    total: usize,
+    more: String,
+    rows: Vec<Row>,
+}
+
+pub struct Other {
+    code: String,
+    language: &'static str,
+    link: String,
+    title: String,
+    text: String,
+}
+
+struct Printing {
+    year: String,
+    publisher: String,
+    format: String,
+    language: &'static str,
+    price: String,
+    isbn: String,
+}
+
+#[derive(Template)]
+#[template(path = "book.html")]
+struct BookPage {
+    headline: String,
+    summary: String,
+    link: String,
+    code: String,
+    title: String,
+    subtitle: String,
+    cover: String,
+    icon: String,
+    authors: Vec<Item>,
+    overview: String,
+    stats: String,
+    links: Vec<Item>,
+    free: String,
+    description: String,
+    is_translated: bool,
+    tags: Vec<String>,
+    details: Vec<Detail>,
+    others: Vec<Other>,
+    series: Option<Shown>,
+    more: Option<Shown>,
+    rows: Vec<Row>,
+    printings: Vec<Printing>,
+    data: String,
+    crumbs: String,
+}
+
+pub async fn book_or_cover(
+    Extension(site): Extension<Arc<Site>>,
+    Extension(snapshot): Loaded,
+    Path(path): Path<String>,
+) -> Response {
+    if let Some((id, code)) = number_and_code(&path) {
+        return book(&snapshot, id, code);
+    }
+    let parts: Vec<&str> = path.split('/').collect();
+    let [id, code, file] = parts[..] else { return not_found() };
+    let Ok(id) = id.parse() else { return not_found() };
+    cover(&site, &snapshot, (id, code, file)).await
+}
+
+async fn cover(
+    site: &Site,
+    snapshot: &Snapshot,
+    (id, code, file): (u32, &str, &str),
+) -> Response {
+    if let Some(number) = id.checked_sub(ADDED) {
+        let overlay = site.edits.overlay();
+        let image = overlay.about(NEW, number).find(|edit| edit.field == "cover");
+        let image = image.map_or("none", |edit| edit.value.as_str());
+        return site.edits.edited_image(image, file).await;
+    }
+    let books = &snapshot.books;
+    let group = books.group(id);
+    let number = group.zip(books.language(code));
+    let Some(number) = number.and_then(|(group, language)| books.member(group, language))
+    else {
+        return not_found();
+    };
+    let edition = books.edition(number);
+    let work = snapshot.id(edition);
+    if let Some(image) = snapshot.edited(Kind::Work, work, "cover", code) {
+        let image = image.to_string();
+        return tagged(site.edits.edited_image(&image, file).await, tag(WORK, work));
+    }
+    let isbns: Vec<String> =
+        books.details(number).isbns.iter().map(|&key| isbn13(key)).collect();
+    let sources =
+        covers::sources(edition.cover, edition.cover_source, &isbns, edition.work);
+    tagged(site.covers.book(sources, file).await, tag(WORK, work))
+}
+
+fn book(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Response {
+    if let Some(number) = id.checked_sub(ADDED) {
+        return moved(format!("/n/{number}"));
+    }
+    let Some(current) = snapshot.current_work(id) else { return not_found() };
+    let in_language = code.map(|code| format!("/{code}")).unwrap_or_default();
+    if current != id {
+        return moved(format!("/b/{current}{in_language}"));
+    }
+    let Some(group) = snapshot.books.group(id) else { return not_found() };
+    let Some(code) = code else {
+        let shown = snapshot.books.edition(snapshot.books.shown(group, None));
+        return moved(book_link(id, snapshot.code(shown)));
+    };
+    let options = Options { language: Some(code), ..Options::default() };
+    let Ok(work) = snapshot.work(id, options) else { return moved(format!("/b/{id}")) };
+    let Some(number) = snapshot
+        .books
+        .language(code)
+        .and_then(|language| snapshot.books.member(group, language))
+    else {
+        return moved(format!("/b/{id}"));
+    };
+    tagged(page(snapshot, number, work), tag(WORK, id))
+}
+
+fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
+    let books = &snapshot.books;
+    let (edition, card) = snapshot.card(number);
+    let code = work.book.language.clone();
+    let link = book_link(work.book.id, &code);
+    let authors = snapshot.authors(edition, &card);
+
+    let mut excluded = vec![edition.group];
+    let series = snapshot.series_of(edition).map(|series| {
+        excluded.extend(
+            series.volumes.iter().map(|&(_, number)| books.edition(number).group),
+        );
+        let shown = series.volumes.iter().take(SHELF_BOOKS);
+        let total = series.volumes.len();
+        let api = format!("/api/v1/series/{}?language={code}", series.id);
+        Shown {
+            link: format!("/series/{}/{code}", series.id),
+            name: series.name.to_string(),
+            total,
+            more: if total > SHELF_BOOKS { api } else { String::new() },
+            rows: shown.map(|&(_, number)| row(snapshot, number)).collect(),
+        }
+    });
+    let more = authors.first().map(|&(author, name)| {
+        let works = snapshot.author_editions(author, Some(edition.language)).into_iter();
+        let works = works.filter(|&work| !excluded.contains(&books.edition(work).group));
+        let works: Vec<u32> = works.take(SHELF_BOOKS).collect();
+        excluded.extend(works.iter().map(|&work| books.edition(work).group));
+        Shown {
+            link: format!("/a/{}/{code}", snapshot.author_number(author)),
+            name: name.to_string(),
+            total: works.len(),
+            more: String::new(),
+            rows: works.iter().map(|&work| row(snapshot, work)).collect(),
+        }
+    });
+    let similar = snapshot.similar_editions(number, &excluded, SIMILAR_BOOKS);
+
+    let links = links(&work);
+    let free = links.iter().find(|link| link.text == "Project Gutenberg");
+    let free = free.map(|link| link.link.clone()).unwrap_or_default();
+    let label = work
+        .series
+        .as_ref()
+        .map(|series| format!("{} #{}", series.name, series.position));
+    let label = label.unwrap_or_default();
+    let is_named =
+        work.series.as_ref().is_some_and(|series| card.title.contains(&series.name));
+    let named =
+        if is_named || label.is_empty() { String::new() } else { format!("({label})") };
+    let by = authors.first().map(|(_, name)| format!("by {name}")).unwrap_or_default();
+    let ebook = if free.is_empty() { "" } else { "· Free ebook" };
+    let headline = [card.title, &named, &by, ebook].map(str::trim).join(" ");
+    let headline = headline.split_whitespace().collect::<Vec<_>>().join(" ");
+    let overview = joined(&[&year(edition.year), english_name(&code), &label]);
+    let stats = stats(&work);
+    let tags: Vec<String> = work.tags.iter().map(|tag| tag.label.clone()).collect();
+    let genres = tags.iter().take(SUMMARY_TAGS).cloned().collect::<Vec<_>>().join(", ");
+    let description =
+        work.description.as_ref().map(|text| text.text.clone()).unwrap_or_default();
+    let known = joined(&[&overview, &genres, &stats]);
+    let lead = match free.is_empty() {
+        true => headline.clone(),
+        false => format!("Free ebook: {}", headline.trim_end_matches(" · Free ebook")),
+    };
+    let summary = format!("{lead}. {}", [description.as_str(), &known].join(" ").trim());
+
+    let page = BookPage {
+        headline,
+        summary,
+        link,
+        title: card.title.to_string(),
+        subtitle: card.subtitle.to_string(),
+        cover: sized(snapshot.cover_path(edition), 320),
+        icon: sized(snapshot.cover_path(edition), 160),
+        authors: authors
+            .iter()
+            .map(|&(author, name)| Item {
+                text: name.to_string(),
+                link: format!("/a/{}/{code}", snapshot.author_number(author)),
+            })
+            .collect(),
+        overview,
+        stats,
+        free,
+        description,
+        is_translated: work.translated,
+        tags,
+        details: details(&work),
+        others: others(&work),
+        series,
+        more,
+        rows: similar.into_iter().map(|number| row(snapshot, number)).collect(),
+        printings: printings(&work),
+        links,
+        code,
+        data: String::new(),
+        crumbs: String::new(),
+    };
+    let (data, crumbs) = (data(&page, &work), crumbs(&page));
+    render(BookPage { data, crumbs, ..page })
+}
+
+fn stats(work: &WorkView) -> String {
+    let Some(stats) = &work.book.stats else { return String::new() };
+    let ratings = counted(stats.ratings as usize, "rating");
+    let rating = stats.rating.filter(|_| stats.ratings >= MIN_RATINGS);
+    let rating = rating.map(|rating| format!("★ {rating:.1} from {ratings}"));
+    let readers = (stats.readers > 0).then(|| counted(stats.readers as usize, "reader"));
+    let editions =
+        (stats.editions > 1).then(|| counted(stats.editions as usize, "edition"));
+    let found = [rating, readers, editions].into_iter().flatten();
+    found.collect::<Vec<_>>().join(" · ")
+}
+
+pub fn source_name(source: &str) -> &str {
+    match source {
+        "ol" => "Open Library",
+        "wikidata" => "Wikidata",
+        "pg" => "Project Gutenberg",
+        "viaf" => "VIAF",
+        "gnd" => "GND",
+        "isni" => "ISNI",
+        "lc" => "Library of Congress",
+        "bne" => "BNE",
+        source => source,
+    }
+}
+
+pub fn record_links(
+    records: &[crate::views::Record],
+    links: &[crate::views::Link],
+) -> Vec<Item> {
+    let mut found: Vec<Item> = Vec::new();
+    let records = records.iter().filter_map(|record| {
+        Some((source_name(&record.source).to_string(), record.url.clone()?))
+    });
+    let researched = links.iter().map(|link| (link.label.clone(), link.url.clone()));
+    for (text, link) in records.chain(researched).filter(|(text, _)| !text.is_empty()) {
+        if !found.iter().any(|known| known.text == text) {
+            found.push(Item { text, link });
+        }
+    }
+    found
+}
+
+fn links(work: &WorkView) -> Vec<Item> {
+    record_links(&work.records, &work.links)
+}
+
+fn details(work: &WorkView) -> Vec<Detail> {
+    let texts = |label: &'static str, texts: Vec<String>| {
+        let items = texts.into_iter().filter(|text| !text.is_empty());
+        Detail {
+            label,
+            items: items.map(|text| Item { text, link: String::new() }).collect(),
+        }
+    };
+    let one = |label, text: Option<String>| texts(label, text.into_iter().collect());
+    let number = |label, number: Option<u32>| {
+        one(label, number.map(|number| grouped(number as usize)))
+    };
+    let contributors = work.contributors.iter();
+    let contributors =
+        contributors.map(|person| format!("{} ({})", person.name, person.role));
+    let adaptations = work.adaptations.iter().map(|adaptation| {
+        let year = adaptation.year.map(|year| year.to_string()).unwrap_or_default();
+        let medium = adaptation.medium.clone().unwrap_or_default();
+        let detail = joined(&[&medium, &year]);
+        if detail.is_empty() {
+            adaptation.title.clone()
+        } else {
+            format!("{} ({detail})", adaptation.title)
+        }
+    });
+    let awards = work.awards.iter().map(|award| {
+        let result = award.result.clone().unwrap_or_default();
+        let year = award.year.map(|year| year.to_string()).unwrap_or_default();
+        joined(&[&award.name, &result, &year])
+    });
+    let related = work.related.iter().map(|related| related.title.clone());
+    let found = [
+        one(
+            "Original title",
+            work.original_title.clone().filter(|title| *title != work.book.title),
+        ),
+        texts("Translated by", work.translators.clone()),
+        texts("Contributors", contributors.collect()),
+        one("First published", work.first_published.map(|year| year.to_string())),
+        one("Form", work.form.clone()),
+        one("Audience", work.audience.clone()),
+        number("Pages", work.pages),
+        number("Words", work.words),
+        one("Narration", work.narration.clone()),
+        one("Pace", work.pace.clone()),
+        texts("Setting", work.settings.clone()),
+        texts("Period", work.periods.clone()),
+        texts("Characters", work.characters.clone()),
+        texts("Content notes", work.content_notes.clone()),
+        texts("Awards", awards.collect()),
+        texts("Adaptations", adaptations.collect()),
+        texts("Related books", related.collect()),
+    ];
+    found.into_iter().filter(|detail| !detail.items.is_empty()).collect()
+}
+
+fn others(work: &WorkView) -> Vec<Other> {
+    let own = &work.book.language;
+    let text_in = |texts: &[crate::views::Text], code: &str| {
+        let found = texts.iter().find(|text| text.language == code);
+        found.map(|text| text.text.clone()).unwrap_or_default()
+    };
+    let mut codes: Vec<&str> =
+        work.languages.iter().map(|title| title.language.as_str()).collect();
+    let more =
+        work.descriptions.iter().chain(&work.titles).map(|text| text.language.as_str());
+    for code in more {
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
+    let others = codes.into_iter().filter(|code| code != own).map(|code| {
+        let edition = work.languages.iter().find(|title| title.language == code);
+        let title = edition.map(|edition| edition.title.clone());
+        Other {
+            code: code.to_string(),
+            language: english_name(code),
+            link: edition.map(|_| book_link(work.book.id, code)).unwrap_or_default(),
+            title: title.unwrap_or_else(|| text_in(&work.titles, code)),
+            text: text_in(&work.descriptions, code),
+        }
+    });
+    others.collect()
+}
+
+fn printings(work: &WorkView) -> Vec<Printing> {
+    let printings = work.editions.iter().map(|edition| Printing {
+        year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
+        publisher: edition.publisher.clone().unwrap_or_default(),
+        format: edition.formats.join(", "),
+        language: edition.language.as_deref().map(english_name).unwrap_or_default(),
+        price: edition.price.clone().unwrap_or_default(),
+        isbn: edition.isbn.clone().unwrap_or_default(),
+    });
+    printings.collect()
+}
+
+fn crumbs(page: &BookPage) -> String {
+    let series =
+        page.series.as_ref().map(|series| (series.name.as_str(), series.link.clone()));
+    let trail = [
+        Some(("Books", "/".to_string())),
+        Some((english_name(&page.code), format!("/l/{}", page.code))),
+        series,
+        Some((page.title.as_str(), page.link.clone())),
+    ];
+    let items = trail.into_iter().flatten().zip(1..).map(|((name, link), position)| {
+        let item = format!("{SITE}{link}");
+        json!({ "@type": "ListItem", "position": position, "name": name, "item": item })
+    });
+    let items: Vec<Value> = items.collect();
+    linked_data(json!({ "@type": "BreadcrumbList", "itemListElement": items }))
+}
+
+fn data(page: &BookPage, work: &WorkView) -> String {
+    let authors = page.authors.iter().map(|author| {
+        json!({ "@type": "Person", "name": author.text, "url": format!("{SITE}{}", author.link) })
+    });
+    let series = page.series.as_ref().map(|series| {
+        json!({ "@type": "BookSeries", "name": series.name, "url": format!("{SITE}{}", series.link) })
+    });
+    let rating = work.book.stats.as_ref().filter(|stats| stats.ratings >= MIN_RATINGS);
+    let rating = rating.map(|stats| {
+        json!({
+            "@type": "AggregateRating",
+            "ratingValue": format!("{:.1}", stats.rating.unwrap_or_default()),
+            "ratingCount": stats.ratings,
+            "bestRating": 5,
+        })
+    });
+    let image = (!page.cover.is_empty()).then(|| format!("{SITE}{}", page.cover));
+    let published = work.first_published.or(work.book.year);
+    linked_data(json!({
+        "@type": "Book",
+        "name": page.title,
+        "alternativeHeadline": page.subtitle,
+        "url": format!("{SITE}{}", page.link),
+        "author": authors.collect::<Vec<_>>(),
+        "inLanguage": page.code,
+        "datePublished": published.map(|year| year.to_string()),
+        "description": page.description,
+        "image": image,
+        "isbn": work.isbns.first(),
+        "isPartOf": series,
+        "position": work.series.as_ref().map(|series| series.position),
+        "aggregateRating": rating,
+        "genre": page.tags,
+        "keywords": page.tags.join(", "),
+        "sameAs": page.links.iter().map(|link| link.link.as_str()).collect::<Vec<_>>(),
+        "translator": work.translators.iter()
+            .map(|name| json!({ "@type": "Person", "name": name })).collect::<Vec<_>>(),
+        "character": work.characters.iter()
+            .map(|name| json!({ "@type": "Person", "name": name })).collect::<Vec<_>>(),
+        "contentLocation": work.settings.iter()
+            .map(|name| json!({ "@type": "Place", "name": name })).collect::<Vec<_>>(),
+        "numberOfPages": work.pages,
+    }))
+}

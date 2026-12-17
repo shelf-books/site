@@ -1,0 +1,390 @@
+use super::*;
+use crate::{
+    data::Kind,
+    edits::{NEW, SERIES, tag},
+    views::{Book, Options},
+};
+use books::{POPULAR, isbn::isbn_key};
+use std::hash::{BuildHasher, RandomState};
+
+const RESULTS_PER_PAGE: u32 = 20;
+const MAX_RESULTS_PAGE: usize = 11;
+const FOUND_AUTHORS: u32 = 3;
+const SERIES_AUTHORS: usize = 3;
+const SUMMARY_TITLES: usize = 6;
+const NEW_FIELDS: [(&str, &str); 7] = [
+    ("series", "Series"),
+    ("original_title", "Original title"),
+    ("translator", "Translated by"),
+    ("publisher", "Publisher"),
+    ("page_count", "Pages"),
+    ("isbn", "ISBN"),
+    ("tag", "Genres"),
+];
+
+const NATIVE_NAMES: [(&str, &str); 33] = [
+    ("en", "English"),
+    ("de", "Deutsch"),
+    ("fr", "Français"),
+    ("es", "Español"),
+    ("et", "Eesti"),
+    ("sv", "Svenska"),
+    ("pl", "Polski"),
+    ("cs", "Čeština"),
+    ("ko", "한국어"),
+    ("fi", "Suomi"),
+    ("ja", "日本語"),
+    ("lv", "Latviešu"),
+    ("pt", "Português"),
+    ("ru", "Русский"),
+    ("it", "Italiano"),
+    ("te", "తెలుగు"),
+    ("hi", "हिन्दी"),
+    ("zh", "中文"),
+    ("nl", "Nederlands"),
+    ("da", "Dansk"),
+    ("no", "Norsk"),
+    ("hu", "Magyar"),
+    ("ro", "Română"),
+    ("tr", "Türkçe"),
+    ("hr", "Hrvatski"),
+    ("ca", "Català"),
+    ("el", "Ελληνικά"),
+    ("uk", "Українська"),
+    ("bg", "Български"),
+    ("sr", "Српски"),
+    ("ar", "العربية"),
+    ("he", "עברית"),
+    ("lt", "Lietuvių"),
+];
+
+struct FoundAuthor {
+    id: u32,
+    name: String,
+    detail: String,
+    photo: String,
+}
+
+#[derive(Template)]
+#[template(path = "results.html")]
+struct Results {
+    query: String,
+    encoded: String,
+    authors: Vec<FoundAuthor>,
+    rows: Vec<Row>,
+    previous: Option<String>,
+    next: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "list.html")]
+struct List {
+    link: String,
+    kind: String,
+    name: &'static str,
+    note: String,
+    start: usize,
+    rows: Vec<Row>,
+    previous: Option<String>,
+    next: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "series.html")]
+struct SeriesPage {
+    name: String,
+    books: String,
+    by: String,
+    note: String,
+    text: String,
+    summary: String,
+    authors: Vec<Item>,
+    alternates: Vec<(String, String)>,
+    link: String,
+    data: String,
+    rows: Vec<Row>,
+    previous: Option<String>,
+    next: Option<String>,
+}
+
+#[derive(Template)]
+#[template(path = "new.html")]
+struct NewPage {
+    id: u32,
+    title: String,
+    cover: String,
+    authors: Vec<Item>,
+    overview: String,
+    description: String,
+    details: Vec<Detail>,
+    data: String,
+}
+
+fn book_row(book: Book) -> Row {
+    let names = book.authors.iter().take(2).map(|author| author.name.as_str());
+    let names = names.collect::<Vec<_>>().join(", ");
+    let year = book.year.map(|year| year.to_string()).unwrap_or_default();
+    let stats = book.stats.filter(|stats| stats.ratings >= MIN_RATINGS);
+    let rating = stats.and_then(|stats| stats.rating);
+    Row {
+        link: book_link(book.id, &book.language),
+        detail: joined(&[&names, &year, english_name(&book.language)]),
+        author: book
+            .authors
+            .first()
+            .map(|author| author.name.clone())
+            .unwrap_or_default(),
+        title: book.title,
+        subtitle: book.subtitle.unwrap_or_default(),
+        rating: rating.map(|rating| format!("★ {rating:.1}")).unwrap_or_default(),
+        cover: sized(book.cover_path, 160),
+    }
+}
+
+pub async fn search(
+    Extension(snapshot): Loaded,
+    Query(parameters): Query<Parameters>,
+) -> Response {
+    let query = parameters.q.trim();
+    if query.is_empty() {
+        return Redirect::to("/").into_response();
+    }
+    if isbn_key(query).is_some()
+        && let Ok(book) = snapshot.isbn(query)
+    {
+        return Redirect::to(&book_link(book.id, &book.language)).into_response();
+    }
+    let page = parameters.p.min(MAX_RESULTS_PAGE);
+    let options = Options {
+        limit: Some(RESULTS_PER_PAGE),
+        page: Some(page as u32 + 1),
+        ..Options::default()
+    };
+    let found = snapshot.search(query, options).unwrap_or_default();
+    let authors = match page {
+        0 => {
+            let options = Options { limit: Some(FOUND_AUTHORS), ..Options::default() };
+            snapshot.search_authors(query, options).unwrap_or_default()
+        }
+        _ => Vec::new(),
+    };
+    let authors = authors.into_iter().map(|author| {
+        let born = author.born.map(|born| format!("born {born}")).unwrap_or_default();
+        FoundAuthor {
+            detail: joined(&[&born, &counted(author.works as usize, "book")]),
+            photo: sized(snapshot.photo_path(author.id), 96),
+            id: author.id,
+            name: author.name,
+        }
+    });
+    let base = format!("/s?q={}", encoded(query));
+    let has_more = found.more && page < MAX_RESULTS_PAGE;
+    render(Results {
+        query: query.to_string(),
+        encoded: encoded(query),
+        authors: authors.collect(),
+        rows: found.results.into_iter().map(book_row).collect(),
+        previous: page.checked_sub(1).map(|page| page_link(&base, page)),
+        next: has_more.then(|| page_link(&base, page + 1)),
+    })
+}
+
+fn encoded(text: &str) -> String {
+    let encode = |byte: u8| match byte {
+        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => {
+            char::from(byte).to_string()
+        }
+        b' ' => "+".to_string(),
+        _ => format!("%{byte:02X}"),
+    };
+    text.bytes().map(encode).collect()
+}
+
+pub async fn isbn(Extension(snapshot): Loaded, Path(isbn): Path<String>) -> Response {
+    match snapshot.isbn(&isbn) {
+        Ok(book) => Redirect::to(&book_link(book.id, &book.language)).into_response(),
+        Err(_) => not_found(),
+    }
+}
+
+pub async fn random(Extension(snapshot): Loaded) -> Response {
+    let seed = RandomState::new().hash_one(0);
+    let Ok(book) = snapshot.random(Options::default(), seed) else { return not_found() };
+    let target = Redirect::to(&book_link(book.id, &book.language));
+    ([(header::CACHE_CONTROL, "no-store")], target).into_response()
+}
+
+pub async fn language(
+    Extension(snapshot): Loaded,
+    Path(code): Path<String>,
+    Query(parameters): Query<Parameters>,
+) -> Response {
+    let Some(index) = snapshot.books.language(&code) else { return not_found() };
+    let listed = snapshot.books.listed(index);
+    let popular = &listed[..listed.len().min(POPULAR)];
+    let base = format!("/l/{code}");
+    let page = parameters.p.min(MAX_PAGE);
+    let Some(pager) = Pager::new(&base, page, popular.len()) else { return moved(base) };
+    let name = english_name(&code);
+    let shown = popular[pager.shown.clone()].iter();
+    render(List {
+        link: pager.link,
+        kind: format!("popular {name} books"),
+        name: native_name(&code),
+        note: format!("{} books in {name}, most read first", grouped(listed.len())),
+        start: pager.shown.start,
+        rows: shown.map(|&number| row(&snapshot, number)).collect(),
+        previous: pager.previous,
+        next: pager.next,
+    })
+}
+
+fn native_name(code: &str) -> &'static str {
+    let found = NATIVE_NAMES.iter().find(|(known, _)| *known == code);
+    found.map_or_else(|| english_name(code), |(_, name)| name)
+}
+
+pub async fn series(
+    Extension(snapshot): Loaded,
+    Path(path): Path<String>,
+    Query(parameters): Query<Parameters>,
+) -> Response {
+    let Some((id, code)) = number_and_code(&path) else { return not_found() };
+    let options = Options { language: code, ..Options::default() };
+    let Ok(view) = snapshot.series(id, options) else { return not_found() };
+    let base = format!("/series/{}/{}", view.id, view.language);
+    if view.id != id || code != Some(view.language.as_str()) {
+        return moved(base);
+    }
+    let total = view.works.len();
+    let page = parameters.p.min(MAX_PAGE);
+    let Some(pager) = Pager::new(&base, page, total) else { return moved(base) };
+
+    let mut seen = Vec::new();
+    let authors = view.works.iter().filter_map(|volume| {
+        let author = volume.book.authors.first()?;
+        let is_new = !seen.contains(&author.id);
+        seen.push(author.id);
+        is_new.then(|| Item {
+            text: author.name.clone(),
+            link: format!("/a/{}/{}", author.id, view.language),
+        })
+    });
+    let authors: Vec<Item> = authors.take(SERIES_AUTHORS).collect();
+    let names: Vec<&str> = authors.iter().map(|author| author.text.as_str()).collect();
+    let by = |names: &str| {
+        if names.is_empty() { String::new() } else { format!(" by {names}") }
+    };
+    let books = counted(total, "book");
+    let note = format!("{books} in reading order{}", by(&names.join(", ")));
+    let shown = &view.works[pager.shown.clone()];
+    let titles =
+        shown.iter().take(SUMMARY_TITLES).map(|volume| volume.book.title.as_str());
+    let summary = format!("{note}: {}", titles.collect::<Vec<_>>().join(", "));
+    let parts = shown.iter().map(|volume| {
+        let url = format!("{SITE}{}", book_link(volume.book.id, &volume.book.language));
+        json!({ "@type": "Book", "name": volume.book.title, "position": volume.position, "url": url })
+    });
+    let writers = authors.iter().map(|author| {
+        json!({ "@type": "Person", "name": author.text, "url": format!("{SITE}{}", author.link) })
+    });
+    let data = linked_data(json!({
+        "@type": "BookSeries",
+        "name": view.name,
+        "url": format!("{SITE}{}", pager.link),
+        "author": writers.collect::<Vec<_>>(),
+        "hasPart": parts.collect::<Vec<_>>(),
+    }));
+    let rows = shown.iter().map(|volume| {
+        let row = book_row(volume.book.clone());
+        Row { detail: format!("#{} · {}", volume.position, row.detail), ..row }
+    });
+    let text = snapshot.edited(Kind::Series, view.id, "summary", &view.language);
+    let page = SeriesPage {
+        by: by(names.first().copied().unwrap_or_default()),
+        text: text.unwrap_or_default().to_string(),
+        alternates: series_languages(&snapshot, view.id),
+        link: pager.link,
+        rows: rows.collect(),
+        previous: pager.previous,
+        next: pager.next,
+        name: view.name,
+        books,
+        note,
+        summary,
+        authors,
+        data,
+    };
+    tagged(render(page), tag(SERIES, id))
+}
+
+fn series_languages(snapshot: &Snapshot, id: u32) -> Vec<(String, String)> {
+    let Some(group) = snapshot.books.group(id) else { return Vec::new() };
+    let members = snapshot.books.members(group).iter();
+    let editions = members.map(|&member| snapshot.books.edition(member));
+    let listed = editions.filter(|edition| edition.series().is_some());
+    let codes = listed.map(|edition| snapshot.code(edition).to_string());
+    codes.map(|code| (code.clone(), format!("/series/{id}/{code}"))).collect()
+}
+
+pub async fn new_book(
+    Extension(site): Extension<Arc<Site>>,
+    Extension(snapshot): Loaded,
+    Path(id): Path<u32>,
+) -> Response {
+    let overlay = site.edits.overlay();
+    let all = |field: &str| -> Vec<String> {
+        let edits = overlay.about(NEW, id).filter(|edit| edit.field == field);
+        edits.map(|edit| edit.value.clone()).collect()
+    };
+    let first = |field: &str| all(field).into_iter().next().unwrap_or_default();
+    let title = first("title");
+    if title.is_empty() {
+        return not_found();
+    }
+    let authors = all("author").into_iter().map(|name| {
+        let index = snapshot.books.author_of_name(&name);
+        let link = index.map(|index| format!("/a/{}", snapshot.author_number(index)));
+        Item { text: name, link: link.unwrap_or_default() }
+    });
+    let authors: Vec<Item> = authors.collect();
+    let details = NEW_FIELDS.into_iter().map(|(field, label)| {
+        let edits = overlay.about(NEW, id).filter(|edit| edit.field == field);
+        let items = edits.map(|edit| Item {
+            text: match (field, edit.detail.as_str()) {
+                ("series", volume) if !volume.is_empty() => {
+                    format!("{} #{volume}", edit.value)
+                }
+                _ => edit.value.clone(),
+            },
+            link: String::new(),
+        });
+        Detail { label, items: items.collect() }
+    });
+    let cover = match first("cover").as_str() {
+        "" => String::new(),
+        image => format!("/i/{image}/320.avif"),
+    };
+    let data = linked_data(json!({
+        "@type": "Book",
+        "name": title,
+        "url": format!("{SITE}/n/{id}"),
+        "author": authors.iter()
+            .map(|author| json!({ "@type": "Person", "name": author.text })).collect::<Vec<_>>(),
+        "inLanguage": first("language"),
+        "datePublished": first("first_published"),
+        "description": first("summary"),
+        "isbn": first("isbn"),
+    }));
+    let page = NewPage {
+        id,
+        overview: joined(&[&first("first_published"), english_name(&first("language"))]),
+        description: first("summary"),
+        details: details.filter(|detail| !detail.items.is_empty()).collect(),
+        title,
+        cover,
+        authors,
+        data,
+    };
+    tagged(render(page), tag(NEW, id))
+}
