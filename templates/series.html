@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block scripts %}<script type=module src={{ crate::pages::assets::MINE_JS }}></script>{% endblock %}
+{% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><script type=module src={{ crate::pages::assets::MINE_JS }}></script>{% endblock %}
 {% block title %}{{ name }} in Order: {{ books }}{{ by }} – Shelf{% endblock %}
 {% block description %}{{ name }}: {{ summary|truncate(200) }}{% endblock %}
 {% block head %}<link rel=canonical href="https://shlf.bid{{ link }}">{% include "alternates.html" %}<meta property=og:type content=website><meta property=og:title content="{{ name }} books in order"><meta property=og:url content="https://shlf.bid{{ link }}"><meta property=og:description content="{{ name }}: {{ summary|truncate(200) }}"><meta property=og:site_name content=Shelf><meta name=twitter:card content=summary>

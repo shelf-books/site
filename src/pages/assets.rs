@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use super::not_found;
 use axum::{
     extract::Path,

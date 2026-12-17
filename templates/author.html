@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block scripts %}<script type=module src={{ crate::pages::assets::MINE_JS }}></script>{% endblock %}
+{% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><script type=module src={{ crate::pages::assets::MINE_JS }}></script>{% endblock %}
 {% block title %}{{ name }} Books in Order: all {{ books }} – Shelf{% endblock %}
 {% block description %}{{ name }}{% if !dates.is_empty() %} ({{ dates }}){% endif %}: all {{ books }} in order of publication{% if !series.is_empty() %} and {{ series.len() }} series in reading order{% endif %}. {{ bio|truncate(200) }}{% endblock %}
 {% block head %}<link rel=canonical href="https://shlf.bid{{ link }}">{% include "alternates.html" %}<meta property=og:type content=profile><meta property=og:title content="{{ name }}"><meta property=og:url content="https://shlf.bid{{ link }}"><meta property=og:site_name content=Shelf>{% if !photo.is_empty() %}<meta property=og:image content="https://shlf.bid{{ photo }}">{% endif %}<meta property=og:description content="{{ bio|truncate(200) }}"><meta name=twitter:card content=summary><meta name=twitter:title content="{{ name }}">

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block scripts %}<script type=module src={{ crate::pages::assets::MINE_JS }}></script><script src={{ crate::pages::assets::SHELF_JS }} defer></script>{% endblock %}
+{% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><script type=module src={{ crate::pages::assets::MINE_JS }}></script><script src={{ crate::pages::assets::SHELF_JS }} defer></script>{% endblock %}
 {% block icon %}{% if icon.is_empty() %}{{ crate::pages::assets::FAVICON_SVG }}{% else %}{{ icon }}{% endif %}{% endblock %}
 {% block title %}{{ headline }} – Shelf{% endblock %}
 {% block head %}<link rel=canonical href="https://shlf.bid{{ link }}"><meta property=og:type content=book><meta property=og:title content="{{ title }}"><meta property=og:url content="https://shlf.bid{{ link }}">{% if !cover.is_empty() %}<meta property=og:image content="https://shlf.bid{{ cover }}">{% endif %}

@@ -115,25 +115,18 @@ fn book(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Response {
     if let Some(number) = id.checked_sub(ADDED) {
         return moved(format!("/n/{number}"));
     }
+    let books = &snapshot.books;
     let Some(current) = snapshot.current_work(id) else { return not_found() };
-    let in_language = code.map(|code| format!("/{code}")).unwrap_or_default();
-    if current != id {
-        return moved(format!("/b/{current}{in_language}"));
+    let Some(group) = books.group(current) else { return not_found() };
+    let wanted = code.and_then(|code| books.language(code));
+    let member = wanted.and_then(|language| books.member(group, language));
+    let number = member.unwrap_or_else(|| books.shown(group, None));
+    let own_code = snapshot.code(books.edition(number));
+    if current != id || code != Some(own_code) {
+        return moved(book_link(current, own_code));
     }
-    let Some(group) = snapshot.books.group(id) else { return not_found() };
-    let Some(code) = code else {
-        let shown = snapshot.books.edition(snapshot.books.shown(group, None));
-        return moved(book_link(id, snapshot.code(shown)));
-    };
-    let options = Options { language: Some(code), ..Options::default() };
-    let Ok(work) = snapshot.work(id, options) else { return moved(format!("/b/{id}")) };
-    let Some(number) = snapshot
-        .books
-        .language(code)
-        .and_then(|language| snapshot.books.member(group, language))
-    else {
-        return moved(format!("/b/{id}"));
-    };
+    let options = Options { language: Some(own_code), ..Options::default() };
+    let Ok(work) = snapshot.work(id, options) else { return not_found() };
     tagged(page(snapshot, number, work), tag(WORK, id))
 }
 

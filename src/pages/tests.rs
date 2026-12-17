@@ -36,7 +36,13 @@ async fn pages_have_one_address() {
         ("/b/10/en/", 301, "/b/10/en"),
         ("/b/10/en?utm_source=x", 301, "/b/10/en"),
         ("/b/10", 301, "/b/10/en"),
+        ("/b/10/fi", 301, "/b/10/en"),
+        ("/b/5", 301, "/b/10/en"),
+        ("/b/9/en", 301, "/b/12/en"),
+        ("/b/13/de", 301, "/b/13/en"),
         ("/a/100", 301, "/a/100/en"),
+        ("/a/103/de", 301, "/a/100/de"),
+        ("/a/101/de", 301, "/a/101/en"),
         ("/a/100/en?p=9", 301, "/a/100/en"),
         ("/series/10", 301, "/series/10/en"),
         ("/l/en?p=0", 301, "/l/en"),
@@ -49,6 +55,9 @@ async fn pages_have_one_address() {
     ] {
         let (found, location, _) = get(address).await;
         assert_eq!((found, location.as_str()), (status, target), "{address}");
+        if status == 301 && target != "/s?q=dune" {
+            assert_eq!(get(target).await.0, 200, "{address} takes one hop");
+        }
     }
 }
 

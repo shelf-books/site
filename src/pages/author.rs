@@ -70,10 +70,8 @@ async fn photo(site: &Site, snapshot: &Snapshot, number: u32, file: &str) -> Res
 
 fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> Response {
     let books = &snapshot.books;
-    if let Some(into) = snapshot.current_author(number) {
-        return moved(format!("/a/{into}"));
-    }
-    let Some(index) = books.author_of_number(number) else { return not_found() };
+    let current = snapshot.current_author(number).unwrap_or(number);
+    let Some(index) = books.author_of_number(current) else { return not_found() };
     let wanted = code.map(|code| books.language(code));
     if wanted == Some(None) {
         return not_found();
