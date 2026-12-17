@@ -314,6 +314,36 @@ fn overlays_replace_and_remove_and_follow_merges() {
 }
 
 #[test]
+fn two_instances_follow_each_others_edits() {
+    let directory = scratch("shared-edits");
+    let publish = |batch: &str, value: &str| Record::Publish {
+        added: 1,
+        batch: batch.into(),
+        editor: "Olaf".into(),
+        edits: vec![Edit {
+            kind: WORK.into(),
+            id: 5,
+            field: "main_character".into(),
+            value: value.into(),
+            ..Edit::default()
+        }],
+    };
+    let mut blue = Store::open(&directory).unwrap();
+    let mut green = Store::open(&directory).unwrap();
+    blue.append(vec![publish("first", "Mira Tolander")]).unwrap();
+    green.append(vec![publish("second", "Emil Falk")]).unwrap();
+    blue.catch_up().unwrap();
+    let batches = |store: &Store| {
+        let entries = store.entries.iter().map(|entry| entry.batch.clone());
+        entries.collect::<Vec<_>>()
+    };
+    assert_eq!(batches(&blue), ["first", "second"]);
+    assert_eq!(batches(&green), ["first", "second"]);
+    assert_eq!(blue.position(), green.position());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
 fn old_logs_are_migrated_with_undos_and_decisions() {
     let old = scratch("old-edits");
     let new = scratch("new-edits");

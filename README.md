@@ -2,6 +2,22 @@
 
 shlf.bid: the book pages and API of [Shelf](https://github.com/tn3w/Shelf), in one Rust binary.
 
+## Run
+
+```sh
+site <data dir> <address>       # e.g. site /var/lib/shelf 127.0.0.1:8007
+```
+
+The data dir holds `edits/`, `covers/` and `sitemaps/`. Without arguments it serves on
+`SITE_LISTEN` (default `127.0.0.1:8080`) from the current directory.
+
+| Setting | Default | Holds |
+| --- | --- | --- |
+| `CATALOGUE` | `/srv/shelf/.catalogue` | The books.bin release, as dl.shlf.bid serves it |
+| `CRAWL` | `/srv/data/crawl/current` | The crawl dump |
+
+Both are checked every 30 seconds and swapped in without a restart.
+
 ## Edits
 
 `/edit` changes books, authors and series and adds new books without an account; `/review`
@@ -38,8 +54,9 @@ browser. While `edits.closed` exists only those with the key can send anything.
 
 ### Log
 
-`<EDITS_DIR>/edits.log.jsonl` is only added to, and read once at start. Each line is one
-record with a `type` and `added` (Unix seconds):
+`<EDITS_DIR>/edits.log.jsonl` is only added to. It is read at start and followed every few
+seconds, so two servers can share it while one replaces the other. Each line is one record
+with a `type` and `added` (Unix seconds):
 
 | `type` | Fields | Means |
 | --- | --- | --- |
@@ -50,8 +67,8 @@ record with a `type` and `added` (Unix seconds):
 | `compact` | `batch`, `places` | Edits the catalogue now shows by itself, so they leave the overlay |
 
 `editor` is a name for a network that changes every day. Undone and compacted edits stay in
-the log. `site undo-edits <EDITS_DIR> <batch or editor>` undoes from the shell, with the
-server stopped (it keeps the log in memory).
+the log. `site undo-edits <EDITS_DIR> <batch or editor>` undoes from the shell; a running
+server picks it up within seconds.
 
 Every data swap hands the new catalogue to `Edits::set_catalogue`, which compacts the edits
 the catalogue already shows without them, for example a cover that the catalogue now has.

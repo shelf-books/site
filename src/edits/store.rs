@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, HashMap},
     fs::{self, File, OpenOptions},
-    io::{self, BufRead, BufReader, Write},
+    io::{self, BufRead, BufReader, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
 
@@ -81,6 +81,7 @@ pub struct Store {
     pub waiting: Vec<Suggestion>,
     counts: HashMap<String, usize>,
     next_new: u32,
+    read: u64,
 }
 
 pub fn random_hex(bytes: usize) -> String {
@@ -97,14 +98,32 @@ impl Store {
             waiting: Vec::new(),
             counts: HashMap::new(),
             next_new: FIRST_NEW,
+            read: 0,
         };
-        let Ok(opened) = File::open(&file) else { return Ok(store) };
-        for line in BufReader::new(opened).lines() {
-            let line = line?;
-            let record = serde_json::from_str(&line).map_err(io::Error::other)?;
-            store.apply(record);
-        }
+        store.catch_up()?;
         Ok(store)
+    }
+
+    pub fn position(&self) -> u64 {
+        self.read
+    }
+
+    pub fn catch_up(&mut self) -> io::Result<usize> {
+        let Ok(mut opened) = File::open(&self.file) else { return Ok(0) };
+        if opened.metadata()?.len() == self.read {
+            return Ok(0);
+        }
+        opened.seek(SeekFrom::Start(self.read))?;
+        let mut reader = BufReader::new(opened);
+        let mut line = String::new();
+        let mut applied = 0;
+        while reader.read_line(&mut line)? > 0 && line.ends_with('\n') {
+            let record = serde_json::from_str(&line).map_err(io::Error::other)?;
+            applied += self.apply(record);
+            self.read += line.len() as u64;
+            line.clear();
+        }
+        Ok(applied)
     }
 
     pub fn append(&mut self, records: Vec<Record>) -> io::Result<usize> {
@@ -115,7 +134,7 @@ impl Store {
         let mut file = OpenOptions::new().create(true).append(true).open(&self.file)?;
         file.write_all(lines.as_bytes())?;
         file.sync_data()?;
-        Ok(records.into_iter().map(|record| self.apply(record)).sum())
+        self.catch_up()
     }
 
     fn apply(&mut self, record: Record) -> usize {

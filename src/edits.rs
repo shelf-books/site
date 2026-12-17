@@ -60,6 +60,7 @@ const FOREVER: &str = "public, max-age=31536000, immutable";
 const TOR_EXITS: &str = "https://check.torproject.org/torbulkexitlist";
 const TOR_REFRESH: Duration = Duration::from_secs(1800);
 const EXPORT_INTERVAL: Duration = Duration::from_secs(300);
+const FOLLOW_INTERVAL: Duration = Duration::from_secs(5);
 const PURGE_DELAY: Duration = Duration::from_secs(5);
 const UNNUMBERED: u32 = 1000;
 const SCHEMA: &str = include_str!("edits/edit.schema.json");
@@ -228,6 +229,7 @@ impl Edits {
     pub fn start(self: &Arc<Edits>) {
         tokio::spawn(keep_exits(self.clone()));
         tokio::spawn(keep_exporting(self.clone()));
+        tokio::spawn(keep_following(self.clone()));
     }
 
     pub async fn edited_image(&self, image: &str, file: &str) -> Response {
@@ -378,6 +380,22 @@ async fn keep_exits(edits: Arc<Edits>) {
         delete_old_uploads(&edits.uploads());
         if let Some(lines) = edits.reader.lines(TOR_EXITS).await {
             edits.guard.know_exits(&lines);
+        }
+    }
+}
+
+async fn keep_following(edits: Arc<Edits>) {
+    let mut tick = interval(FOLLOW_INTERVAL);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    loop {
+        tick.tick().await;
+        let mut store = edits.store.lock().await;
+        let before = store.position();
+        if let Err(error) = store.catch_up() {
+            eprintln!("cannot follow the edits log: {error}");
+        }
+        if store.position() != before {
+            edits.refresh(&store);
         }
     }
 }

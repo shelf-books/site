@@ -22,23 +22,29 @@ async fn main() {
         ["migrate-edits", old, new] => {
             let count = edits::migrate(Path::new(old), Path::new(new));
             println!("{} records written", count.expect("edits are migrated"));
-            return;
         }
         ["undo-edits", directory, name] => {
             let count = edits::undo(Path::new(directory), name);
             println!("{} edits undone", count.expect("edits are written"));
-            return;
         }
-        _ => {}
+        [directory, address] => {
+            std::env::set_current_dir(directory).expect("data directory exists");
+            serve(address).await;
+        }
+        _ => {
+            let address = std::env::var("SITE_LISTEN");
+            serve(&address.unwrap_or_else(|_| "127.0.0.1:8080".into())).await;
+        }
     }
+}
+
+async fn serve(address: &str) {
     let edits = edits::Edits::open(edits::Settings::from_env()).expect("edits are read");
     edits.start();
     data::keep_updated();
     catalogue::keep_edits_current(edits.clone());
     sitemap::keep_written();
-    let address =
-        std::env::var("SITE_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
-    let listener = tokio::net::TcpListener::bind(&address).await.expect("listen");
+    let listener = tokio::net::TcpListener::bind(address).await.expect("listen");
     let router = Router::new()
         .route("/health", get(|| async { "ok" }))
         .merge(api::router())
