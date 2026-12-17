@@ -1139,3 +1139,13 @@ footer {
     display: none;
   }
 }
+
+.filter {
+  display: block;
+  flex: none;
+  width: min(520px, 100%);
+  margin-block: 0.5rem 1rem;
+  border: var(--stroke) solid var(--line);
+  border-radius: var(--radius);
+  background: var(--field);
+}
