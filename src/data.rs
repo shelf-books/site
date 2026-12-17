@@ -18,7 +18,6 @@ pub enum Kind {
     Work,
     Author,
     Series,
-    #[allow(dead_code)]
     Edition,
 }
 
@@ -108,6 +107,10 @@ impl Snapshot {
         })
     }
 
+    pub fn unedited(&self) -> Snapshot {
+        Snapshot::new(self.books.clone(), self.crawl.clone(), Arc::new(NoEdits))
+    }
+
     pub fn crawled(&self, kind: FactKind, id: u32) -> Vec<facts::Row> {
         self.crawl.as_ref().map(|crawl| crawl.target(kind, id)).unwrap_or_default()
     }
@@ -140,11 +143,12 @@ pub static STORE: LazyLock<Store> = LazyLock::new(|| {
     }
 });
 
+pub static SWAPPED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub fn current() -> Option<Arc<Snapshot>> {
     STORE.current.load_full()
 }
 
-#[allow(dead_code)]
 pub fn set_edits(edits: Arc<dyn Overlay>) {
     *STORE.edits.lock().expect("edits") = edits.clone();
     if let Some(loaded) = current() {
@@ -210,6 +214,7 @@ fn reload() {
     eprintln!("serving catalogue {} and crawl {:?}", books.release, seen.crawl);
     store.current.store(Some(Arc::new(Snapshot::new(books, crawl, edits))));
     *known = seen;
+    SWAPPED.notify_one();
 }
 
 pub fn open_crawl(directory: &Path) -> std::io::Result<Crawl> {

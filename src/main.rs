@@ -1,12 +1,12 @@
 mod about;
 mod api;
+mod catalogue;
 #[allow(dead_code)]
 mod covers;
 mod data;
 #[allow(dead_code)]
 mod edits;
 mod pages;
-#[allow(dead_code)]
 mod purge;
 #[cfg(test)]
 mod tests;
@@ -35,6 +35,7 @@ async fn main() {
     let edits = edits::Edits::open(edits::Settings::from_env()).expect("edits are read");
     edits.start();
     data::keep_updated();
+    catalogue::keep_edits_current(edits.clone());
     let address =
         std::env::var("SITE_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&address).await.expect("listen");

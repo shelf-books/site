@@ -393,3 +393,30 @@ async fn answers_match_the_published_specification() {
     }
     assert_eq!(documented, Vec::<&String>::new(), "untested endpoints");
 }
+
+#[tokio::test]
+async fn edits_are_compacted_only_when_the_catalogue_itself_shows_them() {
+    use crate::edits::{Edit, Edits, Overlay, Settings};
+    let directory =
+        std::env::temp_dir().join(format!("site-edits-{}", std::process::id()));
+    let settings = Settings { directory: directory.clone(), export: None };
+    let edits = Edits::open(settings).expect("edits");
+    let title = |value: &str| Edit {
+        kind: "work".into(),
+        id: 10,
+        field: "title".into(),
+        value: value.into(),
+        language: "en".into(),
+        ..Edit::default()
+    };
+    let overlay = Overlay::of([title("A Better Title")].into_iter(), 1);
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    use crate::catalogue::{name, shows_unedited, target};
+    let data = Snapshot::new(books, None, Arc::new(overlay));
+    let found = target(&data, &edits, "work", 10).expect("work 10");
+    assert_eq!(name(&data, &edits, &found, "en"), "A Better Title");
+    assert!(!shows_unedited(&data, &edits, &title("A Better Title")));
+    let original = name(&data.unedited(), &edits, &found, "en");
+    assert!(shows_unedited(&data, &edits, &title(&original)));
+    std::fs::remove_dir_all(directory).ok();
+}

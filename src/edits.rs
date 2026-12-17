@@ -15,9 +15,11 @@ use axum::{
     routing::{get, post},
 };
 use guard::Guard;
-use page::{Page, Reader, Source, normalized};
+pub use page::normalized;
+use page::{Page, Reader, Source};
 pub use rules::{AUTHOR, EDITION, Edit, MERGED, NEW, NO_IMAGE, SERIES, WORK};
-use rules::{Check, MAX_EDITS, NEEDED, OTHER, is_image, is_single, isbn13};
+use rules::{Check, MAX_EDITS, NEEDED, OTHER, is_image, isbn13};
+pub use rules::{ROLES, fields, is_single, is_written};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
