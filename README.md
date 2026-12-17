@@ -14,7 +14,7 @@ The data dir holds `edits/`, `covers/` and `sitemaps/`. Without arguments it ser
 | Setting | Default | Holds |
 | --- | --- | --- |
 | `CATALOGUE` | `/srv/shelf/.catalogue` | The books.bin release, as dl.shlf.bid serves it |
-| `CRAWL` | `/srv/data/crawl/current` | The crawl dump |
+| `CRAWL` | `/srv/shelf/crawl/current` | The crawl dump |
 
 Both are checked every 30 seconds and swapped in without a restart.
 

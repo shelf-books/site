@@ -150,7 +150,7 @@ pub static STORE: LazyLock<Store> = LazyLock::new(|| {
     Store {
         current: ArcSwapOption::empty(),
         catalogue: directory("CATALOGUE", "/srv/shelf/.catalogue"),
-        crawl: directory("CRAWL", "/srv/data/crawl/current"),
+        crawl: directory("CRAWL", "/srv/shelf/crawl/current"),
         seen: Mutex::default(),
         edits: Mutex::new(Arc::new(NoEdits)),
     }
