@@ -1,10 +1,7 @@
-use crate::data::{self, Snapshot};
 use crate::edits::Edits;
-use crate::views::{Answer, Error, Options};
-use axum::{body::to_bytes, response::Response};
+use axum::{Router, body::Body, body::to_bytes, http::header, response::Response};
 use base64::{Engine, engine::general_purpose::STANDARD};
-use books::isbn::{isbn_key, isbn13};
-use http::request::Parts;
+use http::{Request, request::Parts};
 use rmcp::{
     ServerHandler,
     handler::server::{tool::Extension, wrapper::Parameters},
@@ -21,19 +18,107 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::sync::Arc;
+use tower::ServiceExt;
 
 const INSTRUCTIONS: &str = "The Shelf book catalogue: 6 million books and 2.5 million \
-    authors in 33 languages, with series in reading order, ISBNs, covers and similar books. \
-    Find ids with the search tools, then ask for the book, author or series. Pages and \
-    images live at https://shlf.bid; answers name their own paths. Anyone may improve the \
-    catalogue: read a page with get_page, then send changes with suggest_edits, with a \
-    source for each. They wait for review and show on the pages once taken.";
-const MAX_ANSWER: usize = 1 << 20;
-const MAX_PAGE: u32 = 50;
+    authors in 33 languages, with series in reading order, ISBNs, editions, covers, \
+    similar books and the facts book websites state about them. Every tool answers what \
+    the API at https://shlf.bid/api answers. Find ids with search, then use get. Pages \
+    are https://shlf.bid/book/{id}, /author/{id} and /series/{id}. Anyone may improve \
+    the catalogue: read a page with get_page, then send changes with suggest_edits, with \
+    a source for each. They wait for review and show on the pages once taken.";
+const MAX_ANSWER: usize = 4 << 20;
+const MAX_REDIRECTS: usize = 3;
 
 #[derive(Clone)]
 pub struct Tools {
     edits: Arc<Edits>,
+    api: Router,
+}
+
+#[derive(Serialize, Deserialize, JsonSchema, Default)]
+struct Filters {
+    #[schemars(description = "Catalogue language code like 'en' or 'de'")]
+    language: Option<String>,
+    #[schemars(description = "Only books of this author id")]
+    author: Option<u32>,
+    #[schemars(description = "Only books with this tag slug, see catalogue_info tags")]
+    tag: Option<String>,
+    #[schemars(description = "First published in or after this year")]
+    year_from: Option<u32>,
+    #[schemars(description = "First published in or before this year")]
+    year_to: Option<u32>,
+    #[schemars(description = "Only books with or without a cover")]
+    cover: Option<bool>,
+    #[schemars(description = "popular, year, newest, title or rating")]
+    sort: Option<String>,
+    #[schemars(description = "Page from 1 to 50")]
+    page: Option<u32>,
+    #[schemars(description = "Results a page, 20 if left out")]
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Search {
+    #[schemars(
+        description = "Title, author, series or ISBN, for example 'dune herbert'"
+    )]
+    query: String,
+    #[schemars(description = "books (default), authors or series")]
+    kind: Option<String>,
+    #[serde(flatten)]
+    filters: Filters,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Get {
+    #[schemars(description = "book, author, series or isbn")]
+    kind: String,
+    #[schemars(
+        description = "Ids, or ISBNs for kind isbn; several only for books and isbns"
+    )]
+    ids: Vec<String>,
+    #[schemars(description = "Language code for titles and descriptions, like 'en'")]
+    language: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct List {
+    #[schemars(
+        description = "author (all books of ids[0]), similar (books like ids[0]), \
+        recommend (for readers of up to 10 ids), random (one book) or language (the \
+        whole catalogue of filters.language, page by page)"
+    )]
+    list: String,
+    #[schemars(description = "Author or book ids, as the list needs")]
+    ids: Option<Vec<u32>>,
+    #[serde(flatten)]
+    filters: Filters,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Info {
+    #[schemars(description = "languages (with book counts), tags (of a language) or \
+        isbn_check (whether an ISBN is valid, in both forms)")]
+    about: String,
+    #[schemars(description = "Language code for tags")]
+    language: Option<String>,
+    #[schemars(description = "ISBN for isbn_check")]
+    isbn: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Crawled {
+    #[schemars(description = "work, author or series")]
+    kind: String,
+    #[schemars(description = "Catalogue id, to get what every site states about it")]
+    id: Option<u32>,
+    #[schemars(description = "Only this site, like goodreads, hardcover, wikidata, \
+        fantlab or isfdb")]
+    site: Option<String>,
+    #[schemars(description = "The site's own id, to find which catalogue entry it is; \
+        needs site")]
+    site_id: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -65,156 +150,130 @@ struct Image {
     base64: String,
 }
 
-#[derive(Deserialize, JsonSchema)]
-struct Search {
-    #[schemars(
-        description = "Title, author, series or ISBN, for example 'dune herbert'"
-    )]
-    query: String,
-    #[schemars(
-        description = "Catalogue language code like 'en' or 'de'; all if left out"
-    )]
-    language: Option<String>,
-    #[schemars(description = "Page of 20 results, from 1 to 50")]
-    page: Option<u32>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct Names {
-    #[schemars(description = "Name or part of it, for example 'le guin'")]
-    query: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct Id {
-    #[schemars(description = "Id from a search answer")]
-    id: u32,
-    #[schemars(description = "Language code for titles and descriptions, like 'en'")]
-    language: Option<String>,
-    #[schemars(
-        description = "Page of 20 books, from 1 to 50, where the answer is a list"
-    )]
-    page: Option<u32>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-struct Isbn {
-    #[schemars(description = "ISBN-10 or ISBN-13, with or without dashes")]
-    isbn: String,
-}
-
 pub fn service(edits: Arc<Edits>) -> StreamableHttpService<Tools, NeverSessionManager> {
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
         .disable_allowed_hosts();
-    let tools = move || Ok(Tools { edits: edits.clone() });
+    let api = crate::api::router();
+    let tools = move || Ok(Tools { edits: edits.clone(), api: api.clone() });
     StreamableHttpService::new(tools, NeverSessionManager::default().into(), config)
 }
 
 #[tool_router]
 impl Tools {
     #[tool(
-        description = "Search books by title, author, series or ISBN. Answers ids, titles, \
-            authors, years, languages and how many read them",
-        annotations(title = "Search books", read_only_hint = true)
+        description = "Search books, authors or series by words, with filters for \
+            books. Answers ids, titles, authors, years and how widely read",
+        annotations(title = "Search", read_only_hint = true)
     )]
-    fn search_books(&self, Parameters(search): Parameters<Search>) -> CallToolResult {
-        answer(|data| {
-            let language = search.language.as_deref();
-            let options =
-                Options { language, page: page(search.page)?, ..Options::default() };
-            data.search(&search.query, options)
-        })
+    async fn search(&self, Parameters(search): Parameters<Search>) -> CallToolResult {
+        let path = match search.kind.as_deref() {
+            Some("authors") => "/api/v1/authors",
+            Some("series") => "/api/v1/series",
+            _ => "/api/v1/search",
+        };
+        let mut parameters = json!(search.filters);
+        parameters["q"] = json!(search.query);
+        self.call(path, &parameters).await
     }
 
     #[tool(
-        description = "Everything about a book: authors, description, series, subjects, \
-            awards, settings, characters, editions with ISBNs and publishers, and links",
-        annotations(title = "Get a book", read_only_hint = true)
+        description = "Everything about books, an author, a series or the books with \
+            ISBNs: descriptions, series, subjects, awards, editions, links and more",
+        annotations(title = "Get", read_only_hint = true)
     )]
-    fn get_book(&self, Parameters(wanted): Parameters<Id>) -> CallToolResult {
-        answer(|data| {
-            let id = data.current_work(wanted.id).unwrap_or(wanted.id);
-            data.work(id, language(&wanted))
-        })
+    async fn get(&self, Parameters(get): Parameters<Get>) -> CallToolResult {
+        let parameters = json!({ "language": get.language });
+        let path = match (get.kind.as_str(), get.ids.as_slice()) {
+            (_, []) => return failed("ids needs at least one value"),
+            ("book", [id]) => format!("/api/v1/works/{}", segment(id)),
+            ("author", [id]) => format!("/api/v1/authors/{}", segment(id)),
+            ("series", [id]) => format!("/api/v1/series/{}", segment(id)),
+            ("isbn", [isbn]) => format!("/api/v1/isbn/{}", segment(isbn)),
+            ("book", ids) => format!("/api/v1/works?ids={}", segment(&ids.join(","))),
+            ("isbn", isbns) => {
+                format!("/api/v1/isbn?isbns={}", segment(&isbns.join(",")))
+            }
+            ("author" | "series", _) => {
+                return failed("Authors and series one at a time");
+            }
+            _ => return failed("kind must be book, author, series or isbn"),
+        };
+        self.call(&path, &parameters).await
     }
 
     #[tool(
-        description = "Books readers of a book also like",
-        annotations(title = "Similar books", read_only_hint = true)
+        description = "Lists of books: all of an author, similar ones, recommendations \
+            for readers of some books, a random one, or a whole language catalogue",
+        annotations(title = "List books", read_only_hint = true)
     )]
-    fn similar_books(&self, Parameters(wanted): Parameters<Id>) -> CallToolResult {
-        answer(|data| {
-            let id = data.current_work(wanted.id).unwrap_or(wanted.id);
-            Ok(json!({ "results": data.similar(id, language(&wanted))? }))
-        })
+    async fn list_books(&self, Parameters(list): Parameters<List>) -> CallToolResult {
+        let ids = list.ids.unwrap_or_default();
+        let first = ids.first().copied().unwrap_or_default();
+        let mut parameters = json!(list.filters);
+        let path = match list.list.as_str() {
+            "author" => format!("/api/v1/authors/{first}/works"),
+            "similar" => format!("/api/v1/similar/{first}"),
+            "random" => "/api/v1/random".to_string(),
+            "recommend" => {
+                let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
+                parameters["ids"] = json!(ids.join(","));
+                "/api/v1/recommend".to_string()
+            }
+            "language" => {
+                let language = parameters["language"].take();
+                let language = language.as_str().unwrap_or_default().to_string();
+                format!("/api/v1/catalogue/{}", segment(&language))
+            }
+            _ => {
+                return failed(
+                    "list must be author, similar, recommend, random or language",
+                );
+            }
+        };
+        self.call(&path, &parameters).await
     }
 
     #[tool(
-        description = "The book with an ISBN",
-        annotations(title = "Look up an ISBN", read_only_hint = true)
+        description = "The languages of the catalogue, the tags of a language, or a \
+            check of an ISBN",
+        annotations(title = "Catalogue information", read_only_hint = true)
     )]
-    fn lookup_isbn(&self, Parameters(wanted): Parameters<Isbn>) -> CallToolResult {
-        answer(|data| {
-            let book = data.isbn(&wanted.isbn)?;
-            Ok(json!({ "isbn": isbn_key(&wanted.isbn).map(isbn13), "book": book }))
-        })
+    async fn catalogue_info(&self, Parameters(info): Parameters<Info>) -> CallToolResult {
+        let isbn = segment(info.isbn.as_deref().unwrap_or_default());
+        let path = match info.about.as_str() {
+            "languages" => "/api/v1/languages".to_string(),
+            "tags" => "/api/v1/tags".to_string(),
+            "isbn_check" => format!("/api/v1/isbn/{isbn}/check"),
+            _ => return failed("about must be languages, tags or isbn_check"),
+        };
+        self.call(&path, &json!({ "language": info.language })).await
     }
 
     #[tool(
-        description = "Search authors by name",
-        annotations(title = "Search authors", read_only_hint = true)
+        description = "What book websites state about a book, author or series, site by \
+            site with their ids, addresses and how many sites agree on each fact; or \
+            which catalogue entry a site's own id belongs to",
+        annotations(title = "Facts from book websites", read_only_hint = true)
     )]
-    fn search_authors(&self, Parameters(search): Parameters<Names>) -> CallToolResult {
-        let found =
-            |data: &Snapshot| data.search_authors(&search.query, Options::default());
-        answer(|data| Ok(json!({ "results": found(data)? })))
-    }
-
-    #[tool(
-        description = "Everything about an author: names, dates, places, biography, \
-            awards, series and best known books",
-        annotations(title = "Get an author", read_only_hint = true)
-    )]
-    fn get_author(&self, Parameters(wanted): Parameters<Id>) -> CallToolResult {
-        answer(|data| {
-            let id = data.current_author(wanted.id).unwrap_or(wanted.id);
-            data.author(id, language(&wanted))
-        })
-    }
-
-    #[tool(
-        description = "All books of an author, 20 a page, most read first",
-        annotations(title = "Books of an author", read_only_hint = true)
-    )]
-    fn author_books(&self, Parameters(wanted): Parameters<Id>) -> CallToolResult {
-        answer(|data| {
-            let id = data.current_author(wanted.id).unwrap_or(wanted.id);
-            let options = Options { page: page(wanted.page)?, ..language(&wanted) };
-            data.author_works(id, options)
-        })
-    }
-
-    #[tool(
-        description = "Search book series by name",
-        annotations(title = "Search series", read_only_hint = true)
-    )]
-    fn search_series(&self, Parameters(search): Parameters<Names>) -> CallToolResult {
-        let found =
-            |data: &Snapshot| data.search_series(&search.query, Options::default());
-        answer(|data| Ok(json!({ "results": found(data)? })))
-    }
-
-    #[tool(
-        description = "A series with its books in reading order",
-        annotations(title = "Get a series", read_only_hint = true)
-    )]
-    fn get_series(&self, Parameters(wanted): Parameters<Id>) -> CallToolResult {
-        answer(|data| {
-            let id = data.current_series(wanted.id).unwrap_or(wanted.id);
-            data.series(id, language(&wanted))
-        })
+    async fn crawled_facts(
+        &self,
+        Parameters(wanted): Parameters<Crawled>,
+    ) -> CallToolResult {
+        if let Some(site_id) = wanted.site_id {
+            let parameters =
+                json!({ "site": wanted.site, "kind": wanted.kind, "id": site_id });
+            return self.call("/api/v1/facts/find", &parameters).await;
+        }
+        let kinds = match wanted.kind.as_str() {
+            "series" => "series",
+            "author" => "authors",
+            _ => "works",
+        };
+        let id = wanted.id.unwrap_or_default();
+        let path = format!("/api/v1/facts/{kinds}/{id}");
+        self.call(&path, &json!({ "site": wanted.site })).await
     }
 
     #[tool(
@@ -229,8 +288,8 @@ impl Tools {
 
     #[tool(
         description = "Suggest changes to books, authors, series, editions or new books. \
-            Each needs a source address where possible. They are checked, wait for review \
-            and show on the pages once taken. Limited per network and day",
+            Each needs a source address where possible. They are checked, wait for \
+            review and show on the pages once taken. Limited per network and day",
         annotations(
             title = "Suggest edits",
             read_only_hint = false,
@@ -248,8 +307,8 @@ impl Tools {
     }
 
     #[tool(
-        description = "Upload a cover or author photo. Answers its name, to be sent as the \
-            value of a cover or photo edit",
+        description = "Upload a cover or author photo. Answers its name, to be sent as \
+            the value of a cover or photo edit",
         annotations(
             title = "Upload an image",
             read_only_hint = false,
@@ -262,11 +321,26 @@ impl Tools {
         Parameters(image): Parameters<Image>,
     ) -> CallToolResult {
         let Ok(bytes) = STANDARD.decode(image.base64.trim()) else {
-            return CallToolResult::error(vec![ContentBlock::text(
-                "This is not base64.",
-            )]);
+            return failed("This is not base64.");
         };
         result(self.edits.upload(&parts.headers, bytes.into()).await).await
+    }
+}
+
+impl Tools {
+    async fn call(&self, path: &str, parameters: &Value) -> CallToolResult {
+        let mut address = with_query(path, parameters);
+        for _ in 0..MAX_REDIRECTS {
+            let request = Request::get(&address).body(Body::empty()).expect("a request");
+            let Ok(response) = self.api.clone().oneshot(request).await;
+            let location = response.headers().get(header::LOCATION);
+            let Some(location) = location.and_then(|location| location.to_str().ok())
+            else {
+                return result(response).await;
+            };
+            address = location.to_string();
+        }
+        failed("Too many redirects")
     }
 }
 
@@ -280,15 +354,24 @@ impl ServerHandler for Tools {
     }
 }
 
-fn page(page: Option<u32>) -> Answer<Option<u32>> {
-    match page.unwrap_or(1) {
-        page @ 1..=MAX_PAGE => Ok(Some(page)),
-        _ => Err(Error::invalid(format!("page must be 1-{MAX_PAGE}"))),
-    }
+fn with_query(path: &str, parameters: &Value) -> String {
+    let fields = parameters.as_object().into_iter().flatten();
+    let given = fields.filter_map(|(name, value)| match value {
+        Value::Null => None,
+        Value::String(text) => Some(format!("{name}={}", segment(text))),
+        other => Some(format!("{name}={other}")),
+    });
+    let query = given.collect::<Vec<_>>().join("&");
+    let separator = if path.contains('?') { '&' } else { '?' };
+    if query.is_empty() { path.to_string() } else { format!("{path}{separator}{query}") }
 }
 
-fn language(wanted: &Id) -> Options<'_> {
-    Options { language: wanted.language.as_deref(), ..Options::default() }
+fn segment(text: &str) -> String {
+    form_urlencoded::byte_serialize(text.as_bytes()).collect()
+}
+
+fn failed(message: &str) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(message)])
 }
 
 async fn result(response: Response) -> CallToolResult {
@@ -298,17 +381,5 @@ async fn result(response: Response) -> CallToolResult {
     match is_success {
         true => CallToolResult::structured(value),
         false => CallToolResult::error(vec![ContentBlock::text(value.to_string())]),
-    }
-}
-
-fn answer<T: Serialize>(
-    find: impl FnOnce(&Arc<Snapshot>) -> Answer<T>,
-) -> CallToolResult {
-    let Some(data) = data::current() else {
-        return CallToolResult::error(vec![ContentBlock::text("Catalogue is loading")]);
-    };
-    match find(&data) {
-        Ok(found) => CallToolResult::structured(json!(found)),
-        Err(error) => CallToolResult::error(vec![ContentBlock::text(error.message)]),
     }
 }

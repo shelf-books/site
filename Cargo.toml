@@ -9,11 +9,12 @@ publish = false
 
 [dependencies]
 arc-swap = "1.9.5"
-base64 = "0.22"
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+base64 = "0.22"
 books = { git = "https://github.com/shelf-books/catalogue", rev = "e90ef08" }
 facts = { git = "https://github.com/shelf-books/crawler", rev = "37f9f5e" }
+form_urlencoded = "1"
 getrandom = "0.4"
 hmac = "0.13"
 http = "1"
@@ -27,10 +28,10 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11"
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
 
 [dev-dependencies]
 bookinfo = { version = "1.3", features = ["offline"] }
-tower = { version = "0.5", features = ["util"] }
 
 [profile.dev.package."*"]
 opt-level = 3

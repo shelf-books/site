@@ -18,6 +18,13 @@ https://shlf.bid/mcp instead.
 | An author | `GET /api/v1/authors?q={name}`, then `GET /api/v1/authors/{id}` |
 | All books of an author | `GET /api/v1/authors/{id}/works` |
 | A series in reading order | `GET /api/v1/series?q={name}`, then `GET /api/v1/series/{id}` |
+| What book websites state | `GET /api/v1/facts/works/{id}`, optional `site=goodreads` |
+| The entry of a site's id | `GET /api/v1/facts/find?site=goodreads&kind=work&id={site id}` |
+
+## Improving the catalogue
+
+With MCP, read a page with `get_page`, then send changes with `suggest_edits`, each with a
+`source` address. Covers and photos go up with `upload_image` first. Edits wait for review.
 
 ## Reading the answer
 

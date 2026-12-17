@@ -540,9 +540,27 @@ async fn agents_search_books_over_mcp() {
     let router = axum::Router::new().route_service("/mcp", crate::mcp::service(edits));
 
     let query = serde_json::json!({ "query": "philosopher" });
-    let found = call_tool(router.clone(), "search_books", query).await;
+    let found = call_tool(router.clone(), "search", query).await;
     let id = found["structuredContent"]["results"][0]["id"].as_u64().expect("a book");
-    let book = call_tool(router, "get_book", serde_json::json!({ "id": id })).await;
+    let book = call_tool(
+        router,
+        "get",
+        serde_json::json!({ "kind": "book", "ids": [id.to_string()] }),
+    )
+    .await;
     assert_eq!(book["structuredContent"]["id"], id, "{book}");
     std::fs::remove_dir_all(directory).ok();
+}
+
+#[tokio::test]
+async fn facts_need_a_crawl_and_known_parameters() {
+    let without_crawl = get("/api/v1/facts/works/10?site=goodreads").await;
+    assert_eq!(
+        (without_crawl.status, without_crawl.json()["error"]["code"].clone()),
+        (503, serde_json::json!("unavailable"))
+    );
+    let missing = get("/api/v1/facts/find?site=goodreads&kind=work").await;
+    assert_eq!(missing.status, 400);
+    assert_eq!(missing.json()["error"]["message"], "id is required");
+    assert_eq!(get("/api/v1/facts/books/10").await.status, 404);
 }

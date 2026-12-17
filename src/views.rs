@@ -146,6 +146,22 @@ pub struct Edition {
     pub identifier: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SiteRecord {
+    pub site: String,
+    pub id: String,
+    pub url: String,
+    pub fetched: i64,
+    pub facts: Vec<facts::Fact>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct FactsView {
+    pub kind: &'static str,
+    pub id: u32,
+    pub records: Vec<SiteRecord>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct ListPrice {
     pub amount: String,
@@ -447,6 +463,10 @@ impl Error {
         Error { status: 404, code: "not_found", message: format!("{what} not found") }
     }
 
+    pub fn unavailable(what: &str) -> Error {
+        Error { status: 503, code: "unavailable", message: format!("{what} is loading") }
+    }
+
     pub fn invalid(message: impl Into<String>) -> Error {
         Error { status: 400, code: "invalid_parameter", message: message.into() }
     }
@@ -680,6 +700,30 @@ fn printing(printing: Printing) -> Edition {
         identifier: filled(printing.identifier),
         ..Edition::default()
     }
+}
+
+fn site_record(row: facts::Row) -> SiteRecord {
+    SiteRecord {
+        site: row.site,
+        id: row.id,
+        url: row.url,
+        fetched: row.fetched,
+        facts: row.facts,
+    }
+}
+
+pub fn fact_kind_name(kind: FactKind) -> &'static str {
+    match kind {
+        FactKind::Book => "work",
+        FactKind::Author => "author",
+        FactKind::Series => "series",
+    }
+}
+
+pub fn fact_kind(name: &str) -> Option<FactKind> {
+    [FactKind::Book, FactKind::Author, FactKind::Series]
+        .into_iter()
+        .find(|&kind| [fact_kind_name(kind), kind.name()].contains(&name))
 }
 
 fn edit_edition(edition: &mut Edition, field: &str, value: &str) {
@@ -1658,6 +1702,31 @@ impl Snapshot {
         let mut languages: Vec<LanguageView> = languages.collect();
         languages.sort_by_key(|language| Reverse(language.works));
         languages
+    }
+
+    pub fn facts(
+        &self,
+        kind: FactKind,
+        id: u32,
+        site: Option<&str>,
+    ) -> Answer<FactsView> {
+        let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
+        let rows = crawl.target(kind, id).into_iter();
+        let rows = rows.filter(|row| site.is_none_or(|site| row.site == site));
+        let records = rows.map(site_record).collect();
+        Ok(FactsView { kind: fact_kind_name(kind), id, records })
+    }
+
+    pub fn find_facts(
+        &self,
+        site: &str,
+        kind: FactKind,
+        id: &str,
+    ) -> Answer<Vec<FactsView>> {
+        let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
+        let found = crawl.find(site, kind, id).into_iter();
+        let views = found.map(|(kind, number)| self.facts(kind, number, Some(site)));
+        views.collect()
     }
 
     pub fn work(&self, id: u32, options: Options) -> Answer<WorkView> {

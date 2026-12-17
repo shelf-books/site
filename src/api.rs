@@ -1,5 +1,8 @@
+use crate::data::FactKind;
 use crate::data::{self, Snapshot};
-use crate::views::{Answer as ViewAnswer, Error, MAX_BOOKS, Options, Sort, check_isbn};
+use crate::views::{
+    Answer as ViewAnswer, Error, MAX_BOOKS, Options, Sort, check_isbn, fact_kind,
+};
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, RawQuery, Request},
@@ -24,7 +27,7 @@ const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
 const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
     stale-while-revalidate=86400, stale-if-error=2592000";
-const PARAMETERS: [&str; 13] = [
+const PARAMETERS: [&str; 16] = [
     "q",
     "page",
     "cursor",
@@ -38,6 +41,9 @@ const PARAMETERS: [&str; 13] = [
     "year_to",
     "cover",
     "sort",
+    "site",
+    "kind",
+    "id",
 ];
 pub const OPENAPI: &str = include_str!("openapi.json");
 pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
@@ -65,7 +71,9 @@ pub fn router() -> Router {
         .route("/isbn/{isbn}/check", get(isbn_check))
         .route("/languages", get(languages))
         .route("/tags", get(tags))
-        .route("/catalogue/{language}", get(catalogue));
+        .route("/catalogue/{language}", get(catalogue))
+        .route("/facts/find", get(find_facts))
+        .route("/facts/{kind}/{id}", get(facts));
     Router::new()
         .nest("/api/v1", api)
         .route(
@@ -172,6 +180,9 @@ pub struct Parameters {
     sort: Option<String>,
     ids: Option<String>,
     isbns: Option<String>,
+    site: Option<String>,
+    kind: Option<String>,
+    id: Option<String>,
 }
 
 fn number<T: FromStr + Display>(name: &str, text: &str) -> Result<T, Error> {
@@ -400,6 +411,34 @@ async fn isbns(Extension(data): Loaded, Query(given): Given) -> Answer {
 
 async fn isbn_check(Path(isbn): Path<String>) -> Answer {
     body(check_isbn(&isbn))
+}
+
+async fn facts(
+    Extension(data): Loaded,
+    Path((kind, id)): Path<(String, String)>,
+    Query(given): Given,
+) -> Answer {
+    let kind = match kind.as_str() {
+        "works" => FactKind::Book,
+        "authors" => FactKind::Author,
+        "series" => FactKind::Series,
+        _ => return Err(Error::not_found("Endpoint")),
+    };
+    let id = number("id", &id)?;
+    body(data.facts(kind, id, given.site.as_deref())?)
+}
+
+async fn find_facts(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let site = required("site", &given.site)?;
+    let kind = fact_kind(required("kind", &given.kind)?);
+    let kind =
+        kind.ok_or_else(|| Error::invalid("kind must be work, author or series"))?;
+    results(data.find_facts(site, kind, required("id", &given.id)?)?)
+}
+
+fn required<'a>(name: &str, value: &'a Option<String>) -> Result<&'a str, Error> {
+    let value = value.as_deref().filter(|value| !value.is_empty());
+    value.ok_or_else(|| Error::invalid(format!("{name} is required")))
 }
 
 async fn languages(Extension(data): Loaded) -> Answer {

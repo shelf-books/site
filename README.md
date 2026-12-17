@@ -20,8 +20,8 @@ Both are checked every 30 seconds and swapped in without a restart.
 
 ## Agents
 
-`/mcp` is an MCP server (streamable HTTP, no sessions, no login). Its reading tools answer
-what the API answers, from the same views; `get_page`, `suggest_edits` and `upload_image` go
+`/mcp` is an MCP server (streamable HTTP, no sessions, no login). Its reading tools build an
+API request and run it through the API router, so they answer exactly what the API answers; `get_page`, `suggest_edits` and `upload_image` go
 through the same checks, limits and review queue as the editor, without its browser check.
 `/llms.txt`, `/.well-known/mcp/server-card.json` (also `/.well-known/mcp.json`),
 `/.well-known/api-catalog`, `/.well-known/agent-skills/` and `/.well-known/security.txt` come
