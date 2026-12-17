@@ -1,0 +1,18 @@
+[package]
+name = "site"
+version = "0.1.0"
+edition = "2024"
+description = "shlf.bid: Shelf book pages and API"
+repository = "https://github.com/shelf-books/site"
+license = "MIT"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
