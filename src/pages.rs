@@ -1,8 +1,9 @@
 use askama::Template;
 use axum::{
     Router,
-    extract::Path,
+    extract::{Path, Request},
     http::{HeaderValue, StatusCode, header},
+    middleware::{self, Next},
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
@@ -50,6 +51,16 @@ pub fn router() -> Router {
         )
         .route("/books/sitemap/{file}", get(old_sitemap))
         .fallback(|| async { not_found() })
+        .layer(middleware::from_fn(one_address))
+}
+
+async fn one_address(request: Request, next: Next) -> Response {
+    let uri = request.uri();
+    let wanted = address(uri.path(), uri.query().unwrap_or_default());
+    if uri.path_and_query().is_some_and(|given| given.as_str() == wanted) {
+        return next.run(request).await;
+    }
+    cached((StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, wanted)]).into_response())
 }
 
 async fn fixed(page: impl Template) -> Response {
@@ -79,7 +90,10 @@ async fn old_sitemap(Path(file): Path<String>) -> Redirect {
 
 fn address(path: &str, query: &str) -> String {
     let is_isbn = path.starts_with("/isbn/");
-    let path = path.trim_end_matches('/');
+    let path = match path.trim_end_matches('/') {
+        "" => "/",
+        path => path,
+    };
     let segments = path.split('/').map(|segment| {
         let is_number =
             !segment.is_empty() && segment.bytes().all(|byte| byte.is_ascii_digit());
@@ -118,6 +132,7 @@ mod tests {
             ("/s", "q=dune&x=1", "/s?q=dune"),
             ("/isbn/0747532699", "", "/isbn/0747532699"),
             ("/b/0", "", "/b/0"),
+            ("/", "", "/"),
         ] {
             assert_eq!(address(path, query), wanted, "{path}?{query}");
         }
