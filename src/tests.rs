@@ -1,0 +1,395 @@
+use crate::data::{NoEdits, Snapshot};
+use crate::views::{Options, Sort};
+use bookinfo::offline::Library;
+use serde::Serialize;
+use serde_json::{Value, to_value};
+use std::path::Path;
+use std::sync::Arc;
+
+fn release() -> Option<String> {
+    std::env::var("BOOKS_RELEASE").ok()
+}
+
+fn json(value: impl Serialize) -> Value {
+    to_value(value).expect("json")
+}
+
+fn same(label: &str, new: Value, old: Value, differences: &mut Vec<String>) {
+    if new != old {
+        differences.push(format!("{label}\n  new {new}\n  old {old}"));
+    }
+}
+
+fn old_options(options: Options) -> bookinfo::Options {
+    let sort = options.sort.map(|sort| match sort {
+        Sort::Popular => bookinfo::Sort::Popular,
+        Sort::Year => bookinfo::Sort::Year,
+        Sort::Newest => bookinfo::Sort::Newest,
+        Sort::Title => bookinfo::Sort::Title,
+        Sort::Rating => bookinfo::Sort::Rating,
+    });
+    bookinfo::Options {
+        language: options.language,
+        author: options.author,
+        tag: options.tag,
+        year_from: options.year_from,
+        year_to: options.year_to,
+        cover: options.cover,
+        sort,
+        limit: options.limit,
+        page: options.page,
+        cursor: options.cursor,
+    }
+}
+
+#[test]
+fn answers_are_those_of_the_old_api() {
+    let Some(directory) = release() else {
+        return;
+    };
+    let books = Arc::new(books::Books::open(Path::new(&directory)).expect("books"));
+    let new = Snapshot::new(books, None, Arc::new(NoEdits));
+    let old = Library::open(&directory).expect("library");
+    let mut differences = Vec::new();
+    let options = [
+        Options::default(),
+        Options { language: Some("de"), ..Options::default() },
+        Options { limit: Some(5), page: Some(2), ..Options::default() },
+        Options { tag: Some("fantasy"), year_from: Some(1990), ..Options::default() },
+        Options { cover: Some(false), sort: Some(Sort::Title), ..Options::default() },
+        Options { sort: Some(Sort::Rating), language: Some("fr"), ..Options::default() },
+        Options { sort: Some(Sort::Year), cursor: Some(40), ..Options::default() },
+    ];
+    let queries = [
+        "dune",
+        "harry potter",
+        "tolkien",
+        "der prozess",
+        "1984",
+        "astrid lindgren",
+        "",
+        "pippi",
+        "the hobbit",
+        "agatha christie murder",
+    ];
+    for options in options {
+        let old_options = old_options(options);
+        for query in queries {
+            let label = format!("search {query:?} {options:?}");
+            let found =
+                new.search(query, options).map(json).map_err(|error| error.message);
+            let known = old
+                .search(query, old_options)
+                .map(json)
+                .map_err(|error| error.to_string());
+            same(&label, json(found.ok()), json(known.ok()), &mut differences);
+            let found = new.suggest(query, options).map(json).ok();
+            let known = old.suggest(query, old_options).map(json).ok();
+            same(&format!("suggest {label}"), json(found), json(known), &mut differences);
+            let found = new.search_authors(query, options).map(json).ok();
+            let known = old.search_authors(query, old_options).map(json).ok();
+            same(&format!("authors {label}"), json(found), json(known), &mut differences);
+            let found = new.search_series(query, options).map(json).ok();
+            let known = old.search_series(query, old_options).map(json).ok();
+            same(&format!("series {label}"), json(found), json(known), &mut differences);
+        }
+        for code in ["en", "de", "ja", "xx"] {
+            let found = new.catalogue(code, options).map(json).ok();
+            let known = old.catalogue(code, old_options).map(json).ok();
+            same(
+                &format!("catalogue {code} {options:?}"),
+                json(found),
+                json(known),
+                &mut differences,
+            );
+        }
+        let found = new.tags(options).map(json).ok();
+        same(
+            &format!("tags {options:?}"),
+            json(found),
+            json(old.tags(old_options).ok()),
+            &mut differences,
+        );
+    }
+    for id in [893414, 893461, 82563, 1, 2, 3, 100, 12345, 4_000_000, 999_999_999] {
+        let options = Options::default();
+        let found = new.work(id, options).map(json).ok();
+        let known = old.work(id, old_options(options)).map(json).ok();
+        same(&format!("work {id}"), json(found), json(known), &mut differences);
+        let found = new.similar(id, options).map(json).ok();
+        let known = old.similar(id, old_options(options)).map(json).ok();
+        same(&format!("similar {id}"), json(found), json(known), &mut differences);
+        let found = new.series(id, options).map(json).ok();
+        let known = old.series(id, old_options(options)).map(json).ok();
+        same(&format!("series {id}"), json(found), json(known), &mut differences);
+    }
+    for id in [79034, 23919, 1, 7, 500, 99_999_999] {
+        let options = Options { limit: Some(7), ..Options::default() };
+        let found = new.author(id, options).map(json).ok();
+        let known = old.author(id, old_options(options)).map(json).ok();
+        same(&format!("author {id}"), json(found), json(known), &mut differences);
+        let found = new.author_works(id, options).map(json).ok();
+        let known = old.author_works(id, old_options(options)).map(json).ok();
+        same(&format!("author works {id}"), json(found), json(known), &mut differences);
+    }
+    let isbns =
+        ["9780747532699", "0747532699", "978-0-7475-3269-8", "9783453317178", "x"];
+    same("isbns", json(new.isbns(&isbns)), json(old.isbns(&isbns)), &mut differences);
+    let ids = [893414, 82563, 7];
+    let found = new.works(&ids, Options::default()).map(json).ok();
+    same(
+        "works",
+        json(found),
+        json(old.works(&ids, bookinfo::Options::default()).ok()),
+        &mut differences,
+    );
+    let found = new.recommend(&ids, Options::default()).map(json).ok();
+    let known = old.recommend(&ids, bookinfo::Options::default()).map(json).ok();
+    same("recommend", json(found), json(known), &mut differences);
+    same("languages", json(new.languages()), json(old.languages()), &mut differences);
+    for difference in &differences {
+        println!("{difference}");
+    }
+    assert!(differences.is_empty(), "{} answers differ", differences.len());
+}
+
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/catalogue-2026-11-05");
+
+struct Answer {
+    status: u16,
+    headers: axum::http::HeaderMap,
+    text: String,
+}
+
+impl Answer {
+    fn header(&self, name: &str) -> &str {
+        self.headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default()
+    }
+
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.text).expect("json")
+    }
+}
+
+async fn send(request: axum::http::Request<axum::body::Body>) -> Answer {
+    use tower::ServiceExt;
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    crate::data::install(Snapshot::new(books, None, Arc::new(NoEdits)));
+    let response = crate::api::router().oneshot(request).await.expect("answer");
+    let (parts, body) = response.into_parts();
+    let bytes = axum::body::to_bytes(body, usize::MAX).await.expect("body");
+    let text = String::from_utf8(bytes.to_vec()).expect("text");
+    Answer { status: parts.status.as_u16(), headers: parts.headers, text }
+}
+
+async fn get(address: &str) -> Answer {
+    send(axum::http::Request::get(address).body(axum::body::Body::empty()).unwrap()).await
+}
+
+async fn ids(address: &str) -> Vec<u64> {
+    let answer = get(address).await.json();
+    let results = answer["results"].as_array().cloned().unwrap_or_default();
+    results.iter().filter_map(|book| book["id"].as_u64()).collect()
+}
+
+#[tokio::test]
+async fn searches_find_titles_authors_and_misspellings() {
+    let first = async |query: &str| {
+        ids(&format!("/api/v1/search?q={query}")).await.first().copied()
+    };
+    for query in ["harry+potter", "philosopher", "PHILOSOPHER%27S+ston", "philosofers"] {
+        assert_eq!(first(query).await, Some(10), "{query}");
+    }
+    assert_eq!(first("dune").await, Some(12));
+    assert_eq!(first("dun").await, Some(12));
+    assert_eq!(first("frank+herbert").await, Some(12));
+    assert_eq!(first("stiftelsen").await, Some(13));
+    assert_eq!(first("xyzzy").await, None);
+}
+
+#[tokio::test]
+async fn invalid_parameters_are_named() {
+    for (address, message) in [
+        ("search?q=x&limit=0", "limit must be 1-250"),
+        ("search?page=51", "page must be 1-50"),
+        ("search?page=50&limit=250", "page * limit must be 1-2500"),
+        ("search?cursor=-1", "cursor must be a number"),
+        ("search?q=x&cursor=2490", "cursor + limit must be 1-2500"),
+        ("search?language=xx", "language must be a catalogue code like en or de"),
+        ("search?cover=maybe", "cover must be true or false"),
+        ("search?year_from=x", "year_from must be a number"),
+        ("similar/10?limit=51", "limit must be 1-50"),
+        ("authors?q=x&limit=21", "limit must be 1-20"),
+        ("works?ids=", "ids needs 1-50 values"),
+        ("works/x", "work id must be a number"),
+        ("recommend?ids=1,2,3,4,5,6,7,8,9,10,11", "ids needs 1-10 values"),
+        ("isbn/123", "not a valid ISBN"),
+        (
+            "catalogue/en?sort=bad",
+            "sort must be one of popular, year, newest, title, rating",
+        ),
+    ] {
+        let answer = get(&format!("/api/v1/{address}")).await;
+        assert_eq!(answer.status, 400, "{address}");
+        let error =
+            serde_json::json!({ "code": "invalid_parameter", "message": message });
+        assert_eq!(answer.json()["error"], error, "{address}");
+    }
+    for address in
+        ["works/999", "authors/999", "series/12345", "nix", "isbn/9780306406157"]
+    {
+        let answer = get(&format!("/api/v1/{address}")).await;
+        assert_eq!(answer.status, 404, "{address}");
+        assert_eq!(answer.json()["error"]["code"], "not_found", "{address}");
+    }
+}
+
+#[tokio::test]
+async fn books_are_merged_across_languages() {
+    let book = get("/api/v1/works/10?language=de").await.json();
+    assert_eq!(book["title"], "Harry Potter und der Stein der Weisen");
+    assert_eq!(book["languages"].as_array().unwrap().len(), 3);
+    let series = serde_json::json!({ "id": 10, "name": "Harry-Potter-Reihe", "position": 1, "next": 11 });
+    assert_eq!(book["series"], series);
+    let english = get("/api/v1/works/10").await.json();
+    assert_eq!(english["isbns"], serde_json::json!(["9780747532699"]));
+    assert_eq!(english["stats"]["readers"], 12_345);
+    let positions = get("/api/v1/series/10").await.json()["works"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|volume| volume["position"].clone())
+        .collect::<Vec<_>>();
+    assert_eq!(positions, [1, 2, 3]);
+    assert!(!ids("/api/v1/similar/12").await.contains(&12));
+    assert!(!ids("/api/v1/recommend?ids=12").await.contains(&12));
+}
+
+#[tokio::test]
+async fn addresses_are_unique_and_moved_ids_redirect() {
+    for (address, target) in [
+        ("/api/v1/works/5?language=de", "/api/v1/works/10?language=de"),
+        ("/api/v1/search/?q=dune", "/api/v1/search?q=dune"),
+        ("/api/v1/works/010?utm=x", "/api/v1/works/10"),
+    ] {
+        let answer = get(address).await;
+        assert_eq!(
+            (answer.status, answer.header("location")),
+            (301, target),
+            "{address}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn answers_are_cached_and_tagged_until_the_data_changes() {
+    let answer = get("/api/v1/works/10").await;
+    let version = answer.header("etag").to_string();
+    assert!(answer.header("cache-control").contains("s-maxage=3600"));
+    assert_eq!(answer.header("cache-tag"), "api,w10");
+    assert_eq!(get("/api/v1/authors/100").await.header("cache-tag"), "api,a100");
+    for known in [version.clone(), format!("\"x\", {version}")] {
+        let request =
+            axum::http::Request::get("/api/v1/works/10").header("if-none-match", known);
+        let answer = send(request.body(axum::body::Body::empty()).unwrap()).await;
+        assert_eq!((answer.status, answer.text.len()), (304, 0));
+    }
+    let random = get("/api/v1/random").await;
+    assert_eq!((random.header("cache-control"), random.header("etag")), ("no-store", ""));
+    assert_eq!(get("/api/v1/works/999").await.header("cache-control"), "");
+}
+
+fn mismatch(spec: &Value, schema: &Value, value: &Value, path: &str) -> Option<String> {
+    let mut schemas = vec![schema];
+    let mut index = 0;
+    while let Some(&schema) = schemas.get(index) {
+        if let Some(name) = schema["$ref"].as_str() {
+            schemas.push(spec.pointer(name.trim_start_matches('#')).unwrap());
+        }
+        schemas.extend(schema["allOf"].as_array().into_iter().flatten());
+        index += 1;
+    }
+    let fits = |kind: &str| match kind {
+        "object" => value.is_object(),
+        "array" => value.is_array(),
+        "string" => value.is_string(),
+        "integer" => value.is_u64(),
+        "number" => value.is_number(),
+        "boolean" => value.is_boolean(),
+        _ => false,
+    };
+    for schema in &schemas {
+        if schema["type"].as_str().is_some_and(|kind| !fits(kind)) {
+            return Some(format!("{path} is not {}", schema["type"]));
+        }
+        if schema["enum"].as_array().is_some_and(|known| !known.contains(value)) {
+            return Some(format!("{path} has an unknown value"));
+        }
+        let required = schema["required"].as_array().into_iter().flatten();
+        let mut missing =
+            required.filter(|name| value.get(name.as_str().unwrap()).is_none());
+        if let Some(name) = missing.next() {
+            return Some(format!("{path} lacks {name}"));
+        }
+    }
+    if let Some(items) = value.as_array() {
+        let schema = schemas.iter().find(|schema| schema["items"].is_object())?;
+        let mut found = items.iter().zip(0..);
+        return found.find_map(|(item, index)| {
+            mismatch(spec, &schema["items"], item, &format!("{path}[{index}]"))
+        });
+    }
+    let mut fields = value.as_object()?.iter();
+    fields.find_map(|(name, value)| {
+        let mut known =
+            schemas.iter().filter_map(|schema| schema["properties"].get(name));
+        let path = format!("{path}.{name}");
+        match known.next() {
+            Some(schema) => mismatch(spec, schema, value, &path),
+            None => Some(format!("{path} is not documented")),
+        }
+    })
+}
+
+#[tokio::test]
+async fn answers_match_the_published_specification() {
+    let spec: Value = serde_json::from_str(crate::api::OPENAPI).unwrap();
+    let mut documented: Vec<&String> =
+        spec["paths"].as_object().unwrap().keys().collect();
+    documented.retain(|path| path.starts_with("/api/"));
+    for (path, address) in [
+        ("/api/v1/search", "search?q=harry"),
+        ("/api/v1/search", "search?tag=fantasy&limit=1"),
+        ("/api/v1/suggest", "suggest?q=ha"),
+        ("/api/v1/suggest", "suggest?q=rowling"),
+        ("/api/v1/works", "works?ids=10,2000010,999"),
+        ("/api/v1/works/{id}", "works/10"),
+        ("/api/v1/works/{id}", "works/10?language=de"),
+        ("/api/v1/works/{id}", "works/13?language=sv"),
+        ("/api/v1/similar/{id}", "similar/12"),
+        ("/api/v1/recommend", "recommend?ids=10,12"),
+        ("/api/v1/random", "random"),
+        ("/api/v1/random", "random?tag=fantasy&language=de"),
+        ("/api/v1/authors", "authors?q=rowling"),
+        ("/api/v1/authors/{id}", "authors/100?language=de"),
+        ("/api/v1/authors/{id}", "authors/102"),
+        ("/api/v1/authors/{id}/works", "authors/100/works?limit=1"),
+        ("/api/v1/series", "series?q=harry"),
+        ("/api/v1/series/{id}", "series/11?language=de"),
+        ("/api/v1/isbn", "isbn?isbns=9780747532699,9780306406157,abc"),
+        ("/api/v1/isbn/{isbn}", "isbn/0747532699"),
+        ("/api/v1/isbn/{isbn}/check", "isbn/9780747532699/check"),
+        ("/api/v1/isbn/{isbn}/check", "isbn/nothing/check"),
+        ("/api/v1/languages", "languages"),
+        ("/api/v1/tags", "tags?language=sv"),
+        ("/api/v1/catalogue/{language}", "catalogue/de?limit=1&sort=year"),
+    ] {
+        let answer = get(&format!("/api/v1/{address}")).await;
+        assert_eq!(answer.status, 200, "{address}");
+        let content = &spec["paths"][path]["get"]["responses"]["200"]["content"];
+        let content = &content["application/json"];
+        assert_eq!(mismatch(&spec, &content["schema"], &answer.json(), address), None);
+        documented.retain(|known| *known != path);
+    }
+    assert_eq!(documented, Vec::<&String>::new(), "untested endpoints");
+}

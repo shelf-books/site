@@ -1,0 +1,425 @@
+use crate::data::{self, Snapshot};
+use crate::views::{Answer as ViewAnswer, Error, MAX_BOOKS, Options, Sort, check_isbn};
+use axum::{
+    Extension, Json, Router,
+    extract::{Path, Query, RawQuery, Request},
+    http::{HeaderName, HeaderValue, StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::get,
+};
+use books::isbn::{isbn_key, isbn13};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::{fmt::Display, str::FromStr, sync::Arc};
+
+const MAX_PAGE: u32 = 50;
+const MAX_LIMIT: u32 = 250;
+const MAX_SIMILAR: u32 = 50;
+const MAX_NAMES: u32 = 20;
+const DEFAULT_LIMIT: u32 = 20;
+const MAX_IDS: usize = 50;
+const MAX_SEEDS: usize = 10;
+const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
+    stale-while-revalidate=604800, stale-if-error=2592000";
+const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
+    stale-while-revalidate=86400, stale-if-error=2592000";
+const PARAMETERS: [&str; 13] = [
+    "q",
+    "page",
+    "cursor",
+    "limit",
+    "language",
+    "ids",
+    "isbns",
+    "author",
+    "tag",
+    "year_from",
+    "year_to",
+    "cover",
+    "sort",
+];
+pub const OPENAPI: &str = include_str!("openapi.json");
+pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
+
+type Answer = Result<Response, Error>;
+type Loaded = Extension<Arc<Snapshot>>;
+type Given = Query<Parameters>;
+
+pub fn router() -> Router {
+    let api = Router::new()
+        .route("/search", get(search))
+        .route("/suggest", get(suggest))
+        .route("/works", get(works))
+        .route("/works/{id}", get(work))
+        .route("/similar/{id}", get(similar))
+        .route("/recommend", get(recommend))
+        .route("/random", get(random))
+        .route("/authors", get(search_authors))
+        .route("/authors/{id}", get(author))
+        .route("/authors/{id}/works", get(author_works))
+        .route("/series", get(search_series))
+        .route("/series/{id}", get(series))
+        .route("/isbn", get(isbns))
+        .route("/isbn/{isbn}", get(isbn))
+        .route("/isbn/{isbn}/check", get(isbn_check))
+        .route("/languages", get(languages))
+        .route("/tags", get(tags))
+        .route("/catalogue/{language}", get(catalogue));
+    Router::new()
+        .nest("/api/v1", api)
+        .route(
+            "/api/{*path}",
+            get(|| async { Error::not_found("Endpoint").into_response() }),
+        )
+        .route("/suggest", get(suggest))
+        .layer(middleware::from_fn(prepare))
+        .route("/openapi.json", get(openapi))
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::BAD_REQUEST);
+        let error = json!({ "code": self.code, "message": self.message });
+        (status, Json(json!({ "error": error }))).into_response()
+    }
+}
+
+fn unavailable() -> Response {
+    let message = "Catalogue is loading".to_string();
+    Error { status: 503, code: "unavailable", message }.into_response()
+}
+
+async fn prepare(mut request: Request, next: Next) -> Response {
+    let uri = request.uri();
+    let wanted = address(uri.path(), uri.query().unwrap_or_default());
+    if uri.path_and_query().is_none_or(|given| given.as_str() != wanted) {
+        return cached(moved(wanted), PAGE_CACHE);
+    }
+    let Some(snapshot) = data::current() else {
+        return unavailable();
+    };
+    let version = format!("W/\"{:x}\"", snapshot.version);
+    let known = request.headers().get(header::IF_NONE_MATCH);
+    let known = known.and_then(|known| known.to_str().ok()).unwrap_or_default();
+    if known.split(',').any(|known| known.trim() == version) {
+        let etag = [(header::ETAG, version)];
+        return cached((StatusCode::NOT_MODIFIED, etag).into_response(), PAGE_CACHE);
+    }
+    request.extensions_mut().insert(snapshot);
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    let tags = headers.get(CACHE_TAG).and_then(|tags| tags.to_str().ok());
+    let tags = tags.map_or("api".to_string(), |tags| format!("api,{tags}"));
+    headers.insert(CACHE_TAG, HeaderValue::from_str(&tags).expect("tags are a header"));
+    if headers.contains_key(header::CACHE_CONTROL) {
+        return response;
+    }
+    let status = response.status();
+    if status == StatusCode::OK {
+        let version = HeaderValue::from_str(&version).expect("version is a header");
+        response.headers_mut().insert(header::ETAG, version);
+    }
+    match status.is_success() || status.is_redirection() {
+        true => cached(response, API_CACHE),
+        false => response,
+    }
+}
+
+fn cached(mut response: Response, policy: &'static str) -> Response {
+    let policy = HeaderValue::from_static(policy);
+    response.headers_mut().insert(header::CACHE_CONTROL, policy);
+    response
+}
+
+fn moved(target: String) -> Response {
+    (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, target)]).into_response()
+}
+
+pub fn address(path: &str, query: &str) -> String {
+    let is_isbn = path.starts_with("/api/v1/isbn/");
+    let path = path.trim_end_matches('/');
+    let segments = path.split('/').map(|segment| {
+        let is_number = segment.bytes().all(|byte| byte.is_ascii_digit());
+        match segment.trim_start_matches('0') {
+            "" if is_number && !segment.is_empty() => "0",
+            number if is_number && !is_isbn => number,
+            _ => segment,
+        }
+    });
+    let path = segments.collect::<Vec<_>>().join("/");
+    let parameters = query.split('&').filter(|parameter| {
+        let name = parameter.split('=').next().unwrap_or_default();
+        PARAMETERS.contains(&name) && *parameter != "p=0"
+    });
+    let query = parameters.collect::<Vec<_>>().join("&");
+    if query.is_empty() { path } else { format!("{path}?{query}") }
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct Parameters {
+    q: String,
+    page: Option<String>,
+    cursor: Option<String>,
+    limit: Option<String>,
+    language: Option<String>,
+    author: Option<String>,
+    tag: Option<String>,
+    year_from: Option<String>,
+    year_to: Option<String>,
+    cover: Option<String>,
+    sort: Option<String>,
+    ids: Option<String>,
+    isbns: Option<String>,
+}
+
+fn number<T: FromStr + Display>(name: &str, text: &str) -> Result<T, Error> {
+    let number = text.parse::<T>().ok().filter(|number| number.to_string() == text);
+    number.ok_or_else(|| Error::invalid(format!("{name} must be a number")))
+}
+
+fn within(name: &str, text: &str, max: u32) -> Result<u32, Error> {
+    let number = number::<u64>(name, text)?;
+    let number = u32::try_from(number).ok().filter(|number| (1..=max).contains(number));
+    number.ok_or_else(|| Error::invalid(format!("{name} must be 1-{max}")))
+}
+
+fn listed<'a>(name: &str, text: &'a Option<String>) -> Result<Vec<&'a str>, Error> {
+    let items = text.as_deref().unwrap_or_default().split(',').map(str::trim);
+    let items: Vec<&str> = items.filter(|item| !item.is_empty()).collect();
+    match items.len() {
+        1..=MAX_IDS => Ok(items),
+        _ => Err(Error::invalid(format!("{name} needs 1-{MAX_IDS} values"))),
+    }
+}
+
+fn sort(text: Option<&str>) -> Result<Option<Sort>, Error> {
+    Ok(Some(match text {
+        None => return Ok(None),
+        Some("popular") => Sort::Popular,
+        Some("year") => Sort::Year,
+        Some("newest") => Sort::Newest,
+        Some("title") => Sort::Title,
+        Some("rating") => Sort::Rating,
+        Some(_) => {
+            let names = "popular, year, newest, title, rating";
+            return Err(Error::invalid(format!("sort must be one of {names}")));
+        }
+    }))
+}
+
+impl Parameters {
+    fn options(&self, max_limit: u32) -> Result<Options<'_>, Error> {
+        let number = |name: &str, text: &Option<String>| {
+            text.as_deref().map(|text| number::<u32>(name, text)).transpose()
+        };
+        let limit = self.limit.as_deref();
+        let limit = limit.map(|limit| within("limit", limit, max_limit)).transpose()?;
+        let cover = match self.cover.as_deref() {
+            None => None,
+            Some("true") => Some(true),
+            Some("false") => Some(false),
+            Some(_) => return Err(Error::invalid("cover must be true or false")),
+        };
+        Ok(Options {
+            language: self.language.as_deref(),
+            author: number("author", &self.author)?,
+            tag: self.tag.as_deref(),
+            year_from: number("year_from", &self.year_from)?,
+            year_to: number("year_to", &self.year_to)?,
+            cover,
+            sort: sort(self.sort.as_deref())?,
+            limit,
+            ..Options::default()
+        })
+    }
+
+    fn paged(&self) -> Result<Options<'_>, Error> {
+        let options = self.options(MAX_LIMIT)?;
+        if let Some(cursor) = self.cursor.as_deref() {
+            return Ok(Options { cursor: Some(number("cursor", cursor)?), ..options });
+        }
+        let page = within("page", self.page.as_deref().unwrap_or("1"), MAX_PAGE)?;
+        match page * options.limit.unwrap_or(DEFAULT_LIMIT) <= MAX_BOOKS as u32 {
+            true => Ok(Options { page: Some(page), ..options }),
+            false => Err(Error::invalid(format!("page * limit must be 1-{MAX_BOOKS}"))),
+        }
+    }
+
+    fn ids(&self) -> Result<Vec<u32>, Error> {
+        listed("ids", &self.ids)?.into_iter().map(|id| number("ids", id)).collect()
+    }
+}
+
+fn body(answer: impl Serialize) -> Answer {
+    Ok(Json(answer).into_response())
+}
+
+fn tagged(answer: ViewAnswer<impl Serialize>, tag: String) -> Answer {
+    let mut response = body(answer?)?;
+    let tag = HeaderValue::from_str(&tag).expect("tag is a header");
+    response.headers_mut().insert(CACHE_TAG, tag);
+    Ok(response)
+}
+
+fn results(results: impl Serialize) -> Answer {
+    body(json!({ "results": results }))
+}
+
+fn other_address(
+    kind: &str,
+    id: u32,
+    current: Option<u32>,
+    rest: &str,
+    query: Option<String>,
+) -> Option<Response> {
+    let to = current.filter(|&current| current != id)?;
+    let query = query.map(|query| format!("?{query}")).unwrap_or_default();
+    Some(moved(format!("/api/v1/{kind}/{to}{rest}{query}")))
+}
+
+async fn search(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let options = given.paged()?;
+    let limit = options.limit.unwrap_or(DEFAULT_LIMIT);
+    if options
+        .cursor
+        .is_some_and(|cursor| cursor.saturating_add(limit) > MAX_BOOKS as u32)
+    {
+        return Err(Error::invalid(format!("cursor + limit must be 1-{MAX_BOOKS}")));
+    }
+    body(data.search(&given.q, options)?)
+}
+
+async fn suggest(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let suggestions = data.suggest(&given.q, given.options(MAX_LIMIT)?)?;
+    body(json!({ "suggestions": suggestions }))
+}
+
+async fn works(Extension(data): Loaded, Query(given): Given) -> Answer {
+    body(data.works(&given.ids()?, given.options(MAX_LIMIT)?)?)
+}
+
+async fn work(
+    Extension(data): Loaded,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    Query(given): Given,
+) -> Answer {
+    let id = number("work id", &id)?;
+    if let Some(moved) = other_address("works", id, data.current_work(id), "", query) {
+        return Ok(moved);
+    }
+    tagged(data.work(id, given.options(MAX_LIMIT)?), format!("w{id}"))
+}
+
+async fn similar(
+    Extension(data): Loaded,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    Query(given): Given,
+) -> Answer {
+    let id = number("work id", &id)?;
+    if let Some(moved) = other_address("similar", id, data.current_work(id), "", query) {
+        return Ok(moved);
+    }
+    results(data.similar(id, given.options(MAX_SIMILAR)?)?)
+}
+
+async fn recommend(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let ids = given.ids()?;
+    if ids.len() > MAX_SEEDS {
+        return Err(Error::invalid(format!("ids needs 1-{MAX_SEEDS} values")));
+    }
+    results(data.recommend(&ids, given.options(MAX_SIMILAR)?)?)
+}
+
+async fn random(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let seed = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0);
+    let book = data.random(given.options(MAX_LIMIT)?, seed)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(book)).into_response())
+}
+
+async fn search_authors(Extension(data): Loaded, Query(given): Given) -> Answer {
+    results(data.search_authors(&given.q, given.options(MAX_NAMES)?)?)
+}
+
+async fn author(
+    Extension(data): Loaded,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    Query(given): Given,
+) -> Answer {
+    let id = number("author id", &id)?;
+    if let Some(moved) = other_address("authors", id, data.current_author(id), "", query)
+    {
+        return Ok(moved);
+    }
+    tagged(data.author(id, given.options(MAX_LIMIT)?), format!("a{id}"))
+}
+
+async fn author_works(
+    Extension(data): Loaded,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    Query(given): Given,
+) -> Answer {
+    let id = number("author id", &id)?;
+    let current = data.current_author(id);
+    if let Some(moved) = other_address("authors", id, current, "/works", query) {
+        return Ok(moved);
+    }
+    tagged(data.author_works(id, given.paged()?), format!("a{id}"))
+}
+
+async fn search_series(Extension(data): Loaded, Query(given): Given) -> Answer {
+    results(data.search_series(&given.q, given.options(MAX_NAMES)?)?)
+}
+
+async fn series(
+    Extension(data): Loaded,
+    Path(id): Path<String>,
+    RawQuery(query): RawQuery,
+    Query(given): Given,
+) -> Answer {
+    let id = number("series id", &id)?;
+    if let Some(moved) = other_address("series", id, data.current_series(id), "", query) {
+        return Ok(moved);
+    }
+    tagged(data.series(id, given.options(MAX_LIMIT)?), format!("s{id}"))
+}
+
+async fn isbn(Extension(data): Loaded, Path(isbn): Path<String>) -> Answer {
+    let book = data.isbn(&isbn)?;
+    body(json!({ "isbn": isbn_key(&isbn).map(isbn13), "book": book }))
+}
+
+async fn isbns(Extension(data): Loaded, Query(given): Given) -> Answer {
+    body(data.isbns(&listed("isbns", &given.isbns)?))
+}
+
+async fn isbn_check(Path(isbn): Path<String>) -> Answer {
+    body(check_isbn(&isbn))
+}
+
+async fn languages(Extension(data): Loaded) -> Answer {
+    body(json!({ "languages": data.languages() }))
+}
+
+async fn tags(Extension(data): Loaded, Query(given): Given) -> Answer {
+    body(json!({ "tags": data.tags(given.options(MAX_LIMIT)?)? }))
+}
+
+async fn catalogue(
+    Extension(data): Loaded,
+    Path(code): Path<String>,
+    Query(given): Given,
+) -> Answer {
+    body(data.catalogue(&code, given.paged()?)?)
+}
+
+async fn openapi() -> Response {
+    let headers =
+        [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, PAGE_CACHE)];
+    (headers, OPENAPI).into_response()
+}

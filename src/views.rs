@@ -1,4 +1,13 @@
+use crate::about::About;
+use crate::data::{FactKind, Kind, Snapshot};
+use books::isbn::{isbn_key, isbn10, isbn13};
+use books::search::Query;
+use books::words::tokenize;
+use books::{COVERED, Card, Details, Edition as BookEdition, Person, Printing};
 use serde::{Serialize, Serializer};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct AuthorRef {
@@ -30,7 +39,7 @@ pub struct Book {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<Stats>,
     #[serde(skip)]
-    pub cover_url: Option<String>,
+    pub cover_path: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -374,4 +383,1211 @@ fn as_text<S: Serializer>(next: &Option<u32>, serializer: S) -> Result<S::Ok, S:
 
 fn is_false(value: &bool) -> bool {
     !value
+}
+
+const DEFAULT_LIMIT: usize = 20;
+const DEFAULT_SIMILAR: usize = 12;
+const DEFAULT_NAMES: usize = 5;
+pub const MAX_BOOKS: usize = 2500;
+const SEARCHED: usize = 50;
+const SUGGESTED_BOOKS: usize = 6;
+const SUGGESTED_AUTHORS: usize = 2;
+const RANDOM_DEPTH: usize = 1000;
+const WELL_RATED: u32 = 50;
+const MOST_READ: usize = 25_000;
+const COUNTED: usize = 1 << 15;
+const LAST_YEAR: u16 = COVERED - 1;
+const SIMILARITY: f32 = 0.7;
+const MIN_SIMILARITY: f32 = 0.2;
+const RANK_DAMPING: f64 = 10.0;
+const FIRST_LIBRARY_NUMBER: u32 = 500_000_000;
+const NO_IMAGE: &str = "none";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    Popular,
+    Year,
+    Newest,
+    Title,
+    Rating,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Options<'a> {
+    pub language: Option<&'a str>,
+    pub author: Option<u32>,
+    pub tag: Option<&'a str>,
+    pub year_from: Option<u32>,
+    pub year_to: Option<u32>,
+    pub cover: Option<bool>,
+    pub sort: Option<Sort>,
+    pub limit: Option<u32>,
+    pub page: Option<u32>,
+    pub cursor: Option<u32>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Error {
+    pub status: u16,
+    pub code: &'static str,
+    pub message: String,
+}
+
+impl Error {
+    pub fn not_found(what: &str) -> Error {
+        Error { status: 404, code: "not_found", message: format!("{what} not found") }
+    }
+
+    pub fn invalid(message: impl Into<String>) -> Error {
+        Error { status: 400, code: "invalid_parameter", message: message.into() }
+    }
+}
+
+pub type Answer<T> = Result<T, Error>;
+
+fn limit(options: &Options, default: usize) -> Answer<usize> {
+    match options.limit {
+        None => Ok(default),
+        Some(0) => Err(Error::invalid("limit must be at least 1")),
+        Some(limit) => Ok(limit as usize),
+    }
+}
+
+fn paging(options: &Options) -> Answer<(usize, usize)> {
+    let limit = limit(options, DEFAULT_LIMIT)?;
+    let skipped = match (options.cursor, options.page) {
+        (Some(cursor), _) => cursor as usize,
+        (None, Some(0)) => return Err(Error::invalid("page must be at least 1")),
+        (None, page) => (page.unwrap_or(1) as usize - 1).saturating_mul(limit),
+    };
+    Ok((skipped, limit))
+}
+
+pub fn is_open_library(number: u32) -> bool {
+    (1..FIRST_LIBRARY_NUMBER).contains(&number)
+}
+
+pub fn check_isbn(isbn: &str) -> IsbnCheck {
+    let key = isbn_key(isbn);
+    IsbnCheck {
+        valid: key.is_some(),
+        isbn13: key.map(isbn13),
+        isbn10: key.and_then(isbn10),
+    }
+}
+
+pub fn english_name(code: &str) -> &'static str {
+    LANGUAGE_NAMES
+        .iter()
+        .find(|(known, _)| *known == code)
+        .map_or("Other", |(_, name)| name)
+}
+
+const LANGUAGE_NAMES: [(&str, &str); 37] = [
+    ("en", "English"),
+    ("de", "German"),
+    ("fr", "French"),
+    ("es", "Spanish"),
+    ("et", "Estonian"),
+    ("sv", "Swedish"),
+    ("pl", "Polish"),
+    ("cs", "Czech"),
+    ("ko", "Korean"),
+    ("fi", "Finnish"),
+    ("ja", "Japanese"),
+    ("lv", "Latvian"),
+    ("lt", "Lithuanian"),
+    ("it", "Italian"),
+    ("nl", "Dutch"),
+    ("pt", "Portuguese"),
+    ("ru", "Russian"),
+    ("zh", "Chinese"),
+    ("da", "Danish"),
+    ("no", "Norwegian"),
+    ("hu", "Hungarian"),
+    ("uk", "Ukrainian"),
+    ("bg", "Bulgarian"),
+    ("sr", "Serbian"),
+    ("tr", "Turkish"),
+    ("ro", "Romanian"),
+    ("hr", "Croatian"),
+    ("ca", "Catalan"),
+    ("el", "Greek"),
+    ("ar", "Arabic"),
+    ("he", "Hebrew"),
+    ("hi", "Hindi"),
+    ("te", "Telugu"),
+    ("ta", "Tamil"),
+    ("kn", "Kannada"),
+    ("ml", "Malayalam"),
+    ("bn", "Bengali"),
+];
+
+const FORMATS: [(u8, &str); 6] = [
+    (1, "hardcover"),
+    (2, "paperback"),
+    (4, "ebook"),
+    (8, "audiobook"),
+    (16, "comic"),
+    (32, "mass market"),
+];
+
+pub fn formats(bits: u8) -> impl Iterator<Item = &'static str> {
+    FORMATS.iter().filter(move |(bit, _)| bits & bit != 0).map(|(_, name)| *name)
+}
+
+pub fn record_page(source: &str, id: &str) -> Option<String> {
+    let address = match source {
+        "ol" if id.ends_with('A') => "openlibrary.org/authors/",
+        "ol" => "openlibrary.org/works/",
+        "wikidata" => "www.wikidata.org/wiki/",
+        "pg" => "www.gutenberg.org/ebooks/",
+        "viaf" => "viaf.org/viaf/",
+        "gnd" => "d-nb.info/gnd/",
+        "isni" => "isni.org/isni/",
+        "lc" => "id.loc.gov/authorities/names/",
+        "bne" => "datos.bne.es/persona/",
+        _ => return None,
+    };
+    let is_safe = id.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    is_safe.then(|| format!("https://{address}{id}"))
+}
+
+fn name_key(name: &str) -> String {
+    let lower = name.to_lowercase();
+    let words = lower.split(|character: char| !character.is_alphanumeric());
+    let mut words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+    words.sort_unstable();
+    words.join(" ")
+}
+
+pub fn aliases(name: &str, names: &[String], pseudonyms: &[&str]) -> Vec<String> {
+    let mut seen = vec![name_key(name)];
+    let names = names.iter().map(|name| (name.as_str(), ""));
+    let pseudonyms = pseudonyms.iter().map(|name| (*name, " (pseudonym)"));
+    let mut found = Vec::new();
+    for (name, mark) in names.chain(pseudonyms) {
+        let is_odd =
+            |character: char| "/\\@".contains(character) || character.is_ascii_digit();
+        let is_squeezed = name.contains(',') && !name.contains(", ");
+        let key = name_key(name);
+        if is_squeezed || name.contains(is_odd) || key.is_empty() || seen.contains(&key) {
+            continue;
+        }
+        seen.push(key);
+        found.push(format!("{name}{mark}"));
+    }
+    found
+}
+
+pub fn slug(text: &str) -> String {
+    let lower = text.to_lowercase();
+    let words = lower.split(|character: char| !character.is_alphanumeric());
+    words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join("-")
+}
+
+pub fn humanized(slug: &str) -> String {
+    let words = slug.split(['-', '_']).filter_map(|word| {
+        let first = word.chars().next()?;
+        Some(format!("{}{}", first.to_uppercase(), &word[first.len_utf8()..]))
+    });
+    words.collect::<Vec<_>>().join(" ")
+}
+
+fn filled(text: &str) -> Option<String> {
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+fn owned(text: Option<&str>) -> Option<String> {
+    text.map(str::to_string)
+}
+
+fn known_number(number: u32) -> Option<i32> {
+    i32::try_from(number).ok().filter(|&number| number > 0)
+}
+
+fn text(language: &str, text: &str) -> Text {
+    Text { language: language.to_string(), text: text.to_string() }
+}
+
+fn is_named(wanted: &[String], name: &str) -> bool {
+    let name = tokenize(name);
+    wanted.iter().all(|word| name.iter().any(|part| part.starts_with(word.as_str())))
+}
+
+fn records(identifiers: &[String]) -> Vec<Record> {
+    let records = identifiers.iter().filter_map(|identifier| {
+        let (source, id) = identifier.split_once(':')?;
+        let url = record_page(source, id);
+        Some(Record { source: source.to_string(), id: id.to_string(), url })
+    });
+    records.collect()
+}
+
+fn awards(about: &About) -> Vec<Award> {
+    let awards = about.all("award").map(|fact| Award {
+        name: fact.value.clone(),
+        result: filled(&fact.detail),
+        year: fact.year,
+    });
+    awards.collect()
+}
+
+fn links(about: &About) -> Vec<Link> {
+    let link = |(label, url): (&str, &str)| Link { label: label.into(), url: url.into() };
+    about.links().map(link).collect()
+}
+
+fn texts(known: &[(String, String)], about: &About, field: &str) -> Vec<Text> {
+    let mut texts: Vec<Text> =
+        known.iter().map(|(language, known)| text(language, known)).collect();
+    for fact in about.all(field) {
+        let code =
+            if field == "title_translation" { &fact.detail } else { &fact.language };
+        if !code.is_empty() && !texts.iter().any(|known| known.language == *code) {
+            texts.push(text(code, &fact.value));
+        }
+    }
+    texts
+}
+
+fn list_price(price: &str) -> Option<ListPrice> {
+    let (currency, amount) = price.split_once(' ')?;
+    let is_price = currency.len() == 3 && amount.parse::<f64>().is_ok();
+    is_price
+        .then(|| ListPrice { amount: amount.to_string(), currency: currency.to_string() })
+}
+
+fn printing(printing: Printing) -> Edition {
+    Edition {
+        isbn: filled(printing.isbn),
+        year: known_number(printing.year),
+        publisher: filled(printing.publisher),
+        formats: formats(printing.formats).map(str::to_string).collect(),
+        language: filled(printing.language),
+        price: filled(printing.price),
+        list_price: list_price(printing.price),
+        cover: (printing.cover > 0).then_some(printing.cover),
+        identifier: filled(printing.identifier),
+    }
+}
+
+fn fill(details: &mut Details, other: Details) {
+    let add = |known: &mut Vec<(String, String)>, more: Vec<(String, String)>| {
+        for (language, text) in more {
+            if !known.iter().any(|(known, _)| *known == language) {
+                known.push((language, text));
+            }
+        }
+    };
+    add(&mut details.descriptions, other.descriptions);
+    add(&mut details.titles, other.titles);
+    for identifier in other.identifiers {
+        if !details.identifiers.contains(&identifier) {
+            details.identifiers.push(identifier);
+        }
+    }
+    for (role, name) in other.contributors {
+        let known =
+            details.contributors.iter().any(|(_, known)| known.starts_with(&name));
+        if role != "translator" && !known {
+            details.contributors.push((role, name));
+        }
+    }
+    if details.original_title.is_empty() {
+        details.original_title = other.original_title;
+    }
+}
+
+pub struct SeriesOf<'a> {
+    pub name: &'a str,
+    pub id: u32,
+    pub position: u32,
+    pub volumes: Vec<(u32, u32)>,
+}
+
+pub struct Filter {
+    pub language: Option<u8>,
+    author: Option<Option<u32>>,
+    author_groups: Vec<u32>,
+    tags: Option<Vec<Option<u8>>>,
+    years: RangeInclusive<u16>,
+    cover: Option<bool>,
+}
+
+type Numbers<'a> = Box<dyn Iterator<Item = u32> + 'a>;
+
+impl Snapshot {
+    pub fn wanted_language(&self, options: &Options) -> Answer<Option<u8>> {
+        let Some(code) = options.language.filter(|code| !code.is_empty()) else {
+            return Ok(None);
+        };
+        let message = "language must be a catalogue code like en or de";
+        self.books.language(code).map(Some).ok_or_else(|| Error::invalid(message))
+    }
+
+    pub fn filter(&self, options: &Options) -> Answer<Filter> {
+        let books = &self.books;
+        let tag_numbers = |slug| {
+            let numbers = books.languages.iter().map(|language| {
+                let found = language.tags.iter().position(|tag| tag.slug == slug)?;
+                u8::try_from(found).ok()
+            });
+            numbers.collect()
+        };
+        let year = |year: u32| year.min(LAST_YEAR.into()) as u16;
+        let years = match (options.year_from, options.year_to) {
+            (None, None) => 0..=LAST_YEAR,
+            (from, to) => year(from.unwrap_or(0).max(1))..=to.map_or(LAST_YEAR, year),
+        };
+        let author = options.author.map(|id| books.author_of_number(id));
+        let groups = author.flatten().map(|author| books.author_works(author));
+        let mut author_groups = groups.unwrap_or_default().to_vec();
+        author_groups.sort_unstable();
+        Ok(Filter {
+            language: self.wanted_language(options)?,
+            author,
+            author_groups,
+            tags: options.tag.filter(|tag| !tag.is_empty()).map(tag_numbers),
+            years,
+            cover: options.cover,
+        })
+    }
+
+    pub fn accepts(&self, filter: &Filter, edition: &BookEdition) -> bool {
+        let tag = filter.tags.as_ref().map(|tags| tags[usize::from(edition.language)]);
+        let is_possible = filter.language.is_none_or(|wanted| edition.language == wanted)
+            && filter.cover.is_none_or(|wanted| edition.has_cover() == wanted)
+            && filter.years.contains(&edition.year)
+            && tag != Some(None)
+            && filter.author.is_none_or(|_| {
+                filter.author_groups.binary_search(&edition.group).is_ok()
+            });
+        let (tag, author) = (tag.flatten(), filter.author.flatten());
+        if !is_possible || tag.is_none() && author.is_none() {
+            return is_possible;
+        }
+        let card = self.books.card(edition);
+        let has_author = |wanted| {
+            card.credits.iter().any(|&credit| self.books.credit_author(credit) == wanted)
+        };
+        author.is_none_or(has_author) && tag.is_none_or(|tag| card.tags.contains(&tag))
+    }
+
+    fn year_check(filter: &Filter) -> impl Fn(u16) -> bool {
+        let (mask, wanted) = match filter.cover {
+            None => (0, 0),
+            Some(false) => (COVERED, 0),
+            Some(true) => (COVERED, COVERED),
+        };
+        let (from, to) = (*filter.years.start(), *filter.years.end());
+        move |marked| {
+            let year = marked & !COVERED;
+            (marked & mask == wanted) & (from <= year) & (year <= to)
+        }
+    }
+
+    fn tagged(&self, language: u8, tags: &[Option<u8>]) -> &[u32] {
+        let index = usize::from(language);
+        let tag = tags[index].and_then(|tag| self.books.languages[index].tag(tag));
+        tag.map_or(&[], |tag| self.books.tagged(tag))
+    }
+
+    fn listed<'a>(
+        &'a self,
+        filter: &'a Filter,
+        language: u8,
+        depth: usize,
+    ) -> Numbers<'a> {
+        let (listed, years) = (self.books.listed(language), self.books.years(language));
+        let is_accepted = Snapshot::year_check(filter);
+        let Some(tags) = &filter.tags else {
+            let all = listed.iter().zip(years).take(depth);
+            let all = all.filter(move |&(_, &year)| is_accepted(year));
+            return Box::new(all.map(|(&number, _)| number));
+        };
+        let tagged = self.tagged(language, tags);
+        let end = tagged.partition_point(|&place| (place as usize) < depth);
+        let tagged = tagged[..end].iter().map(|&place| place as usize);
+        let tagged = tagged.filter(move |&place| is_accepted(years[place]));
+        Box::new(tagged.map(|place| listed[place]))
+    }
+
+    pub fn count(&self, filter: &Filter, language: u8) -> usize {
+        if filter.author.is_some() {
+            return self.browse(filter).count();
+        }
+        let years = self.books.years(language);
+        let tagged = filter.tags.as_ref().map(|tags| self.tagged(language, tags));
+        if filter.cover.is_none() && filter.years == (0..=LAST_YEAR) {
+            return tagged.map_or(years.len(), <[u32]>::len);
+        }
+        let is_accepted = Snapshot::year_check(filter);
+        let count = |years: &[u16]| {
+            let accepted = years.iter().map(|&year| u16::from(is_accepted(year)));
+            usize::from(accepted.sum::<u16>())
+        };
+        match tagged {
+            None => years.chunks(COUNTED).map(count).sum(),
+            Some(tagged) => {
+                tagged.iter().filter(|&&place| is_accepted(years[place as usize])).count()
+            }
+        }
+    }
+
+    pub fn browse<'a>(&'a self, filter: &'a Filter) -> Numbers<'a> {
+        let books = &self.books;
+        if let Some(author) = filter.author {
+            let works =
+                author.map(|author| self.author_editions(author, filter.language));
+            let works = works.unwrap_or_default().into_iter();
+            return Box::new(
+                works.filter(|&number| self.accepts(filter, books.edition(number))),
+            );
+        }
+        if let Some(language) = filter.language {
+            return self.listed(filter, language, usize::MAX);
+        }
+        let mut seen = HashSet::new();
+        let languages = 0..books.languages.len() as u8;
+        let found =
+            languages.flat_map(|language| self.listed(filter, language, MOST_READ));
+        Box::new(found.filter(move |&number| seen.insert(books.edition(number).group)))
+    }
+}
+
+impl Snapshot {
+    pub fn id(&self, edition: &BookEdition) -> u32 {
+        self.books.id(edition.group)
+    }
+
+    pub fn code(&self, edition: &BookEdition) -> &str {
+        self.books.code(edition.language)
+    }
+
+    pub fn card(&self, number: u32) -> (&BookEdition, Card<'_>) {
+        let edition = self.books.edition(number);
+        let card = self.books.card(edition);
+        match self.edited(Kind::Work, self.id(edition), "title", self.code(edition)) {
+            Some(title) => (edition, Card { title, subtitle: "", ..card }),
+            None => (edition, card),
+        }
+    }
+
+    pub fn author_number(&self, index: u32) -> u32 {
+        self.books.author(index).number
+    }
+
+    pub fn author_name(&self, index: u32, language: Option<u8>) -> &str {
+        let code = language.map_or("", |language| self.books.code(language));
+        let edited = self.edited(Kind::Author, self.author_number(index), "name", code);
+        edited.unwrap_or_else(|| self.books.author_name(index, language))
+    }
+
+    pub fn authors(&self, edition: &BookEdition, card: &Card) -> Vec<(u32, &str)> {
+        let id = self.id(edition);
+        let mut authors: Vec<(u32, &str)> = Vec::with_capacity(card.credits.len());
+        for &credit in &card.credits {
+            let author = self.books.credit_author(credit);
+            let name = self.books.credit_name(credit);
+            let is_removed = self.removes(Kind::Work, id, "author", "", name);
+            if !is_removed && !authors.iter().any(|(known, _)| *known == author) {
+                authors.push((author, name));
+            }
+        }
+        authors
+    }
+
+    pub fn cover_path(&self, edition: &BookEdition) -> Option<String> {
+        let code = self.code(edition);
+        if let Some(image) = self.edited(Kind::Work, self.id(edition), "cover", code) {
+            return (image != NO_IMAGE).then(|| format!("/i/{image}"));
+        }
+        edition.has_cover().then(|| format!("/b/{}/{code}", edition.work))
+    }
+
+    pub fn photo_path(&self, number: u32) -> Option<String> {
+        if let Some(image) = self.edited(Kind::Author, number, "photo", "") {
+            return (image != NO_IMAGE).then(|| format!("/i/{image}"));
+        }
+        is_open_library(number).then(|| format!("/a/{number}"))
+    }
+
+    pub fn book(&self, number: u32) -> Book {
+        let (edition, card) = self.card(number);
+        let authors = self.authors(edition, &card).into_iter().map(|(index, name)| {
+            AuthorRef { id: self.author_number(index), name: name.to_string() }
+        });
+        let cover_path = self.cover_path(edition);
+        Book {
+            id: self.id(edition),
+            language: self.code(edition).to_string(),
+            title: card.title.to_string(),
+            subtitle: filled(card.subtitle),
+            authors: authors.collect(),
+            year: known_number(edition.year.into()),
+            cover: cover_path.is_some(),
+            stats: (edition.readers > 0).then(|| Stats {
+                readers: edition.readers,
+                ratings: edition.ratings,
+                rating: (edition.ratings > 0).then(|| edition.rating()),
+                editions: edition.editions.into(),
+            }),
+            cover_path,
+        }
+    }
+
+    fn list(&self, numbers: &[u32]) -> Vec<Book> {
+        numbers.iter().map(|&number| self.book(number)).collect()
+    }
+
+    fn page(
+        &self,
+        numbers: impl Iterator<Item = u32>,
+        (skipped, limit): (usize, usize),
+    ) -> Page {
+        let mut numbers = numbers.skip(skipped);
+        let results =
+            numbers.by_ref().take(limit).map(|number| self.book(number)).collect();
+        let more = numbers.next().is_some();
+        let next = more.then_some((skipped + limit) as u32);
+        Page { results, more, next, total: None }
+    }
+
+    fn sort(&self, numbers: &mut [u32], sort: Option<Sort>) {
+        let edition = |number: &u32| self.books.edition(*number);
+        let rating = |number: &u32| {
+            let edition = edition(number);
+            (edition.ratings >= WELL_RATED).then(|| (edition.rating() * 100.0) as u32)
+        };
+        let title = |number: &u32| self.card(*number).1.title.to_lowercase();
+        match sort {
+            None | Some(Sort::Popular) => {}
+            Some(Sort::Year) => {
+                numbers.sort_by_key(|number| edition(number).year.wrapping_sub(1))
+            }
+            Some(Sort::Newest) => {
+                numbers.sort_by_key(|number| Reverse(edition(number).year))
+            }
+            Some(Sort::Rating) => numbers.sort_by_key(|number| Reverse(rating(number))),
+            Some(Sort::Title) => numbers.sort_by_cached_key(title),
+        }
+    }
+
+    fn chosen(&self, id: u32, options: &Options) -> Answer<u32> {
+        let language = self.wanted_language(options)?;
+        let group = self.books.group(id);
+        let number = group.and_then(|group| match language {
+            Some(language) => self.books.member(group, language),
+            None => Some(self.books.shown(group, None)),
+        });
+        number.ok_or_else(|| Error::not_found("Work"))
+    }
+
+    pub fn author_index(&self, id: u32) -> Answer<u32> {
+        self.books.author_of_number(id).ok_or_else(|| Error::not_found("Author"))
+    }
+
+    pub fn current_work(&self, id: u32) -> Option<u32> {
+        let group = self.books.group(id)?;
+        let current = self.books.id(group);
+        Some(self.edits.merged_into(Kind::Work, current).unwrap_or(current))
+    }
+
+    pub fn current_author(&self, id: u32) -> Option<u32> {
+        let index = self.books.author_of_number(id)?;
+        let number = self.author_number(index);
+        self.edits.merged_into(Kind::Author, number).filter(|&merged| merged != id)
+    }
+
+    pub fn current_series(&self, id: u32) -> Option<u32> {
+        let group = self.books.group(id)?;
+        Some(self.books.id(group))
+    }
+
+    pub fn work_about(&self, id: u32) -> About {
+        About::of_work(&self.crawled(FactKind::Book, id))
+    }
+
+    pub fn author_about(&self, number: u32) -> About {
+        About::of_author(&self.crawled(FactKind::Author, number))
+    }
+
+    pub fn details(&self, number: u32) -> Details {
+        let mut details = self.books.details(number);
+        let group = self.books.edition(number).group;
+        for &other in self.books.members(group).iter().filter(|&&other| other != number) {
+            fill(&mut details, self.books.details(other));
+        }
+        details
+    }
+
+    pub fn description<'a>(
+        &'a self,
+        edition: &BookEdition,
+        details: &'a Details,
+    ) -> (&'a str, bool) {
+        let (id, code) = (self.id(edition), self.code(edition));
+        if let Some(text) = self.edited(Kind::Work, id, "summary", code) {
+            return (text, false);
+        }
+        let own = details.description.as_str();
+        let written = details.descriptions.iter().find(|(known, _)| known == code);
+        let (text, is_translated) = match own.is_empty() {
+            false => (own, details.translated),
+            true => (written.map_or("", |(_, text)| text.as_str()), false),
+        };
+        match self.removes(Kind::Work, id, "summary", code, text) {
+            true => ("", false),
+            false => (text, is_translated),
+        }
+    }
+
+    pub fn bio(&self, number: u32, person: &Person, code: &str) -> (String, bool) {
+        if let Some(bio) = self.edited(Kind::Author, number, "bio", code) {
+            return (bio.to_string(), false);
+        }
+        let translated = person.translated_bios.iter().find(|(known, _)| known == code);
+        let (bio, is_translated) = match translated {
+            Some((_, bio)) => (bio.as_str(), true),
+            None => (person.bio.as_str(), false),
+        };
+        let bio = bio.replace("**", "");
+        match self.removes(Kind::Author, number, "bio", code, &bio) {
+            true => (String::new(), false),
+            false => (bio, is_translated),
+        }
+    }
+
+    pub fn author_editions(&self, author: u32, wanted: Option<u8>) -> Vec<u32> {
+        let works = self.books.author_works(author).iter();
+        let shown = works.map(|&group| self.books.shown(group, wanted));
+        let is_wanted = |number: &u32| {
+            wanted.is_none_or(|language| self.books.edition(*number).language == language)
+        };
+        let (mut first, rest): (Vec<u32>, Vec<u32>) = shown.partition(is_wanted);
+        first.extend(rest);
+        first
+    }
+
+    pub fn series_name(&self, series: u32, language: u8) -> &str {
+        let first = self.books.id(self.books.volumes(series)[0][1]);
+        let edited = self.edited(Kind::Series, first, "name", self.books.code(language));
+        edited.unwrap_or_else(|| self.books.series_name(series))
+    }
+
+    pub fn series_of(&self, edition: &BookEdition) -> Option<SeriesOf<'_>> {
+        let series = edition.series()?;
+        let volumes = self.books.volumes(series);
+        let shown = volumes.iter().map(|&[position, group]| {
+            (position, self.books.shown(group, Some(edition.language)))
+        });
+        let name = self.series_name(series, edition.language);
+        let is_removed = self.removes(
+            Kind::Work,
+            self.id(edition),
+            "series",
+            self.code(edition),
+            name,
+        );
+        (!is_removed).then(|| SeriesOf {
+            name,
+            id: self.books.id(volumes[0][1]),
+            position: edition.position,
+            volumes: shown.collect(),
+        })
+    }
+
+    fn series_place(&self, edition: &BookEdition) -> Option<SeriesPlace> {
+        let series = self.series_of(edition)?;
+        let place =
+            series.volumes.iter().position(|&(position, _)| position == series.position);
+        let volume = |place: Option<usize>| {
+            let (_, number) = series.volumes.get(place?)?;
+            Some(self.id(self.books.edition(*number)))
+        };
+        Some(SeriesPlace {
+            id: series.id,
+            name: series.name.to_string(),
+            position: series.position,
+            previous: volume(place.and_then(|place| place.checked_sub(1))),
+            next: volume(place.map(|place| place + 1)),
+        })
+    }
+
+    pub fn similar_editions(
+        &self,
+        number: u32,
+        excluded: &[u32],
+        limit: usize,
+    ) -> Vec<u32> {
+        let (edition, card) = self.card(number);
+        let language = &self.books.languages[usize::from(edition.language)];
+        let mut own = [0.0; 256];
+        for &tag in card.tags {
+            own[usize::from(tag)] = language.importance(tag);
+        }
+        let own_norm = own.iter().sum::<f32>().sqrt();
+        let others = self.books.popular(edition.language).iter();
+        let scored = others.filter(|other| other.edition != number).filter_map(|other| {
+            let shared: f32 = other.tags.iter().map(|&tag| own[usize::from(tag)]).sum();
+            let similarity = shared / (own_norm * other.norm).max(f32::EPSILON);
+            let score = SIMILARITY * similarity + (1.0 - SIMILARITY) * other.popularity;
+            (similarity >= MIN_SIMILARITY)
+                .then_some((score.to_bits(), Reverse(other.edition)))
+        });
+        let mut scored: BinaryHeap<(u32, Reverse<u32>)> = scored.collect();
+        let mut authors: HashSet<u32> =
+            card.credits.iter().map(|&credit| self.books.credit_author(credit)).collect();
+        let mut titles = HashSet::from([card.title.to_lowercase()]);
+        let best = std::iter::from_fn(|| scored.pop()).map(|(_, Reverse(other))| other);
+        let fresh = best.filter(|&other| {
+            let edition = self.books.edition(other);
+            let card = self.books.card(edition);
+            let author = card.credits.first();
+            let author =
+                author.map_or(u32::MAX, |&credit| self.books.credit_author(credit));
+            !edition.is_companion()
+                && !excluded.contains(&edition.group)
+                && self.edits.merged_into(Kind::Work, self.id(edition)).is_none()
+                && authors.insert(author)
+                && titles.insert(card.title.to_lowercase())
+        });
+        fresh.take(limit).collect()
+    }
+
+    pub fn recommended_editions(
+        &self,
+        seeds: &[u32],
+        wanted: Option<u8>,
+        limit: usize,
+    ) -> Vec<u32> {
+        let groups: Vec<u32> =
+            seeds.iter().map(|&seed| self.books.edition(seed).group).collect();
+        let mut scores: HashMap<u32, (f64, u32)> = HashMap::new();
+        for &seed in seeds {
+            let similar = self.similar_editions(seed, &groups, limit.saturating_mul(3));
+            for (rank, other) in similar.into_iter().enumerate() {
+                let group = self.books.edition(other).group;
+                let shown =
+                    wanted.and_then(|language| self.books.member(group, language));
+                let entry = scores.entry(group).or_insert((0.0, shown.unwrap_or(other)));
+                entry.0 += 1.0 / (RANK_DAMPING + rank as f64);
+            }
+        }
+        let mut ranked: Vec<(f64, u32)> = scores.into_values().collect();
+        ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        let mut authors = HashSet::new();
+        let fresh = ranked.into_iter().map(|(_, number)| number).filter(|&number| {
+            let credit =
+                self.books.card(self.books.edition(number)).credits.first().copied();
+            authors.insert(credit.map(|credit| self.books.credit_author(credit)))
+        });
+        fresh.take(limit).collect()
+    }
+
+    pub fn named_authors(&self, found: &[u32], query: &str) -> Vec<(u32, &str)> {
+        let wanted = tokenize(query);
+        let mut authors: Vec<(u32, &str)> = Vec::new();
+        for &number in found {
+            let (edition, card) = self.card(number);
+            for (author, name) in self.authors(edition, &card) {
+                let is_known = authors.iter().any(|(known, _)| *known == author);
+                if !is_known && is_named(&wanted, name) {
+                    authors.push((author, name));
+                }
+            }
+        }
+        authors
+    }
+
+    fn found(
+        &self,
+        query: &str,
+        wanted: usize,
+        accepts: impl Fn(&BookEdition) -> bool,
+    ) -> Vec<u32> {
+        let hits =
+            Query::new(&self.books, query).search(wanted, |_, edition| accepts(edition));
+        hits.iter().map(|hit| hit.edition).collect()
+    }
+}
+
+impl Snapshot {
+    pub fn search(&self, query: &str, options: Options) -> Answer<Page> {
+        let paging = paging(&options)?;
+        let filter = self.filter(&options)?;
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(self.page(self.browse(&filter), paging));
+        }
+        let wanted = paging.0.saturating_add(paging.1).saturating_add(1).min(MAX_BOOKS);
+        let found = self.found(query, wanted, |edition| self.accepts(&filter, edition));
+        Ok(self.page(found.into_iter(), paging))
+    }
+
+    pub fn suggest(&self, query: &str, options: Options) -> Answer<Vec<Suggestion>> {
+        let language = self.wanted_language(&options)?;
+        let query = query.trim_start();
+        let found = self.found(query, SUGGESTED_BOOKS, |edition| {
+            language.is_none_or(|wanted| edition.language == wanted)
+        });
+        let authors =
+            self.named_authors(&found, query).into_iter().take(SUGGESTED_AUTHORS);
+        let authors = authors.map(|(author, name)| Suggestion {
+            kind: "author",
+            id: self.author_number(author),
+            label: name.to_string(),
+            ..Suggestion::default()
+        });
+        let books = found.iter().map(|&number| {
+            let book = self.book(number);
+            Suggestion {
+                kind: "work",
+                id: book.id,
+                label: book.title,
+                language: Some(book.language),
+                author: book.authors.into_iter().next().map(|author| author.name),
+                year: book.year,
+            }
+        });
+        Ok(authors.chain(books).collect())
+    }
+
+    pub fn works(&self, ids: &[u32], options: Options) -> Answer<Works> {
+        let language = self.wanted_language(&options)?;
+        let mut works = Works::default();
+        for &id in ids {
+            match self.books.group(id) {
+                Some(group) => {
+                    works.results.push(self.book(self.books.shown(group, language)))
+                }
+                None => works.missing.push(id),
+            }
+        }
+        Ok(works)
+    }
+
+    pub fn similar(&self, id: u32, options: Options) -> Answer<Vec<Book>> {
+        let limit = limit(&options, DEFAULT_SIMILAR)?;
+        let number = self.chosen(id, &options)?;
+        let group = self.books.edition(number).group;
+        Ok(self.list(&self.similar_editions(number, &[group], limit)))
+    }
+
+    pub fn recommend(&self, ids: &[u32], options: Options) -> Answer<Vec<Book>> {
+        let limit = limit(&options, DEFAULT_SIMILAR)?;
+        let language = self.wanted_language(&options)?;
+        let groups = ids.iter().filter_map(|&id| self.books.group(id));
+        let seeds: Vec<u32> =
+            groups.map(|group| self.books.shown(group, language)).collect();
+        Ok(self.list(&self.recommended_editions(&seeds, language, limit)))
+    }
+
+    pub fn random(&self, options: Options, seed: u64) -> Answer<Book> {
+        let filter = self.filter(&options)?;
+        let languages = match filter.language {
+            Some(language) => language..language + 1,
+            None => 0..self.books.languages.len() as u8,
+        };
+        let popular = languages.flat_map(|language| {
+            self.books.listed(language).iter().take(RANDOM_DEPTH).copied()
+        });
+        let mut popular: Vec<u32> = popular.collect();
+        let mut seed = seed;
+        while !popular.is_empty() {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let number =
+                popular.swap_remove(((seed >> 33) % popular.len() as u64) as usize);
+            if self.accepts(&filter, self.books.edition(number)) {
+                return Ok(self.book(number));
+            }
+        }
+        let first = self.browse(&filter).next();
+        first
+            .map(|number| self.book(number))
+            .ok_or_else(|| Error::not_found("Matching work"))
+    }
+
+    pub fn isbn(&self, isbn: &str) -> Answer<Book> {
+        let key = isbn_key(isbn).ok_or_else(|| Error::invalid("not a valid ISBN"))?;
+        let found = self.books.isbn(key).ok_or_else(|| Error::not_found("ISBN"))?;
+        Ok(self.book(found))
+    }
+
+    pub fn isbns(&self, isbns: &[&str]) -> Isbns {
+        let mut found = Isbns::default();
+        for &isbn in isbns {
+            let Some(key) = isbn_key(isbn) else {
+                found.invalid.push(isbn.to_string());
+                continue;
+            };
+            match self.books.isbn(key) {
+                Some(number) => found
+                    .results
+                    .push(IsbnMatch { isbn: isbn13(key), book: self.book(number) }),
+                None => found.missing.push(isbn.to_string()),
+            }
+        }
+        found
+    }
+
+    pub fn search_authors(
+        &self,
+        query: &str,
+        options: Options,
+    ) -> Answer<Vec<AuthorHit>> {
+        let limit = limit(&options, DEFAULT_NAMES)?;
+        let query = query.trim();
+        let found = self.found(query, SEARCHED, |_| true);
+        let authors = self.named_authors(&found, query).into_iter().take(limit);
+        let authors = authors.map(|(index, _)| {
+            let author = self.books.author(index);
+            AuthorHit {
+                id: author.number,
+                name: self.author_name(index, None).to_string(),
+                works: self.books.author_works(index).len() as u32,
+                born: known_number(author.born),
+                photo: self.photo_path(author.number).is_some(),
+            }
+        });
+        Ok(authors.collect())
+    }
+
+    pub fn author(&self, id: u32, options: Options) -> Answer<AuthorView> {
+        let language = self.wanted_language(&options)?;
+        let index = self.author_index(id)?;
+        let author = self.books.author(index);
+        let name = self.author_name(index, language);
+        let person = self.books.person(index);
+        let about = self.author_about(author.number);
+        let code = language.map_or("en", |language| self.books.code(language));
+        let (bio, translated) = self.bio(author.number, &person, code);
+        Ok(AuthorView {
+            id: author.number,
+            name: name.to_string(),
+            work_count: self.books.author_works(index).len() as u32,
+            names: aliases(name, &person.names, &about.values("pseudonym")),
+            legal_name: owned(about.value("legal_name")),
+            born: known_number(author.born),
+            died: known_number(author.died),
+            birth_date: owned(about.value("born")),
+            death_date: owned(about.value("died")),
+            birthplace: owned(about.value("birthplace")),
+            deathplace: owned(about.value("deathplace")),
+            bio: filled(&bio),
+            translated,
+            bios: Vec::new(),
+            photo: self.photo_path(author.number).is_some(),
+            records: records(&person.identifiers),
+            identifiers: person.identifiers,
+            nationality: about.owned("nationality"),
+            occupations: about.occupations(),
+            education: about.owned("education"),
+            writing_languages: about.owned("writing_language"),
+            influences: about.owned("influence"),
+            movements: about.owned("movement"),
+            awards: awards(&about),
+            links: links(&about),
+        })
+    }
+
+    pub fn author_works(&self, id: u32, options: Options) -> Answer<Page> {
+        let paging = paging(&options)?;
+        let filter = self.filter(&options)?;
+        let index = self.author_index(id)?;
+        let mut works = self.author_editions(index, filter.language);
+        works.retain(|&number| self.accepts(&filter, self.books.edition(number)));
+        let total = Some(works.len());
+        self.sort(&mut works, options.sort);
+        Ok(Page { total, ..self.page(works.into_iter(), paging) })
+    }
+
+    pub fn search_series(&self, query: &str, options: Options) -> Answer<Vec<SeriesHit>> {
+        let limit = limit(&options, DEFAULT_NAMES)?;
+        let language = self.wanted_language(&options)?;
+        let found = self.found(query.trim(), SEARCHED, |edition| {
+            edition.series().is_some()
+                && language.is_none_or(|wanted| edition.language == wanted)
+        });
+        let mut seen = HashSet::new();
+        let found = found.iter().filter_map(|&number| {
+            let edition = self.books.edition(number);
+            let series = self.series_of(edition)?;
+            seen.insert(series.id).then(|| SeriesHit {
+                id: series.id,
+                name: series.name.to_string(),
+                language: self.code(edition).to_string(),
+                volumes: series.volumes.len() as u32,
+            })
+        });
+        Ok(found.take(limit).collect())
+    }
+
+    pub fn series(&self, id: u32, options: Options) -> Answer<SeriesView> {
+        let language = self.wanted_language(&options)?;
+        let group = self.books.group(id).ok_or_else(|| Error::not_found("Series"))?;
+        let preferred = language.and_then(|language| self.books.member(group, language));
+        let members = self.books.members(group).iter().copied();
+        let mut editions = preferred.into_iter().chain(members);
+        let series =
+            editions.find_map(|number| self.series_of(self.books.edition(number)));
+        let series = series.ok_or_else(|| Error::not_found("Series"))?;
+        let first = self.books.edition(series.volumes[0].1);
+        let volumes = series.volumes.iter();
+        let volume = |&(position, number)| Volume { book: self.book(number), position };
+        Ok(SeriesView {
+            id: series.id,
+            name: series.name.to_string(),
+            language: self.code(first).to_string(),
+            works: volumes.map(volume).collect(),
+        })
+    }
+
+    pub fn catalogue(&self, language: &str, options: Options) -> Answer<Page> {
+        let paging = paging(&options)?;
+        let options = Options { language: Some(language), ..options };
+        let filter = self.filter(&options)?;
+        let language = filter.language.ok_or_else(|| Error::not_found("Language"))?;
+        let total = Some(self.count(&filter, language));
+        let found = self.browse(&filter);
+        if matches!(options.sort, None | Some(Sort::Popular)) {
+            return Ok(Page { total, ..self.page(found, paging) });
+        }
+        let mut found: Vec<u32> = found.take(MAX_BOOKS).collect();
+        self.sort(&mut found, options.sort);
+        Ok(Page { total, ..self.page(found.into_iter(), paging) })
+    }
+
+    pub fn tags(&self, options: Options) -> Answer<Vec<CatalogueTag>> {
+        let language = self.wanted_language(&options)?.unwrap_or(0);
+        let tags = self.books.languages[usize::from(language)].tags.iter();
+        let mut tags: Vec<_> = tags.filter(|tag| tag.works > 0).collect();
+        tags.sort_by_key(|tag| (Reverse(tag.works), &tag.slug));
+        let tags = tags.into_iter().map(|tag| CatalogueTag {
+            slug: tag.slug.clone(),
+            label: tag.label.clone(),
+            category: tag.category.clone(),
+            works: tag.works,
+        });
+        Ok(tags.collect())
+    }
+
+    pub fn languages(&self) -> Vec<LanguageView> {
+        let languages = self.books.languages.iter().zip(0..);
+        let languages = languages.map(|(language, index)| LanguageView {
+            code: language.code.clone(),
+            name: english_name(&language.code).to_string(),
+            works: self.books.listed(index).len() as u32,
+        });
+        let mut languages: Vec<LanguageView> = languages.collect();
+        languages.sort_by_key(|language| Reverse(language.works));
+        languages
+    }
+
+    pub fn work(&self, id: u32, options: Options) -> Answer<WorkView> {
+        let number = self.chosen(id, &options)?;
+        let (edition, _) = self.card(number);
+        let code = self.code(edition);
+        let details = self.details(number);
+        let about = self.work_about(id);
+        let (description, translated) = self.description(edition, &details);
+        let members = self.books.members(edition.group).iter().map(|&member| {
+            let (edition, card) = self.card(member);
+            LanguageTitle {
+                language: self.code(edition).to_string(),
+                title: card.title.to_string(),
+            }
+        });
+        let first_published = about.first("first_published").and_then(|fact| fact.year);
+        let count = |field| about.value(field).and_then(|value| value.parse().ok());
+        let adaptations = about.all("adaptation").map(|fact| Adaptation {
+            title: fact.value.clone(),
+            medium: filled(&fact.detail),
+            year: fact.year,
+        });
+        let related = about.all("related_work").map(|fact| RelatedWork {
+            title: fact.value.clone(),
+            relation: filled(&fact.detail),
+        });
+        Ok(WorkView {
+            book: self.book(number),
+            languages: members.collect(),
+            description: (!description.is_empty()).then(|| text(code, description)),
+            translated,
+            descriptions: texts(&details.descriptions, &about, "summary"),
+            titles: texts(&details.titles, &about, "title_translation"),
+            original_title: filled(&details.original_title)
+                .or_else(|| owned(about.value("original_title"))),
+            original_language: owned(about.value("original_language")),
+            first_published: first_published
+                .filter(|&year| year != i32::from(edition.year)),
+            tags: self.work_tags(number, &about),
+            series: self.series_place(edition),
+            translators: translators(&details, &about),
+            contributors: contributors(&details, &about),
+            records: records(&details.identifiers),
+            isbns: details.isbns.iter().map(|&key| isbn13(key)).collect(),
+            editions: details.printings().map(printing).collect(),
+            form: owned(about.value("form")),
+            audience: owned(about.value("audience")),
+            pages: count("page_count"),
+            words: count("word_count"),
+            narration: owned(about.value("narration")),
+            pace: owned(about.value("pace")),
+            settings: about.owned("setting_place"),
+            periods: about.owned("setting_period"),
+            characters: about.owned("main_character"),
+            content_notes: about.owned("content_note"),
+            adaptations: adaptations.collect(),
+            related: related.collect(),
+            awards: awards(&about),
+            links: links(&about),
+            buy: Vec::new(),
+            identifiers: details.identifiers,
+        })
+    }
+
+    fn work_tags(&self, number: u32, about: &About) -> Vec<Tag> {
+        let (edition, card) = self.card(number);
+        let own = &self.books.languages[usize::from(edition.language)];
+        let known = card.tags.iter().filter_map(|&tag| own.tag(tag));
+        let mut tags: Vec<Tag> = known
+            .map(|tag| Tag { slug: tag.slug.clone(), label: tag.label.clone() })
+            .collect();
+        for fact in about.all("tag") {
+            let slug = slug(&fact.value);
+            if !tags.iter().any(|known| known.slug == slug) {
+                tags.push(Tag { label: humanized(&slug), slug });
+            }
+        }
+        tags
+    }
+}
+
+fn translators(details: &Details, about: &About) -> Vec<String> {
+    let mut names = details.translators.clone();
+    for name in about.values("translator") {
+        let lower = name.to_lowercase();
+        if !names.iter().any(|known| known.to_lowercase().starts_with(&lower)) {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
+    let contributor =
+        |role: &str, name: &str| Contributor { role: role.into(), name: name.into() };
+    let known = details.contributors.iter();
+    let mut found: Vec<Contributor> =
+        known.map(|(role, name)| contributor(role, name)).collect();
+    for name in about.values("illustrator") {
+        if !found.iter().any(|known| known.name == name) {
+            found.push(contributor("illustrator", name));
+        }
+    }
+    found
 }

@@ -1,13 +1,15 @@
+mod about;
+mod api;
 #[allow(dead_code)]
 mod covers;
-#[allow(dead_code)]
 mod data;
 #[allow(dead_code)]
 mod edits;
 mod pages;
 #[allow(dead_code)]
 mod purge;
-#[allow(dead_code)]
+#[cfg(test)]
+mod tests;
 mod views;
 
 use axum::{Router, routing::get};
@@ -32,11 +34,13 @@ async fn main() {
     }
     let edits = edits::Edits::open(edits::Settings::from_env()).expect("edits are read");
     edits.start();
+    data::keep_updated();
     let address =
         std::env::var("SITE_LISTEN").unwrap_or_else(|_| "127.0.0.1:8080".into());
     let listener = tokio::net::TcpListener::bind(&address).await.expect("listen");
     let router = Router::new()
         .route("/health", get(|| async { "ok" }))
+        .merge(api::router())
         .merge(pages::router())
         .merge(edits::router(edits));
     axum::serve(listener, router).await.expect("serve");

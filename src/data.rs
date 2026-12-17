@@ -1,8 +1,24 @@
+use arc_swap::ArcSwapOption;
+use books::{Books, Mapping};
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, SystemTime};
+
+const CHECK_INTERVAL: Duration = Duration::from_secs(30);
+const MANIFEST: &str = "manifest.json";
+
+pub use facts::Kind as FactKind;
+
+pub type Crawl = facts::Reader<Mapping>;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
     Work,
     Author,
     Series,
+    #[allow(dead_code)]
     Edition,
 }
 
@@ -33,4 +49,175 @@ impl Overlay for NoEdits {
     fn edits(&self, _kind: Kind, _id: u32) -> &[Edit] {
         &[]
     }
+}
+
+pub struct Snapshot {
+    pub books: Arc<Books>,
+    pub crawl: Option<Arc<Crawl>>,
+    pub edits: Arc<dyn Overlay>,
+    pub version: u64,
+}
+
+impl Snapshot {
+    pub fn new(
+        books: Arc<Books>,
+        crawl: Option<Arc<Crawl>>,
+        edits: Arc<dyn Overlay>,
+    ) -> Snapshot {
+        let mut hasher = DefaultHasher::new();
+        books.release.hash(&mut hasher);
+        let crawled =
+            crawl.as_ref().map(|crawl| (crawl.meta("release"), crawl.meta("created")));
+        crawled.hash(&mut hasher);
+        edits.version().hash(&mut hasher);
+        Snapshot { books, crawl, edits, version: hasher.finish() }
+    }
+
+    pub fn edits(&self, kind: Kind, id: u32) -> impl Iterator<Item = &Edit> {
+        self.edits.edits(kind, id).iter()
+    }
+
+    pub fn edited(
+        &self,
+        kind: Kind,
+        id: u32,
+        field: &str,
+        language: &str,
+    ) -> Option<&str> {
+        let fitting =
+            self.edits(kind, id).filter(|edit| edit.field == field && !edit.removed);
+        let fitting =
+            fitting.filter(|edit| [language, ""].contains(&edit.language.as_str()));
+        let best = fitting.max_by_key(|edit| !edit.language.is_empty());
+        best.map(|edit| edit.value.as_str())
+    }
+
+    pub fn removes(
+        &self,
+        kind: Kind,
+        id: u32,
+        field: &str,
+        language: &str,
+        value: &str,
+    ) -> bool {
+        let mut removals =
+            self.edits(kind, id).filter(|edit| edit.removed && edit.field == field);
+        removals.any(|edit| {
+            [language, ""].contains(&edit.language.as_str())
+                && (edit.value.is_empty() || edit.value.eq_ignore_ascii_case(value))
+        })
+    }
+
+    pub fn crawled(&self, kind: FactKind, id: u32) -> Vec<facts::Row> {
+        self.crawl.as_ref().map(|crawl| crawl.target(kind, id)).unwrap_or_default()
+    }
+}
+
+#[derive(Default, PartialEq)]
+struct Seen {
+    catalogue: Option<(PathBuf, Option<SystemTime>)>,
+    crawl: Option<(PathBuf, Option<SystemTime>)>,
+}
+
+pub struct Store {
+    current: ArcSwapOption<Snapshot>,
+    catalogue: PathBuf,
+    crawl: PathBuf,
+    seen: Mutex<Seen>,
+    edits: Mutex<Arc<dyn Overlay>>,
+}
+
+pub static STORE: LazyLock<Store> = LazyLock::new(|| {
+    let directory = |name: &str, default: &str| {
+        std::env::var_os(name).map_or_else(|| PathBuf::from(default), PathBuf::from)
+    };
+    Store {
+        current: ArcSwapOption::empty(),
+        catalogue: directory("CATALOGUE", "/srv/shelf/.catalogue"),
+        crawl: directory("CRAWL", "/srv/data/crawl/current"),
+        seen: Mutex::default(),
+        edits: Mutex::new(Arc::new(NoEdits)),
+    }
+});
+
+pub fn current() -> Option<Arc<Snapshot>> {
+    STORE.current.load_full()
+}
+
+#[allow(dead_code)]
+pub fn set_edits(edits: Arc<dyn Overlay>) {
+    *STORE.edits.lock().expect("edits") = edits.clone();
+    if let Some(loaded) = current() {
+        let snapshot = Snapshot::new(loaded.books.clone(), loaded.crawl.clone(), edits);
+        STORE.current.store(Some(Arc::new(snapshot)));
+    }
+}
+
+#[cfg(test)]
+pub fn install(snapshot: Snapshot) {
+    STORE.current.store(Some(Arc::new(snapshot)));
+}
+
+pub fn keep_updated() {
+    reload();
+    tokio::spawn(async {
+        loop {
+            tokio::time::sleep(CHECK_INTERVAL).await;
+            if let Err(error) = tokio::task::spawn_blocking(reload).await {
+                eprintln!("cannot reload the data: {error}");
+            }
+        }
+    });
+}
+
+fn stamp(directory: &Path, file: &str) -> Option<(PathBuf, Option<SystemTime>)> {
+    let real = std::fs::canonicalize(directory).ok()?;
+    let modified =
+        std::fs::metadata(real.join(file)).and_then(|file| file.modified()).ok();
+    Some((real, modified))
+}
+
+fn reload() {
+    let store = &*STORE;
+    let seen = Seen {
+        catalogue: stamp(&store.catalogue, books::INDEX),
+        crawl: stamp(&store.crawl, MANIFEST),
+    };
+    let mut known = store.seen.lock().expect("seen");
+    if *known == seen {
+        return;
+    }
+    let loaded = current();
+    let books = match (&seen.catalogue, &known.catalogue, &loaded) {
+        (Some(new), Some(old), Some(loaded)) if new == old => Some(loaded.books.clone()),
+        (Some((directory, _)), _, _) => {
+            logged(directory, Books::open(directory)).map(Arc::new)
+        }
+        (None, _, _) => None,
+    };
+    let books = books.or_else(|| loaded.as_ref().map(|loaded| loaded.books.clone()));
+    let Some(books) = books else {
+        return;
+    };
+    let crawl = match (&seen.crawl, &known.crawl, &loaded) {
+        (Some(new), Some(old), Some(loaded)) if new == old => loaded.crawl.clone(),
+        (Some((directory, _)), _, _) => {
+            logged(directory, open_crawl(directory)).map(Arc::new)
+        }
+        (None, _, _) => None,
+    };
+    let edits = store.edits.lock().expect("edits").clone();
+    eprintln!("serving catalogue {} and crawl {:?}", books.release, seen.crawl);
+    store.current.store(Some(Arc::new(Snapshot::new(books, crawl, edits))));
+    *known = seen;
+}
+
+pub fn open_crawl(directory: &Path) -> std::io::Result<Crawl> {
+    let parts = (0..).map(|number| directory.join(format!("facts.bin.{number:03}")));
+    let parts: Vec<PathBuf> = parts.take_while(|path| path.exists()).collect();
+    facts::Reader::open(Mapping::new(&parts)?)
+}
+
+fn logged<T>(path: &Path, loaded: std::io::Result<T>) -> Option<T> {
+    loaded.inspect_err(|error| eprintln!("cannot load {}: {error}", path.display())).ok()
 }
