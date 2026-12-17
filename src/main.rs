@@ -4,6 +4,7 @@ mod catalogue;
 mod covers;
 mod data;
 mod edits;
+mod mcp;
 mod pages;
 mod purge;
 mod sitemap;
@@ -48,6 +49,7 @@ async fn serve(address: &str) {
     let router = Router::new()
         .route("/health", get(|| async { "ok" }))
         .merge(api::router())
+        .route_service("/mcp", mcp::service(edits.clone()))
         .merge(pages::router(edits.clone()))
         .merge(edits::router(edits));
     axum::serve(listener, router).await.expect("serve");

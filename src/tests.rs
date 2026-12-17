@@ -505,3 +505,44 @@ fn edited_facts_and_editions_reach_the_work() {
         (Some(212), Some("Per Holm"))
     );
 }
+
+pub async fn call_tool(router: axum::Router, tool: &str, arguments: Value) -> Value {
+    use tower::ServiceExt;
+    let call = serde_json::json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": { "name": tool, "arguments": arguments },
+    });
+    let request = axum::http::Request::post("/mcp")
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("host", "shlf.bid")
+        .header("x-visitor-address", "198.51.100.7")
+        .header("cf-ipcountry", "DE")
+        .body(axum::body::Body::from(call.to_string()))
+        .unwrap();
+    let response = router.oneshot(request).await.expect("answer");
+    let bytes =
+        axum::body::to_bytes(response.into_body(), usize::MAX).await.expect("body");
+    let text = String::from_utf8_lossy(&bytes);
+    let answer: Value = serde_json::from_slice(&bytes).expect(&text);
+    answer["result"].clone()
+}
+
+#[tokio::test]
+async fn agents_search_books_over_mcp() {
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    crate::data::install(Snapshot::new(books, None, Arc::new(NoEdits)));
+    let directory = std::env::temp_dir().join(format!("site-mcp-{}", std::process::id()));
+    let settings = crate::edits::Settings { directory: directory.clone(), export: None };
+    let edits = crate::edits::Edits::open(settings).expect("edits");
+    let router = axum::Router::new().route_service("/mcp", crate::mcp::service(edits));
+
+    let query = serde_json::json!({ "query": "philosopher" });
+    let found = call_tool(router.clone(), "search_books", query).await;
+    let id = found["structuredContent"]["results"][0]["id"].as_u64().expect("a book");
+    let book = call_tool(router, "get_book", serde_json::json!({ "id": id })).await;
+    assert_eq!(book["structuredContent"]["id"], id, "{book}");
+    std::fs::remove_dir_all(directory).ok();
+}

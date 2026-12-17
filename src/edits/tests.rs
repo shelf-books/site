@@ -413,3 +413,29 @@ fn dates_are_written_as_days() {
     assert_eq!(date(951_782_400), "2000-02-29");
     assert_eq!(date(1_797_513_018), "2026-12-17");
 }
+
+#[tokio::test]
+async fn agents_read_pages_and_suggest_edits_over_mcp() {
+    let test = Test::new().await;
+    let router =
+        Router::new().route_service("/mcp", crate::mcp::service(test.edits.clone()));
+    let call = |tool, arguments| crate::tests::call_tool(router.clone(), tool, arguments);
+
+    let page =
+        call("get_page", json!({ "kind": "work", "id": 12, "language": "en" })).await;
+    assert_eq!(page["structuredContent"]["id"], 12, "{page}");
+
+    let edit = json!({
+        "kind": "work",
+        "id": 12,
+        "field": "setting_place",
+        "value": "Harbour Lane",
+        "source": "https://example.org/harbour-lane",
+    });
+    let suggested = call("suggest_edits", json!({ "edits": [edit] })).await;
+    assert_eq!(suggested["structuredContent"]["waiting"], true, "{suggested}");
+    assert_eq!(test.edits.store.lock().await.waiting.len(), 1);
+
+    let wrong = json!({ "edits": [{ "kind": "work", "id": 12, "field": "colour" }] });
+    assert_eq!(call("suggest_edits", wrong).await["isError"], true);
+}

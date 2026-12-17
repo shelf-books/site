@@ -15,6 +15,7 @@ use axum::{
     routing::{get, post},
 };
 use guard::Guard;
+pub use guard::hex;
 pub use page::normalized;
 use page::{Page, Reader, Source};
 pub use rules::{AUTHOR, EDITION, Edit, MERGED, NEW, NO_IMAGE, SERIES, WORK};
@@ -659,9 +660,18 @@ async fn kept(
     if !is_own || !edits.guard.redeem(&network, &solution.token, &solved) {
         return Err(expired());
     }
+    kept_image(edits, &network, headers, body).await
+}
+
+async fn kept_image(
+    edits: &Edits,
+    network: &str,
+    headers: &HeaderMap,
+    body: Bytes,
+) -> Outcome {
     let directory = edits.uploads();
     let count = fs::read_dir(&directory).into_iter().flatten().count();
-    let may_upload = count < MAX_UPLOADS && edits.guard.may_upload(&network);
+    let may_upload = count < MAX_UPLOADS && edits.guard.may_upload(network);
     if !edits.has_key(headers) && !may_upload {
         let reason = "Enough images were sent today, please come back tomorrow.";
         return Err(refused(StatusCode::TOO_MANY_REQUESTS, reason));
@@ -808,11 +818,19 @@ async fn accept(edits: &Edits, headers: &HeaderMap, body: &[u8]) -> Outcome {
     if !edits.guard.redeem(&network, &submission.token, &solved) {
         return Err(expired());
     }
-    let mut batch: Batch =
-        serde_json::from_str(&submission.batch).map_err(|_| invalid())?;
+    let batch: Batch = serde_json::from_str(&submission.batch).map_err(|_| invalid())?;
+    taken_batch(edits, &network, headers, batch).await
+}
+
+async fn taken_batch(
+    edits: &Edits,
+    network: &str,
+    headers: &HeaderMap,
+    mut batch: Batch,
+) -> Outcome {
     let view = edits.view()?;
     let is_trusted = edits.has_key(headers);
-    let editor = edits.guard.editor(&network);
+    let editor = edits.guard.editor(network);
     let mut store = edits.store.lock().await;
     check_batch(edits, &store, &view, &mut batch, is_trusted)?;
     if is_trusted {
@@ -821,12 +839,12 @@ async fn accept(edits: &Edits, headers: &HeaderMap, body: &[u8]) -> Outcome {
             edits.published(&mut store, &view, &name, &editor, batch.edits).await?;
         return Ok(answer(StatusCode::OK, json!({ "batch": name, "links": links })));
     }
-    if !edits.guard.may_suggest(&network) {
+    if !edits.guard.may_suggest(network) {
         let reason = "Thank you, that is enough for today. Please come back tomorrow.";
         return Err(refused(StatusCode::TOO_MANY_REQUESTS, reason));
     }
     drop(store);
-    let checks = checks(edits, &view, &network, &batch.edits).await;
+    let checks = checks(edits, &view, network, &batch.edits).await;
     let mut store = edits.store.lock().await;
     let own = store.waiting.iter().filter(|known| known.editor == editor).count();
     if store.waiting.len() >= MAX_WAITING || own >= MAX_WAITING_PER_EDITOR {
@@ -847,6 +865,39 @@ async fn accept(edits: &Edits, headers: &HeaderMap, body: &[u8]) -> Outcome {
     };
     saved(store.append(vec![record]))?;
     Ok(answer(StatusCode::OK, json!({ "waiting": true })))
+}
+
+impl Edits {
+    pub fn page(&self, kind: &str, id: u32, language: &str) -> Response {
+        let wanted = Wanted { kind: kind.into(), id, language: language.into() };
+        either(page_values(self, wanted))
+    }
+
+    pub async fn suggest(
+        &self,
+        headers: &HeaderMap,
+        edits: Value,
+        note: String,
+    ) -> Response {
+        let batch = serde_json::from_value(json!({ "edits": edits, "note": note }));
+        let batch: Batch = match batch {
+            Ok(batch) => batch,
+            Err(error) => return refused(StatusCode::BAD_REQUEST, &error.to_string()),
+        };
+        let network = match self.network(headers) {
+            Ok(network) => network,
+            Err(refusal) => return refusal,
+        };
+        either(taken_batch(self, &network, headers, batch).await)
+    }
+
+    pub async fn upload(&self, headers: &HeaderMap, image: Bytes) -> Response {
+        let network = match self.network(headers) {
+            Ok(network) => network,
+            Err(refusal) => return refusal,
+        };
+        either(kept_image(self, &network, headers, image).await)
+    }
 }
 
 async fn decide(State(edits): Site, headers: HeaderMap, body: Bytes) -> Response {

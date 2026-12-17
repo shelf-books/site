@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Page not found – Shelf{% endblock %}
 {% block description %}Free book catalogue: millions of books and authors in many languages, from the Shelf app.{% endblock %}
-{% block head %}<meta name=robots content=noindex>{% endblock %}
+{% block robots %}noindex{% endblock %}
 {% block search %}{% endblock %}
 {% block body %}<main class=missing><picture><source data-theme=dark data-media="(max-aspect-ratio: 5/6)" media="(prefers-color-scheme: dark) and (max-aspect-ratio: 5/6)" srcset={{ crate::pages::assets::MISSING_DARK_TALL_AVIF }} width=1080 height=1350><source data-theme=dark media="(prefers-color-scheme: dark)" srcset={{ crate::pages::assets::MISSING_DARK_WIDE_AVIF }} width=1920 height=1080><source media="(max-aspect-ratio: 5/6)" srcset={{ crate::pages::assets::MISSING_TALL_AVIF }} width=1080 height=1350><img src={{ crate::pages::assets::MISSING_WIDE_AVIF }} width=1920 height=1080 alt="The library shelf with one book missing, its neighbour leaning into the gap, and the shelf label below it that reads 404"></picture>
 <h1>This book is not on the shelf</h1>

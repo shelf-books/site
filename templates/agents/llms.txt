@@ -1,0 +1,32 @@
+# Shelf
+
+> Free book catalogue at shlf.bid: 6 million books and 2.5 million authors in 33 languages,
+> with series in reading order, ISBNs, editions, covers and similar books. Free JSON API and
+> MCP server, no key. It is also the catalogue of Shelf, a free book app for Android.
+
+Book pages are `https://shlf.bid/book/{id}`, authors `/author/{id}`, series `/series/{id}`,
+lookups by ISBN `/isbn/{isbn}`, with the ids of the API. Readers correct the catalogue at
+https://shlf.bid/edit; accepted edits show at once.
+
+## API
+
+- [OpenAPI](https://shlf.bid/openapi.json): every request and the full schema of the answers
+- [Documentation](https://shlf.bid/api): the same for people, with clients for Python,
+  JavaScript, Go, Rust and Ruby
+- [MCP server](https://shlf.bid/mcp): streamable HTTP, no login, tools `search_books`,
+  `get_book`, `similar_books`, `lookup_isbn`, `search_authors`, `get_author`, `author_books`,
+  `search_series` and `get_series`
+- [Instructions for agents](https://shlf.bid/.well-known/agent-skills/book-lookup/SKILL.md):
+  which request answers which question, and how to read the answer
+
+## Data
+
+- [Downloads](https://dl.shlf.bid/): the whole catalogue as one file, the facts the crawler
+  gathers and the edits of readers, for offline use
+  ([about the files](https://dl.shlf.bid/llms.txt))
+
+## Optional
+
+- [How books get lost](https://shlf.bid/lost-books): fire, war and copyright
+- [Shelf app](https://github.com/tn3w/Shelf): the Android app this catalogue belongs to
+- [Source code](https://github.com/shelf-books/site): this site, API and MCP server

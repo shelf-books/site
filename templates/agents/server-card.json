@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
+  "name": "bid.shlf/books",
+  "version": "1.0.0",
+  "title": "Shelf book catalogue",
+  "description": "Search 6 million books, authors and series in 33 languages: ISBNs, editions, reading order, descriptions and similar books",
+  "websiteUrl": "https://shlf.bid/",
+  "repository": { "url": "https://github.com/shelf-books/site", "source": "github" },
+  "remotes": [{ "type": "streamable-http", "url": "https://shlf.bid/mcp" }]
+}

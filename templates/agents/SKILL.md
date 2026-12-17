@@ -1,0 +1,36 @@
+---
+name: book-lookup
+description: Find books, authors and series, and their ISBNs, editions, reading order, descriptions and similar books, in 33 languages. Use when a task involves a book title, an author, an ISBN, a series or a reading list.
+---
+
+# Book lookup
+
+Use the free API at https://shlf.bid. It needs no key. With MCP, use the tools of
+https://shlf.bid/mcp instead.
+
+| Question | Request |
+| --- | --- |
+| Which book is meant | `GET /api/v1/search?q={words}`, optional `language=de` |
+| Everything about a book | `GET /api/v1/works/{id}` |
+| The book with an ISBN | `GET /api/v1/isbn/{isbn}` |
+| Whether an ISBN is valid | `GET /api/v1/isbn/{isbn}/check` |
+| Books like this one | `GET /api/v1/similar/{id}` |
+| An author | `GET /api/v1/authors?q={name}`, then `GET /api/v1/authors/{id}` |
+| All books of an author | `GET /api/v1/authors/{id}/works` |
+| A series in reading order | `GET /api/v1/series?q={name}`, then `GET /api/v1/series/{id}` |
+
+## Reading the answer
+
+- Ids are stable. A moved id answers with a redirect to the current one; follow it.
+- A book is one work in every language. `language` picks the titles and descriptions shown.
+- A field that is left out is unknown. Do not present it as "none".
+- `year` is the first publication. Editions have their own years, publishers and ISBNs.
+- Covers: `https://shlf.bid/book/{id}/{language}/{width}.avif`, widths 160, 320 and 640.
+- Link a book as `https://shlf.bid/book/{id}`, an author as `https://shlf.bid/author/{id}`.
+
+## Limits
+
+50 requests in 10 seconds, then status 429 for a few seconds. For whole lists download the
+catalogue from https://dl.shlf.bid/ and use it offline.
+
+Full schema: https://shlf.bid/openapi.json

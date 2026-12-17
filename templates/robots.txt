@@ -1,17 +1,10 @@
-User-agent: GPTBot
-User-agent: ClaudeBot
-User-agent: meta-externalagent
-User-agent: CCBot
-User-agent: Bytespider
-User-agent: AhrefsBot
-Disallow: /
-
 User-agent: *
-Content-Signal: search=yes, ai-train=no
-Disallow: /api/
-Disallow: /s?
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
+Allow: /
 Disallow: /search
 Disallow: /random
 Disallow: /suggest
+Disallow: /edits/
+Disallow: /review
 
 Sitemap: https://shlf.bid/sitemap.xml

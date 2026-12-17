@@ -16,7 +16,7 @@ use crate::{
 };
 use askama::Template;
 use axum::{
-    Extension, Router,
+    Extension, Json, Router,
     extract::{Path, Query, Request},
     http::{HeaderValue, StatusCode, header},
     middleware::{self, Next},
@@ -25,11 +25,19 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use std::{env, sync::Arc};
 
 const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
 const ROBOTS: &str = include_str!("../templates/robots.txt");
+const LLMS: &str = include_str!("../templates/agents/llms.txt");
+const SKILL: &str = include_str!("../templates/agents/SKILL.md");
+const SERVER_CARD: &str = include_str!("../templates/agents/server-card.json");
+const API_CATALOG: &str = include_str!("../templates/agents/api-catalog.json");
+const SECURITY: &str = include_str!("../templates/agents/security.txt");
+const TEXT: &str = "text/plain; charset=utf-8";
+const JSON: &str = "application/json";
 const PER_PAGE: usize = 50;
 const MAX_PAGE: usize = 50;
 const MIN_RATINGS: u32 = 5;
@@ -83,7 +91,23 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/lost-books", get(|| fixed(LostBooks)))
         .route("/edit", get(|| fixed(Edit)))
         .route("/review", get(|| fixed(Review)))
-        .route("/robots.txt", get(|| async { cached(ROBOTS.into_response()) }))
+        .route("/robots.txt", get(|| async { file(ROBOTS, TEXT) }))
+        .route("/llms.txt", get(|| async { file(LLMS, TEXT) }))
+        .route("/.well-known/security.txt", get(|| async { file(SECURITY, TEXT) }))
+        .route("/.well-known/mcp.json", get(|| async { file(SERVER_CARD, JSON) }))
+        .route(
+            "/.well-known/mcp/server-card.json",
+            get(|| async { file(SERVER_CARD, JSON) }),
+        )
+        .route(
+            "/.well-known/api-catalog",
+            get(|| async { file(API_CATALOG, "application/linkset+json") }),
+        )
+        .route("/.well-known/agent-skills/index.json", get(skills))
+        .route(
+            "/.well-known/agent-skills/book-lookup/SKILL.md",
+            get(|| async { file(SKILL, "text/markdown; charset=utf-8") }),
+        )
         .route("/assets/{file}", get(assets::asset))
         .route("/sitemap.xml", get(sitemap::index))
         .route("/sitemap/{file}", get(sitemap::file))
@@ -162,6 +186,23 @@ fn render(page: impl Template) -> Response {
         Ok(html) => Html(html).into_response(),
         Err(error) => panic!("template does not render: {error}"),
     }
+}
+
+fn file(content: &'static str, kind: &'static str) -> Response {
+    cached(([(header::CONTENT_TYPE, kind)], content).into_response())
+}
+
+async fn skills() -> Response {
+    let digest = format!("sha256:{}", crate::edits::hex(&Sha256::digest(SKILL)));
+    let skill = json!({
+        "name": "book-lookup",
+        "type": "skill-md",
+        "description": SKILL.lines().find_map(|line| line.strip_prefix("description: ")),
+        "url": "/.well-known/agent-skills/book-lookup/SKILL.md",
+        "digest": digest,
+    });
+    let schema = "https://schemas.agentskills.io/discovery/0.2.0/schema.json";
+    cached(Json(json!({ "$schema": schema, "skills": [skill] })).into_response())
 }
 
 fn cached(mut response: Response) -> Response {

@@ -1,0 +1,17 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://shlf.bid/api/v1",
+      "service-desc": [
+        { "href": "https://shlf.bid/openapi.json", "type": "application/json" }
+      ],
+      "service-doc": [
+        { "href": "https://shlf.bid/api", "type": "text/html" },
+        { "href": "https://shlf.bid/llms.txt", "type": "text/plain" }
+      ],
+      "service-meta": [
+        { "href": "https://shlf.bid/.well-known/mcp/server-card.json", "type": "application/json" }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Free Book API: search 6 million books, authors and series – Shelf{% endblock %}
 {% block description %}Free book API with no API key: search 6 million books and 2.5 million authors in 33 languages, look up ISBNs, get series in reading order, covers and recommendations as JSON.{% endblock %}
-{% block head %}<link rel=canonical href=https://shlf.bid/api><meta property=og:title content="Shelf Book API"><meta property=og:url content=https://shlf.bid/api>
+{% block head %}<link rel=canonical href=https://shlf.bid/api><link rel=service-desc type=application/json href=/openapi.json><meta property=og:title content="Shelf Book API"><meta property=og:url content=https://shlf.bid/api>
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"WebAPI","description":"Free book API without API key: search books, authors, series, ISBNs, covers and similar books as JSON.","documentation":"https://shlf.bid/docs","isAccessibleForFree":true,"name":"Shelf Book API","provider":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/api"}</script>{% endblock %}
 {% block body %}<main><h1>Free Book API</h1>
 <p>Search 6 million books and 2.5 million authors in 33 languages with one open JSON API. No API key, no sign-up, no paid tier, usable straight from the browser. Titles, authors, series in reading order, ISBNs, editions, descriptions, tags, covers and similar books come from Open Library, Wikidata and national libraries.</p>
