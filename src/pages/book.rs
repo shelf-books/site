@@ -195,7 +195,8 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
     let ebook = if free.is_empty() { "" } else { "· Free ebook" };
     let headline = [card.title, &named, &by, ebook].map(str::trim).join(" ");
     let headline = headline.split_whitespace().collect::<Vec<_>>().join(" ");
-    let overview = joined(&[&year(edition.year), english_name(&code), &label]);
+    let year = work.book.year.map(|year| year.to_string()).unwrap_or_default();
+    let overview = joined(&[&year, english_name(&code), &label]);
     let stats = stats(&work);
     let tags: Vec<String> = work.tags.iter().map(|tag| tag.label.clone()).collect();
     let genres = tags.iter().take(SUMMARY_TAGS).cloned().collect::<Vec<_>>().join(", ");

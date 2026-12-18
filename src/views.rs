@@ -664,6 +664,16 @@ fn awards(about: &About) -> Vec<Award> {
     awards.collect()
 }
 
+fn awards_since(about: &About, earliest: Option<i32>) -> Vec<Award> {
+    let is_possible =
+        |award: &Award| award.year.zip(earliest).is_none_or(|(won, out)| won >= out);
+    awards(about).into_iter().filter(is_possible).collect()
+}
+
+fn is_series_name(title: &str, series: Option<&SeriesPlace>) -> bool {
+    series.is_some_and(|series| series.name.eq_ignore_ascii_case(title.trim()))
+}
+
 fn links(about: &About) -> Vec<Link> {
     let link = |(label, url): (&str, &str)| Link { label: label.into(), url: url.into() };
     about.links().map(link).collect()
@@ -1756,6 +1766,15 @@ impl Snapshot {
             }
         });
         let first_published = about.first("first_published").and_then(|fact| fact.year);
+        let series = self.series_place(edition);
+        let book = self.book(number);
+        let earliest = book.year.into_iter().chain(first_published).min();
+        let original_title = filled(&details.original_title)
+            .or_else(|| owned(about.value("original_title")))
+            .filter(|title| {
+                title.eq_ignore_ascii_case(&book.title)
+                    || !is_series_name(title, series.as_ref())
+            });
         let count = |field| about.value(field).and_then(|value| value.parse().ok());
         let adaptations = about.all("adaptation").map(|fact| Adaptation {
             title: fact.value.clone(),
@@ -1767,19 +1786,18 @@ impl Snapshot {
             relation: filled(&fact.detail),
         });
         Ok(WorkView {
-            book: self.book(number),
+            book,
             languages: members.collect(),
             description: (!description.is_empty()).then(|| text(code, description)),
             translated,
             descriptions: texts(&details.descriptions, &about, "summary"),
             titles: texts(&details.titles, &about, "title_translation"),
-            original_title: filled(&details.original_title)
-                .or_else(|| owned(about.value("original_title"))),
+            original_title,
             original_language: owned(about.value("original_language")),
             first_published: first_published
                 .filter(|&year| year != i32::from(edition.year)),
             tags: self.work_tags(number, &about),
-            series: self.series_place(edition),
+            series,
             translators: translators(&details, &about),
             contributors: contributors(&details, &about),
             records: records(&details.identifiers),
@@ -1797,7 +1815,7 @@ impl Snapshot {
             content_notes: about.owned("content_note"),
             adaptations: adaptations.collect(),
             related: related.collect(),
-            awards: awards(&about),
+            awards: awards_since(&about, earliest),
             links: links(&about),
             buy: Vec::new(),
             identifiers: details.identifiers,

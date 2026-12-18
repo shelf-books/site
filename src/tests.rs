@@ -190,7 +190,17 @@ fn crawl() -> Option<Arc<crate::data::Crawl>> {
             url: "https://www.goodreads.com/book/show/777".into(),
             target: (facts::Kind::Book, 11),
             fetched: 1_765_000_000,
-            facts: vec![fact("pages", "320"), fact("setting", "Harbour Lane")],
+            facts: vec![
+                fact("pages", "320"),
+                fact("setting", "Harbour Lane"),
+                fact("first_published", "1998"),
+                fact("original_title", "Harry Potter"),
+                facts::Fact {
+                    detail: "won 1990".into(),
+                    ..fact("award", "Series Prize")
+                },
+                facts::Fact { detail: "won 2001".into(), ..fact("award", "Later Prize") },
+            ],
         };
         let directory =
             std::env::temp_dir().join(format!("site-crawl-{}", std::process::id()));
@@ -609,4 +619,17 @@ async fn one_bad_id_leaves_the_other_books_found() {
     let found = get("/api/v1/works?ids=10,abc").await.json();
     assert_eq!(found["results"][0]["id"], 10, "{found}");
     assert_eq!(found["invalid"], serde_json::json!(["abc"]));
+}
+
+#[tokio::test]
+async fn series_facts_stay_off_a_single_volume() {
+    let work = get("/api/v1/works/11").await.json();
+    let awards: Vec<&str> = work["awards"]
+        .as_array()
+        .expect("awards")
+        .iter()
+        .filter_map(|award| award["name"].as_str())
+        .collect();
+    assert_eq!(awards, ["Later Prize"], "an award before the book is the series'");
+    assert_eq!(work["original_title"], Value::Null, "the series name is no title");
 }

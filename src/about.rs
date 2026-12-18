@@ -3,6 +3,7 @@ use crate::edits::{AUTHOR, WORK, fields, is_single};
 use facts::{Kind, Row};
 
 const MAX_PER_FIELD: usize = 10;
+const MAX_AWARDS: usize = 60;
 const MAX_TEXT: usize = 5000;
 const MAX_OCCUPATIONS: usize = 6;
 const RUSSIAN_LABELS: &str = "fantlab";
@@ -115,7 +116,11 @@ impl About {
         let mut counted: Vec<&'static str> = Vec::new();
         facts.retain(|fact| {
             counted.push(fact.field);
-            let most = if is_single(kind, fact.field) { 1 } else { MAX_PER_FIELD };
+            let most = match fact.field {
+                field if is_single(kind, field) => 1,
+                "award" => MAX_AWARDS,
+                _ => MAX_PER_FIELD,
+            };
             counted.iter().filter(|field| **field == fact.field).count() <= most
         });
         let sources = rows.iter().filter(|row| is_address(&row.url));
@@ -413,9 +418,15 @@ mod tests {
             removed: true,
             ..Edit::default()
         };
-        let about = About::of_author(&[first, second], None, [].iter());
-        assert_eq!(about.value("deathplace"), Some("Old Harbour"));
-        assert_eq!(about.edited(AUTHOR, [removal].iter()).value("deathplace"), None);
+        let rows = [first, second];
+        let about = || About::of_author(&rows, None, [].iter());
+        assert_eq!(about().value("deathplace"), Some("Old Harbour"));
+        let removed = about().edited(AUTHOR, [removal.clone()].iter());
+        assert_eq!(removed.value("deathplace"), None);
+        let corrected =
+            Edit { value: "New Harbour".into(), removed: false, ..removal.clone() };
+        let about = about().edited(AUTHOR, [removal, corrected].iter());
+        assert_eq!(about.value("deathplace"), Some("New Harbour"), "a correction shows");
     }
 
     #[test]
