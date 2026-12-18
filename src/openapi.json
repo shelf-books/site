@@ -35,6 +35,10 @@
     {
       "name": "Covers",
       "description": "AVIF images"
+    },
+    {
+      "name": "Facts",
+      "description": "What book websites state, as crawled daily. Also downloadable whole at https://dl.shlf.bid/crawl/"
     }
   ],
   "paths": {
@@ -1937,6 +1941,222 @@
           }
         }
       }
+    },
+    "/api/v1/facts/{kind}/{id}": {
+      "get": {
+        "operationId": "getFacts",
+        "tags": [
+          "Facts"
+        ],
+        "summary": "Facts from book websites",
+        "description": "What each crawled book website states about a work, author or series: the site's own id and address, when it was fetched, and every fact with `sites`, the number of independent sites that agree. Facts named `conflict` mark values the sites disagree on. Raw, before reader edits.",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "works",
+                "authors",
+                "series"
+              ]
+            },
+            "example": "works"
+          },
+          {
+            "$ref": "#/components/parameters/id"
+          },
+          {
+            "name": "site",
+            "in": "query",
+            "description": "Only this site: A book website as the crawler names it, like `goodreads`, `hardcover`, `wikidata`, `fantlab` or `isfdb`",
+            "schema": {
+              "type": "string"
+            },
+            "example": "goodreads"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Facts by site",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facts"
+                },
+                "example": {
+                  "kind": "work",
+                  "id": 82563,
+                  "records": [
+                    {
+                      "site": "goodreads",
+                      "id": "3",
+                      "url": "https://www.goodreads.com/book/show/3",
+                      "fetched": 1765000000,
+                      "facts": [
+                        {
+                          "field": "pages",
+                          "value": "223",
+                          "sites": 2
+                        },
+                        {
+                          "field": "setting",
+                          "value": "London",
+                          "sites": 1
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "404": {
+            "$ref": "#/components/responses/missing"
+          },
+          "429": {
+            "$ref": "#/components/responses/limited"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/facts/find": {
+      "get": {
+        "operationId": "findFacts",
+        "tags": [
+          "Facts"
+        ],
+        "summary": "Find the entry of a site's id",
+        "description": "Which works, authors or series of the catalogue a book website's own id belongs to, with what that site states about each.",
+        "parameters": [
+          {
+            "name": "site",
+            "in": "query",
+            "description": "A book website as the crawler names it, like `goodreads`, `hardcover`, `wikidata`, `fantlab` or `isfdb`",
+            "schema": {
+              "type": "string"
+            },
+            "example": "goodreads",
+            "required": true
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "description": "Kind of the site's entry",
+            "schema": {
+              "enum": [
+                "work",
+                "author",
+                "series"
+              ]
+            },
+            "example": "work"
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "The site's own id, as in its addresses",
+            "schema": {
+              "type": "string"
+            },
+            "example": "3"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Catalogue entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "results"
+                  ],
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Facts"
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "results": [
+                    {
+                      "kind": "work",
+                      "id": 82563,
+                      "records": [
+                        {
+                          "site": "goodreads",
+                          "id": "3",
+                          "url": "https://www.goodreads.com/book/show/3",
+                          "fetched": 1765000000,
+                          "facts": [
+                            {
+                              "field": "pages",
+                              "value": "223",
+                              "sites": 2
+                            },
+                            {
+                              "field": "setting",
+                              "value": "London",
+                              "sites": 1
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "404": {
+            "$ref": "#/components/responses/missing"
+          },
+          "429": {
+            "$ref": "#/components/responses/limited"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3454,6 +3674,93 @@
             "type": "string",
             "format": "uri",
             "description": "Page of the record, if it has one"
+          }
+        }
+      },
+      "Facts": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "records"
+        ],
+        "description": "What book websites state about one catalogue entry",
+        "properties": {
+          "kind": {
+            "enum": [
+              "work",
+              "author",
+              "series"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "description": "Catalogue id"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SiteRecord"
+            }
+          }
+        }
+      },
+      "SiteRecord": {
+        "type": "object",
+        "required": [
+          "site",
+          "id",
+          "url",
+          "fetched",
+          "facts"
+        ],
+        "description": "One page of one site",
+        "properties": {
+          "site": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "The site's own id"
+          },
+          "url": {
+            "type": "string",
+            "description": "The page"
+          },
+          "fetched": {
+            "type": "integer",
+            "description": "Unix seconds of the last fetch"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Fact"
+            }
+          }
+        }
+      },
+      "Fact": {
+        "type": "object",
+        "required": [
+          "field",
+          "value",
+          "sites"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "Like `pages`, `setting`, `award`, `edition`, `price`, `buy` or `conflict`"
+          },
+          "value": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Qualifier, like an award result and year"
+          },
+          "sites": {
+            "type": "integer",
+            "description": "Independent sites that state it; 0 for derived facts"
           }
         }
       }

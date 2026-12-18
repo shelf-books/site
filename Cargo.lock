@@ -731,7 +731,7 @@ dependencies = [
 [[package]]
 name = "facts"
 version = "0.1.0"
-source = "git+https://github.com/shelf-books/crawler?rev=37f9f5e#37f9f5e3e3cb80d048d09c56b4aef30e0a4175c1"
+source = "git+https://github.com/shelf-books/crawler?rev=d69548b#d69548bc1f86cad7087618ed991f1c715d92b374"
 dependencies = [
  "serde",
  "zstd 0.13.6",

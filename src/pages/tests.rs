@@ -1,18 +1,9 @@
 use super::*;
-use crate::{
-    data::{NoEdits, install},
-    edits::Settings,
-};
+use crate::{data::install, edits::Settings, tests::snapshot};
 use axum::body::{Body, to_bytes};
 use tower::ServiceExt;
 
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/catalogue-2026-11-05");
 const SCRATCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/page-tests");
-
-fn snapshot() -> Snapshot {
-    let books = books::Books::open(std::path::Path::new(FIXTURE)).expect("fixture");
-    Snapshot::new(Arc::new(books), None, Arc::new(NoEdits))
-}
 
 async fn get(address: &str) -> (u16, String, String) {
     install(snapshot());

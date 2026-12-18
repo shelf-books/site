@@ -13,7 +13,7 @@ askama = { version = "0.16", default-features = false, features = ["derive", "st
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 base64 = "0.22"
 books = { git = "https://github.com/shelf-books/catalogue", rev = "e90ef08" }
-facts = { git = "https://github.com/shelf-books/crawler", rev = "37f9f5e" }
+facts = { git = "https://github.com/shelf-books/crawler", rev = "d69548b" }
 form_urlencoded = "1"
 getrandom = "0.4"
 hmac = "0.13"

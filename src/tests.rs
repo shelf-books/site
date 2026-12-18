@@ -171,10 +171,43 @@ impl Answer {
     }
 }
 
+fn crawl() -> Option<Arc<crate::data::Crawl>> {
+    static CRAWL: std::sync::OnceLock<Arc<crate::data::Crawl>> =
+        std::sync::OnceLock::new();
+    let crawl = CRAWL.get_or_init(|| {
+        let fact = |field: &str, value: &str| facts::Fact {
+            field: field.into(),
+            value: value.into(),
+            detail: String::new(),
+            sites: 1,
+        };
+        let row = facts::Row {
+            site: "goodreads".into(),
+            kind: facts::Kind::Book,
+            id: "777".into(),
+            url: "https://www.goodreads.com/book/show/777".into(),
+            target: (facts::Kind::Book, 11),
+            fetched: 1_765_000_000,
+            facts: vec![fact("pages", "320"), fact("setting", "Harbour Lane")],
+        };
+        let directory =
+            std::env::temp_dir().join(format!("site-crawl-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("directory");
+        std::fs::write(directory.join("facts.bin.000"), facts::write(&[row]))
+            .expect("crawl");
+        Arc::new(crate::data::open_crawl(&directory).expect("crawl fixture"))
+    });
+    Some(crawl.clone())
+}
+
+pub fn snapshot() -> Snapshot {
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    Snapshot::new(books, crawl(), Arc::new(NoEdits))
+}
+
 async fn send(request: axum::http::Request<axum::body::Body>) -> Answer {
     use tower::ServiceExt;
-    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
-    crate::data::install(Snapshot::new(books, None, Arc::new(NoEdits)));
+    crate::data::install(snapshot());
     let response = crate::api::router().oneshot(request).await.expect("answer");
     let (parts, body) = response.into_parts();
     let bytes = axum::body::to_bytes(body, usize::MAX).await.expect("body");
@@ -383,6 +416,9 @@ async fn answers_match_the_published_specification() {
         ("/api/v1/languages", "languages"),
         ("/api/v1/tags", "tags?language=sv"),
         ("/api/v1/catalogue/{language}", "catalogue/de?limit=1&sort=year"),
+        ("/api/v1/facts/{kind}/{id}", "facts/works/11"),
+        ("/api/v1/facts/{kind}/{id}", "facts/works/11?site=hardcover"),
+        ("/api/v1/facts/find", "facts/find?site=goodreads&kind=work&id=777"),
     ] {
         let answer = get(&format!("/api/v1/{address}")).await;
         assert_eq!(answer.status, 200, "{address}");
@@ -532,8 +568,7 @@ pub async fn call_tool(router: axum::Router, tool: &str, arguments: Value) -> Va
 
 #[tokio::test]
 async fn agents_search_books_over_mcp() {
-    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
-    crate::data::install(Snapshot::new(books, None, Arc::new(NoEdits)));
+    crate::data::install(snapshot());
     let directory = std::env::temp_dir().join(format!("site-mcp-{}", std::process::id()));
     let settings = crate::edits::Settings { directory: directory.clone(), export: None };
     let edits = crate::edits::Edits::open(settings).expect("edits");
@@ -553,12 +588,12 @@ async fn agents_search_books_over_mcp() {
 }
 
 #[tokio::test]
-async fn facts_need_a_crawl_and_known_parameters() {
-    let without_crawl = get("/api/v1/facts/works/10?site=goodreads").await;
-    assert_eq!(
-        (without_crawl.status, without_crawl.json()["error"]["code"].clone()),
-        (503, serde_json::json!("unavailable"))
-    );
+async fn facts_are_listed_per_site_and_found_by_site_ids() {
+    let facts = get("/api/v1/facts/works/11").await.json();
+    assert_eq!(facts["records"][0]["site"], "goodreads");
+    assert_eq!(facts["records"][0]["facts"][1]["value"], "Harbour Lane");
+    let found = get("/api/v1/facts/find?site=goodreads&kind=work&id=777").await.json();
+    assert_eq!(found["results"][0]["id"], 11, "{found}");
     let missing = get("/api/v1/facts/find?site=goodreads&kind=work").await;
     assert_eq!(missing.status, 400);
     assert_eq!(missing.json()["error"]["message"], "id is required");
