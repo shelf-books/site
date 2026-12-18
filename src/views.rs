@@ -422,7 +422,8 @@ const WELL_RATED: u32 = 50;
 const MOST_READ: usize = 25_000;
 const COUNTED: usize = 1 << 15;
 const LAST_YEAR: u16 = COVERED - 1;
-const SIMILARITY: f32 = 0.7;
+const SIMILARITY: f32 = 0.85;
+const SHARED_CATEGORIES: [&str; 2] = ["form", "genre"];
 const MIN_SIMILARITY: f32 = 0.2;
 const RANK_DAMPING: f64 = 10.0;
 const FIRST_LIBRARY_NUMBER: u32 = 500_000_000;
@@ -1323,8 +1324,19 @@ impl Snapshot {
             own[usize::from(tag)] = language.importance(tag);
         }
         let own_norm = own.iter().sum::<f32>().sqrt();
+        let required = SHARED_CATEGORIES.map(|category| {
+            let is_category = |tag: &&u8| {
+                language.tag(**tag).is_some_and(|known| known.category == category)
+            };
+            card.tags.iter().filter(is_category).copied().collect::<Vec<u8>>()
+        });
+        let fits = |tags: &[u8]| {
+            let shares = |wanted: &Vec<u8>| wanted.iter().any(|tag| tags.contains(tag));
+            required.iter().all(|wanted| wanted.is_empty() || shares(wanted))
+        };
         let others = self.books.popular(edition.language).iter();
-        let scored = others.filter(|other| other.edition != number).filter_map(|other| {
+        let others = others.filter(|other| other.edition != number && fits(&other.tags));
+        let scored = others.filter_map(|other| {
             let shared: f32 = other.tags.iter().map(|&tag| own[usize::from(tag)]).sum();
             let similarity = shared / (own_norm * other.norm).max(f32::EPSILON);
             let score = SIMILARITY * similarity + (1.0 - SIMILARITY) * other.popularity;

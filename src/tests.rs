@@ -646,3 +646,29 @@ async fn search_follows_the_asked_sort() {
     assert!(sorted.len() > 1 && sorted.is_sorted(), "{sorted:?}");
     assert!(!found.is_sorted(), "relevance order differs, so the sort was applied");
 }
+
+#[test]
+fn similar_books_share_form_and_genre() {
+    let data = snapshot();
+    let books = &data.books;
+    let shares = |number: u32, other: u32, category: &str| {
+        let language = &books.languages[usize::from(books.edition(number).language)];
+        let tags = |number: u32| -> Vec<u8> {
+            let tags = books.card(books.edition(number)).tags.iter().copied();
+            let is_category = |tag: &u8| {
+                language.tag(*tag).is_some_and(|known| known.category == category)
+            };
+            tags.filter(is_category).collect()
+        };
+        let own = tags(number);
+        own.is_empty() || tags(other).iter().any(|tag| own.contains(tag))
+    };
+    let mut checked = 0;
+    for number in 0..books.editions().len() as u32 {
+        for other in data.similar_editions(number, &[], 10) {
+            assert!(shares(number, other, "form") && shares(number, other, "genre"));
+            checked += 1;
+        }
+    }
+    assert!(checked > 0, "the fixture has similar books");
+}
