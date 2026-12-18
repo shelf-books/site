@@ -75,9 +75,11 @@ impl Guard {
         Guard { key: random_bytes(), counts: Mutex::default(), exits: Mutex::default() }
     }
 
-    pub fn know_exits(&self, lines: &[String]) {
-        let addresses: HashSet<IpAddr> =
-            lines.iter().filter_map(|line| line.trim().parse().ok()).collect();
+    pub fn know_exits(&self, exits: &[String]) {
+        let addresses: HashSet<IpAddr> = exits
+            .iter()
+            .filter_map(|exit| exit.trim_matches(['[', ']', ' ']).parse().ok())
+            .collect();
         if !addresses.is_empty() {
             *locked(&self.exits) = Exits { read: now(), addresses };
         }
@@ -207,7 +209,7 @@ mod tests {
 
     fn guard() -> Guard {
         let guard = Guard::new();
-        guard.know_exits(&["203.0.113.9".to_string()]);
+        guard.know_exits(&["203.0.113.9".into(), "[2001:db8:9::1]".into()]);
         guard
     }
 
@@ -223,6 +225,7 @@ mod tests {
         for (address, country) in [
             ("203.0.113.9", "DE"),
             ("::ffff:203.0.113.9", "DE"),
+            ("2001:db8:9::1", "DE"),
             ("198.51.100.7", "T1"),
             ("198.51.100.7", ""),
             ("", "DE"),

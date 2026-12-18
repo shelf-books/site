@@ -61,8 +61,9 @@ const MAX_IMAGE: usize = 8 << 20;
 const KEPT_UPLOADS: Duration = Duration::from_secs(60 * 86_400);
 const MAX_UPLOADS: usize = 10_000;
 const FOREVER: &str = "public, max-age=31536000, immutable";
-const TOR_EXITS: &str = "https://check.torproject.org/torbulkexitlist";
+const TOR_EXITS: &str = "https://onionoo.torproject.org/summary?flag=Exit&running=true";
 const TOR_REFRESH: Duration = Duration::from_secs(1800);
+const TOR_RETRY: Duration = Duration::from_secs(60);
 const EXPORT_INTERVAL: Duration = Duration::from_secs(300);
 const FOLLOW_INTERVAL: Duration = Duration::from_secs(5);
 const PURGE_DELAY: Duration = Duration::from_secs(5);
@@ -382,8 +383,9 @@ async fn keep_exits(edits: Arc<Edits>) {
     loop {
         refresh.tick().await;
         delete_old_uploads(&edits.uploads());
-        if let Some(lines) = edits.reader.lines(TOR_EXITS).await {
-            edits.guard.know_exits(&lines);
+        match edits.reader.exits(TOR_EXITS).await {
+            Some(exits) => edits.guard.know_exits(&exits),
+            None => refresh.reset_after(TOR_RETRY),
         }
     }
 }

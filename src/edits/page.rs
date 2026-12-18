@@ -116,9 +116,12 @@ impl Reader {
         serde_json::from_str(&answer).ok()
     }
 
-    pub async fn lines(&self, address: &str) -> Option<Vec<String>> {
+    pub async fn exits(&self, address: &str) -> Option<Vec<String>> {
         let answer = text(self.0.get(address).send().await.ok()?).await?;
-        Some(answer.lines().map(str::to_string).collect())
+        let summary: Value = serde_json::from_str(&answer).ok()?;
+        let relays = summary["relays"].as_array()?;
+        let addresses = relays.iter().filter_map(|relay| relay["a"].as_array()).flatten();
+        Some(addresses.filter_map(Value::as_str).map(str::to_string).collect())
     }
 }
 
