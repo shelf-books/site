@@ -1,6 +1,6 @@
 use crate::data::Edit;
 use crate::edits::{fields, is_single};
-use facts::Row;
+use facts::{Kind, Row};
 
 const MAX_PER_FIELD: usize = 10;
 const MAX_TEXT: usize = 5000;
@@ -71,16 +71,16 @@ pub struct About {
 
 impl About {
     pub fn of_work(rows: &[Row]) -> About {
-        About::new(rows, &WORK_FIELDS)
+        About::new(rows, Kind::Book, &WORK_FIELDS)
     }
 
     pub fn of_author(rows: &[Row]) -> About {
-        About::new(rows, &AUTHOR_FIELDS)
+        About::new(rows, Kind::Author, &AUTHOR_FIELDS)
     }
 
-    fn new(rows: &[Row], fields: &[(&str, &'static str)]) -> About {
+    fn new(rows: &[Row], kind: Kind, fields: &[(&str, &'static str)]) -> About {
         let mut facts: Vec<Fact> = Vec::new();
-        for row in rows {
+        for row in rows.iter().filter(|row| row.kind == kind) {
             let found = row.facts.iter().filter_map(|fact| {
                 let (_, field) = fields.iter().find(|(name, _)| *name == fact.field)?;
                 let is_russian = row.site == RUSSIAN_LABELS && LABELLED.contains(field);
@@ -246,7 +246,7 @@ fn is_address(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use facts::{Fact as Said, Kind};
+    use facts::Fact as Said;
 
     fn row(site: &str, facts: &[(&str, &str, &str, u64)]) -> Row {
         let facts = facts.iter().map(|&(field, value, detail, sites)| Said {
@@ -285,6 +285,19 @@ mod tests {
         assert_eq!((award.detail.as_str(), award.year), ("won", Some(1966)));
         assert_eq!(about.first("first_published").unwrap().year, Some(1965));
         assert_eq!(about.value("page_count"), None);
+    }
+
+    #[test]
+    fn facts_of_a_works_authors_and_series_stay_off_the_work() {
+        let mut author = row("sfadb", &[("award", "Lantern Prize", "won 1988", 1)]);
+        author.kind = Kind::Author;
+        let mut series =
+            row("wikidata", &[("website", "https://orchards.example/", "", 1)]);
+        series.kind = Kind::Series;
+        let book = row("isfdb", &[("award", "Hearth Award", "won 1990", 1)]);
+        let about = About::of_work(&[author, series, book]);
+        assert_eq!(about.values("award"), ["Hearth Award"]);
+        assert_eq!(about.links().count(), 0);
     }
 
     #[test]
