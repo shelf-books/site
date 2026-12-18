@@ -1883,14 +1883,24 @@ impl Snapshot {
 }
 
 fn translators(details: &Details, about: &About) -> Vec<String> {
-    let mut names = details.translators.clone();
-    for name in about.values("translator") {
-        let lower = name.to_lowercase();
-        if !names.iter().any(|known| known.to_lowercase().starts_with(&lower)) {
-            names.push(name.to_string());
+    let given = details.translators.iter().map(String::as_str);
+    let mut names: Vec<String> = Vec::new();
+    for name in given.chain(about.values("translator")) {
+        let words = name_words(name);
+        let is_within =
+            |known: &String| words.iter().all(|word| name_words(known).contains(word));
+        if words.is_empty() || names.iter().any(is_within) {
+            continue;
         }
+        names.retain(|known| !name_words(known).iter().all(|word| words.contains(word)));
+        names.push(name.to_string());
     }
     names
+}
+
+fn name_words(name: &str) -> Vec<String> {
+    let name = name.to_lowercase().replace([',', '.'], " ");
+    name.split_whitespace().map(str::to_string).collect()
 }
 
 fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
@@ -1908,4 +1918,33 @@ fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
         }
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_translator_is_listed_once_however_written() {
+        let mut details = Details::default();
+        details.translators =
+            vec!["Maude, Ida".into(), "Per Lund".into(), "Ida Maude".into()];
+        let fact = |value: &str| facts::Fact {
+            field: "translator".into(),
+            value: value.into(),
+            detail: String::new(),
+            sites: 1,
+        };
+        let row = facts::Row {
+            site: "isfdb".into(),
+            kind: FactKind::Book,
+            id: "1".into(),
+            url: String::new(),
+            target: (FactKind::Book, 1),
+            fetched: 0,
+            facts: vec![fact("Ida"), fact("Per Lund"), fact("Aro Vale")],
+        };
+        let about = About::of_work(&[row], [].iter());
+        assert_eq!(translators(&details, &about), ["Maude, Ida", "Per Lund", "Aro Vale"]);
+    }
 }
