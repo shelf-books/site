@@ -270,6 +270,11 @@ fn values(
         }
     };
     found.retain(|edit| !edit.value.is_empty());
+    found.extend(
+        about
+            .sources()
+            .map(|(site, url)| Edit { detail: site.into(), ..value("link", url) }),
+    );
     let own = [SERIES, AUTHOR];
     let has_facts =
         |field: &&str| !is_written(target.kind, field) && !own.contains(field);

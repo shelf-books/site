@@ -385,6 +385,8 @@ pub struct Page {
 pub struct Works {
     pub results: Vec<Book>,
     pub missing: Vec<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub invalid: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -991,19 +993,22 @@ impl Snapshot {
             AuthorRef { id: self.author_number(index), name: name.to_string() }
         });
         let cover_path = self.cover_path(edition);
+        let id = self.id(edition);
+        let edited = self.edited(Kind::Work, id, "first_published", "");
+        let year = edited.and_then(|year| year.parse().ok());
         Book {
-            id: self.id(edition),
+            id,
             language: self.code(edition).to_string(),
             title: card.title.to_string(),
             subtitle: filled(card.subtitle),
             authors: authors.collect(),
-            year: known_number(edition.year.into()),
+            year: year.or(known_number(edition.year.into())),
             cover: cover_path.is_some(),
             stats: (edition.readers > 0).then(|| Stats {
                 readers: edition.readers,
                 ratings: edition.ratings,
                 rating: (edition.ratings > 0).then(|| edition.rating()),
-                editions: edition.editions.into(),
+                editions: edition.editions().into(),
             }),
             cover_path,
         }
@@ -1137,13 +1142,16 @@ impl Snapshot {
     }
 
     pub fn work_about(&self, id: u32) -> About {
-        let crawled = About::of_work(&self.crawled(FactKind::Book, id));
-        crawled.edited(WORK, self.edits(Kind::Work, id))
+        let edits = || self.edits(Kind::Work, id);
+        About::of_work(&self.crawled(FactKind::Book, id), edits()).edited(WORK, edits())
     }
 
     pub fn author_about(&self, number: u32) -> About {
-        let crawled = About::of_author(&self.crawled(FactKind::Author, number));
-        crawled.edited(AUTHOR, self.edits(Kind::Author, number))
+        let edits = || self.edits(Kind::Author, number);
+        let index = self.books.author_of_number(number);
+        let born = index.and_then(|index| known_number(self.books.author(index).born));
+        let crawled = self.crawled(FactKind::Author, number);
+        About::of_author(&crawled, born, edits()).edited(AUTHOR, edits())
     }
 
     pub fn details(&self, number: u32) -> Details {
@@ -1471,10 +1479,14 @@ impl Snapshot {
         Ok(authors.chain(books).collect())
     }
 
-    pub fn works(&self, ids: &[u32], options: Options) -> Answer<Works> {
+    pub fn works(&self, ids: &[&str], options: Options) -> Answer<Works> {
         let language = self.wanted_language(&options)?;
         let mut works = Works::default();
-        for &id in ids {
+        for &given in ids {
+            let Ok(id) = given.trim().parse() else {
+                works.invalid.push(given.to_string());
+                continue;
+            };
             match self.books.group(id) {
                 Some(group) => {
                     works.results.push(self.book(self.books.shown(group, language)))

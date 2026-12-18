@@ -3103,6 +3103,13 @@
               "type": "integer"
             },
             "description": "Unknown ids"
+          },
+          "invalid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Given ids that are not numbers, left out when there are none"
           }
         },
         "description": "The books asked for"

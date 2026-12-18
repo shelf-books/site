@@ -136,7 +136,9 @@ fn answers_are_those_of_the_old_api() {
         ["9780747532699", "0747532699", "978-0-7475-3269-8", "9783453317178", "x"];
     same("isbns", json(new.isbns(&isbns)), json(old.isbns(&isbns)), &mut differences);
     let ids = [893414, 82563, 7];
-    let found = new.works(&ids, Options::default()).map(json).ok();
+    let given = ids.map(|id| id.to_string());
+    let given: Vec<&str> = given.iter().map(String::as_str).collect();
+    let found = new.works(&given, Options::default()).map(json).ok();
     same(
         "works",
         json(found),
@@ -522,6 +524,7 @@ fn edited_facts_and_editions_reach_the_work() {
         edit(WORK, "setting_place", "Harbour Lane"),
         edit(WORK, "original_language", "fr"),
         edit(WORK, "page_count", "313"),
+        edit(WORK, "first_published", "1931"),
         Edit { detail: "illustrator".into(), ..edit(WORK, "contributor", "Ida Lund") },
         Edit { edition: "9780000000033".into(), ..edit(EDITION, "pages", "212") },
         Edit { edition: "9780000000033".into(), ..edit(EDITION, "narrator", "Per Holm") },
@@ -532,6 +535,7 @@ fn edited_facts_and_editions_reach_the_work() {
     assert_eq!(work.settings, ["Harbour Lane"]);
     assert_eq!(work.original_language.as_deref(), Some("fr"));
     assert_eq!(work.pages, Some(313));
+    assert_eq!(work.book.year, Some(1931), "lists and search show the edited year");
     assert!(work.contributors.iter().any(|known| known.name == "Ida Lund"));
     let isbn = Some("9780000000033".to_string());
     let edition =
@@ -598,4 +602,11 @@ async fn facts_are_listed_per_site_and_found_by_site_ids() {
     assert_eq!(missing.status, 400);
     assert_eq!(missing.json()["error"]["message"], "id is required");
     assert_eq!(get("/api/v1/facts/books/10").await.status, 404);
+}
+
+#[tokio::test]
+async fn one_bad_id_leaves_the_other_books_found() {
+    let found = get("/api/v1/works?ids=10,abc").await.json();
+    assert_eq!(found["results"][0]["id"], 10, "{found}");
+    assert_eq!(found["invalid"], serde_json::json!(["abc"]));
 }

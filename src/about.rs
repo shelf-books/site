@@ -1,5 +1,5 @@
 use crate::data::Edit;
-use crate::edits::{fields, is_single};
+use crate::edits::{AUTHOR, WORK, fields, is_single};
 use facts::{Kind, Row};
 
 const MAX_PER_FIELD: usize = 10;
@@ -67,20 +67,31 @@ pub struct Fact {
 #[derive(Default)]
 pub struct About {
     facts: Vec<Fact>,
+    sources: Vec<(String, String)>,
 }
 
 impl About {
-    pub fn of_work(rows: &[Row]) -> About {
-        About::new(rows, Kind::Book, &WORK_FIELDS)
+    pub fn of_work<'a>(rows: &[Row], edits: impl Iterator<Item = &'a Edit>) -> About {
+        let rows = attached(rows, Kind::Book, edits);
+        About::new(&rows, WORK, &WORK_FIELDS)
     }
 
-    pub fn of_author(rows: &[Row]) -> About {
-        About::new(rows, Kind::Author, &AUTHOR_FIELDS)
+    pub fn of_author<'a>(
+        rows: &[Row],
+        born: Option<i32>,
+        edits: impl Iterator<Item = &'a Edit>,
+    ) -> About {
+        let rows = attached(rows, Kind::Author, edits);
+        let born =
+            born.or_else(|| most_common(rows.iter().filter_map(|row| born_in(row))));
+        let rows: Vec<&Row> =
+            rows.into_iter().filter(|row| is_born_in(row, born)).collect();
+        About::new(&rows, AUTHOR, &AUTHOR_FIELDS)
     }
 
-    fn new(rows: &[Row], kind: Kind, fields: &[(&str, &'static str)]) -> About {
+    fn new(rows: &[&Row], kind: &str, fields: &[(&str, &'static str)]) -> About {
         let mut facts: Vec<Fact> = Vec::new();
-        for row in rows.iter().filter(|row| row.kind == kind) {
+        for row in rows {
             let found = row.facts.iter().filter_map(|fact| {
                 let (_, field) = fields.iter().find(|(name, _)| *name == fact.field)?;
                 let is_russian = row.site == RUSSIAN_LABELS && LABELLED.contains(field);
@@ -104,9 +115,12 @@ impl About {
         let mut counted: Vec<&'static str> = Vec::new();
         facts.retain(|fact| {
             counted.push(fact.field);
-            counted.iter().filter(|field| **field == fact.field).count() <= MAX_PER_FIELD
+            let most = if is_single(kind, fact.field) { 1 } else { MAX_PER_FIELD };
+            counted.iter().filter(|field| **field == fact.field).count() <= most
         });
-        About { facts }
+        let sources = rows.iter().filter(|row| is_address(&row.url));
+        let sources = sources.map(|row| (row.site.clone(), row.url.clone())).collect();
+        About { facts, sources }
     }
 
     pub fn edited<'a>(
@@ -117,7 +131,8 @@ impl About {
         let mut added: Vec<Fact> = Vec::new();
         for edit in edits {
             if edit.removed {
-                self.facts.retain(|fact| !is_removed_by(fact, edit));
+                let is_field = is_single(kind, &edit.field);
+                self.facts.retain(|fact| !is_removed_by(fact, edit, is_field));
                 continue;
             }
             let Some(field) = fields(kind).find(|field| *field == edit.field) else {
@@ -142,7 +157,7 @@ impl About {
             self.facts.retain(|known| !is_replaced(known));
         }
         added.append(&mut self.facts);
-        About { facts: added }
+        About { facts: added, sources: self.sources }
     }
 
     pub fn all(&self, field: &str) -> impl Iterator<Item = &Fact> {
@@ -169,6 +184,10 @@ impl About {
         self.all("link").map(|fact| (fact.detail.as_str(), fact.value.as_str()))
     }
 
+    pub fn sources(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.sources.iter().map(|(site, url)| (site.as_str(), url.as_str()))
+    }
+
     pub fn occupations(&self) -> Vec<String> {
         let mut found: Vec<String> = Vec::new();
         for text in self
@@ -187,8 +206,38 @@ impl About {
     }
 }
 
-fn is_removed_by(fact: &Fact, edit: &Edit) -> bool {
-    let is_value = edit.value.is_empty() || fact.value.eq_ignore_ascii_case(&edit.value);
+fn attached<'a, 'b>(
+    rows: &'a [Row],
+    kind: Kind,
+    edits: impl Iterator<Item = &'b Edit>,
+) -> Vec<&'a Row> {
+    let detached: Vec<&str> = edits
+        .filter(|edit| edit.removed && edit.field == "link")
+        .map(|edit| edit.value.trim())
+        .collect();
+    let is_attached =
+        |row: &&Row| row.kind == kind && !detached.contains(&row.url.as_str());
+    rows.iter().filter(is_attached).collect()
+}
+
+fn born_in(row: &Row) -> Option<i32> {
+    row.facts.iter().find(|fact| fact.field == "born").and_then(|fact| year(&fact.value))
+}
+
+fn is_born_in(row: &Row, wanted: Option<i32>) -> bool {
+    let (Some(year), Some(wanted)) = (born_in(row), wanted) else { return true };
+    year == wanted
+}
+
+fn most_common(years: impl Iterator<Item = i32>) -> Option<i32> {
+    let years: Vec<i32> = years.collect();
+    let count = |year: &i32| years.iter().filter(|other| *other == year).count();
+    years.iter().copied().max_by_key(count)
+}
+
+fn is_removed_by(fact: &Fact, edit: &Edit, is_field: bool) -> bool {
+    let is_value =
+        is_field || edit.value.is_empty() || fact.value.eq_ignore_ascii_case(&edit.value);
     fact.field == edit.field && is_value
 }
 
@@ -279,7 +328,7 @@ mod tests {
                 &[("genre", "Fantasy", "", 2), ("first_published", "1965-08-01", "", 2)],
             ),
         ];
-        let about = About::of_work(&rows);
+        let about = About::of_work(&rows, [].iter());
         assert_eq!(about.values("tag"), ["Fantasy"]);
         let award = about.first("award").unwrap();
         assert_eq!((award.detail.as_str(), award.year), ("won", Some(1966)));
@@ -295,9 +344,78 @@ mod tests {
             row("wikidata", &[("website", "https://orchards.example/", "", 1)]);
         series.kind = Kind::Series;
         let book = row("isfdb", &[("award", "Hearth Award", "won 1990", 1)]);
-        let about = About::of_work(&[author, series, book]);
+        let about = About::of_work(&[author, series, book], [].iter());
         assert_eq!(about.values("award"), ["Hearth Award"]);
         assert_eq!(about.links().count(), 0);
+    }
+
+    fn person(site: &str, born: &str, died: &str) -> Row {
+        let mut person = row(site, &[("born", born, "", 1), ("died", died, "", 1)]);
+        person.kind = Kind::Author;
+        person.url = format!("https://{site}.example/{born}");
+        person
+    }
+
+    #[test]
+    fn records_of_someone_born_in_another_year_stay_off_an_author() {
+        let rows = [
+            person("wikidata", "1931-02-03", "2020-05-06"),
+            person("fantlab", "1952-07-08", ""),
+            person("goodreads", "1952-07-08", ""),
+        ];
+        let known = About::of_author(&rows, Some(1952), [].iter());
+        assert_eq!(
+            (known.value("born"), known.value("died")),
+            (Some("1952-07-08"), None)
+        );
+        let guessed = About::of_author(&rows, None, [].iter());
+        assert_eq!(guessed.value("died"), None, "most records agree on 1952");
+        assert_eq!(guessed.sources().count(), 2);
+    }
+
+    #[test]
+    fn a_single_field_shows_one_value() {
+        let rows = [person("fantlab", "1952-07-08", ""), person("wikidata", "1952", "")];
+        let about = About::of_author(&rows, None, [].iter());
+        assert_eq!(about.all("born").count(), 1);
+    }
+
+    #[test]
+    fn removing_the_link_of_a_record_detaches_it() {
+        let rows = [person("wikidata", "1931-02-03", "2020-05-06")];
+        let removal = Edit {
+            field: "link".into(),
+            value: rows[0].url.clone(),
+            removed: true,
+            ..Edit::default()
+        };
+        let about = About::of_author(&rows, None, [removal].iter());
+        assert_eq!((about.value("died"), about.sources().count()), (None, 0));
+    }
+
+    #[test]
+    fn removing_a_single_value_uncovers_no_other() {
+        let mut first = person("isfdb", "1952", "");
+        first.facts.push(Said {
+            field: "deathplace".into(),
+            value: "Old Harbour".into(),
+            detail: String::new(),
+            sites: 2,
+        });
+        let mut second = person("wikidata", "1952", "");
+        second.facts[0].value = "1952-01-01".into();
+        let cliffside =
+            Said { value: "Cliffside".into(), sites: 1, ..first.facts[2].clone() };
+        second.facts.push(cliffside);
+        let removal = Edit {
+            field: "deathplace".into(),
+            value: "Old Harbour".into(),
+            removed: true,
+            ..Edit::default()
+        };
+        let about = About::of_author(&[first, second], None, [].iter());
+        assert_eq!(about.value("deathplace"), Some("Old Harbour"));
+        assert_eq!(about.edited(AUTHOR, [removal].iter()).value("deathplace"), None);
     }
 
     #[test]
@@ -306,7 +424,7 @@ mod tests {
             "wikidata",
             &[("website", "javascript:x", "", 1), ("website", "https://a.org/", "", 1)],
         )];
-        let about = About::of_work(&rows);
+        let about = About::of_work(&rows, [].iter());
         assert_eq!(about.links().collect::<Vec<_>>(), [("Website", "https://a.org/")]);
     }
 }

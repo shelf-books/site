@@ -308,7 +308,7 @@ async fn suggest(Extension(data): Loaded, Query(given): Given) -> Answer {
 }
 
 async fn works(Extension(data): Loaded, Query(given): Given) -> Answer {
-    body(data.works(&given.ids()?, given.options(MAX_LIMIT)?)?)
+    body(data.works(&listed("ids", &given.ids)?, given.options(MAX_LIMIT)?)?)
 }
 
 async fn work(
