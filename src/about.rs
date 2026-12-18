@@ -266,14 +266,9 @@ fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fa
         }
         "original_language" if value.len() != 2 => return None,
         "award" | "title_translation" => {
-            let (note, when) = detail.rsplit_once(' ').unwrap_or((detail, ""));
-            let (note, when) = match year(when) {
-                Some(found) => (note, Some(found)),
-                None => (detail, year(detail)),
-            };
-            fact.detail =
-                note.split(' ').next().filter(|_| when.is_some()).unwrap_or(note).into();
-            fact.year = when;
+            let (note, rest) = detail.split_once(' ').unwrap_or((detail, ""));
+            fact.year = year(rest.split(' ').next().unwrap_or_default());
+            fact.detail = if fact.year.is_some() { note } else { detail }.into();
         }
         "link" => {
             is_address(value).then_some(())?;
@@ -433,6 +428,17 @@ mod tests {
             Edit { value: "New Harbour".into(), removed: false, ..removal.clone() };
         let about = about().edited(AUTHOR, [removal, corrected].iter());
         assert_eq!(about.value("deathplace"), Some("New Harbour"), "a correction shows");
+    }
+
+    #[test]
+    fn awards_with_a_category_keep_their_year() {
+        let facts = [
+            ("award", "Lantern Prize", "won 1988 Best Novel", 1),
+            ("award", "Harbour List", "won", 1),
+        ];
+        let about = About::of_work(&[row("isfdb", &facts)], [].iter());
+        let awards = about.all("award").map(|fact| (fact.detail.as_str(), fact.year));
+        assert_eq!(awards.collect::<Vec<_>>(), [("won", Some(1988)), ("won", None)]);
     }
 
     #[test]
