@@ -117,8 +117,8 @@ struct Crawled {
     #[schemars(description = "Only this site, like goodreads, hardcover, wikidata, \
         fantlab or isfdb")]
     site: Option<String>,
-    #[schemars(description = "The site's own id, to find which catalogue entry it is; \
-        needs site")]
+    #[schemars(description = "The site's own id, like Q313649 for wikidata, to find \
+        every catalogue entry it is attached to; needs site")]
     site_id: Option<String>,
 }
 
@@ -263,8 +263,10 @@ impl Tools {
 
     #[tool(
         description = "What book websites state about a book, author or series, site by \
-            site with their ids, addresses and how many sites agree on each fact; or \
-            which catalogue entry a site's own id belongs to",
+            site with their ids, addresses and how many sites agree on each fact. With \
+            site and site_id instead of id it finds every catalogue entry that record is \
+            attached to, like all authors linked to wikidata Q313649: more than one \
+            usually means a wrong merge",
         annotations(title = "Facts from book websites", read_only_hint = true)
     )]
     async fn crawled_facts(
