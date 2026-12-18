@@ -423,6 +423,10 @@ const MOST_READ: usize = 25_000;
 const COUNTED: usize = 1 << 15;
 const LAST_YEAR: u16 = COVERED - 1;
 const SIMILARITY: f32 = 0.85;
+const NON_LATIN: [&str; 14] =
+    ["ru", "uk", "bg", "be", "sr", "el", "zh", "ja", "ko", "hi", "te", "ar", "he", "fa"];
+const ENGLISH_WORDS: [&str; 12] =
+    ["the", "and", "of", "was", "is", "in", "his", "her", "he", "she", "to", "a"];
 const SHARED_CATEGORIES: [&str; 2] = ["form", "genre"];
 const MIN_SIMILARITY: f32 = 0.2;
 const RANK_DAMPING: f64 = 10.0;
@@ -1204,7 +1208,7 @@ impl Snapshot {
             Some((_, bio)) => (bio.as_str(), true),
             None => (person.bio.as_str(), false),
         };
-        let bio = bio.replace("**", "");
+        let bio = in_language(bio, code).replace("**", "");
         match self.removes(Kind::Author, number, "bio", code, &bio) {
             true => (String::new(), false),
             false => (bio, is_translated),
@@ -1898,6 +1902,38 @@ fn translators(details: &Details, about: &About) -> Vec<String> {
     names
 }
 
+fn in_language<'a>(bio: &'a str, code: &str) -> &'a str {
+    let parts = bio.split("----").map(|part| part.trim_matches(['-', ' ', '\n']));
+    let parts: Vec<&str> = parts.filter(|part| !part.is_empty()).collect();
+    let score = |part: &&str| {
+        let latin = latin_share(part);
+        let fits = match code {
+            "en" => english_share(part),
+            _ if NON_LATIN.contains(&code) => 1.0 - latin,
+            _ => latin,
+        };
+        (fits * 1000.0) as u32
+    };
+    match parts.len() {
+        0 | 1 => bio,
+        _ => parts.into_iter().max_by_key(score).unwrap_or(bio),
+    }
+}
+
+fn latin_share(text: &str) -> f32 {
+    let letters = text.chars().filter(|letter| letter.is_alphabetic());
+    let (latin, all) = letters.fold((0, 0), |(latin, all), letter| {
+        (latin + usize::from(u32::from(letter) < 0x250), all + 1)
+    });
+    latin as f32 / all.max(1) as f32
+}
+
+fn english_share(text: &str) -> f32 {
+    let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+    let english = words.iter().filter(|word| ENGLISH_WORDS.contains(&word.as_str()));
+    english.count() as f32 / words.len().max(1) as f32
+}
+
 fn name_words(name: &str) -> Vec<String> {
     let name = name.to_lowercase().replace([',', '.'], " ");
     name.split_whitespace().map(str::to_string).collect()
@@ -1923,6 +1959,18 @@ fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bio_in_several_languages_shows_the_wanted_part() {
+        let russian =
+            "Ида Мауде – писательница. ---------- Ida Maude was a writer of the sea.";
+        assert_eq!(in_language(russian, "en"), "Ida Maude was a writer of the sea.");
+        assert_eq!(in_language(russian, "ru"), "Ида Мауде – писательница.");
+        let german =
+            "Ida Maude war eine Schriftstellerin.\n----------\nIda Maude was a writer.";
+        assert_eq!(in_language(german, "en"), "Ida Maude was a writer.");
+        assert_eq!(in_language("Ida Maude - a writer", "en"), "Ida Maude - a writer");
+    }
 
     #[test]
     fn a_translator_is_listed_once_however_written() {
