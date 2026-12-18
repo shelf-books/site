@@ -422,7 +422,7 @@ async fn agents_read_pages_and_suggest_edits_over_mcp() {
     let call = |tool, arguments| crate::tests::call_tool(router.clone(), tool, arguments);
 
     let page =
-        call("get_page", json!({ "kind": "work", "id": 12, "language": "en" })).await;
+        call("get_page", json!({ "kind": "work", "id": "12", "language": "en" })).await;
     assert_eq!(page["structuredContent"]["id"], 12, "{page}");
 
     let edit = json!({

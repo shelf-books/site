@@ -126,7 +126,7 @@ struct Page {
     #[schemars(description = "work, author, series or new")]
     kind: String,
     #[schemars(description = "Id of the book, author or series")]
-    id: u32,
+    id: String,
     #[schemars(
         description = "Language code of the page, like 'en'; its first if left out"
     )]
@@ -282,8 +282,11 @@ impl Tools {
         annotations(title = "Read a page for editing", read_only_hint = true)
     )]
     async fn get_page(&self, Parameters(page): Parameters<Page>) -> CallToolResult {
+        let Ok(id) = page.id.parse() else {
+            return failed("The id is a number, like \"12\".");
+        };
         let language = page.language.unwrap_or_default();
-        result(self.edits.page(&page.kind, page.id, &language)).await
+        result(self.edits.page(&page.kind, id, &language)).await
     }
 
     #[tool(
