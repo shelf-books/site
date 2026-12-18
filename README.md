@@ -120,6 +120,7 @@ two decoded at once. Sources without a cover are asked again after 30 days, fail
 after 15 minutes. Accepted images replace those of the catalogue for an hour at the browser
 and a week at Cloudflare.
 
-`src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` on a data
-swap, and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
+`src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` when a new
+catalogue or a new build of the site is served (noted in `purged`, so a restart or a new
+crawl purges nothing), and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
 after an edit. Pages and covers carry these tags in `Cache-Tag`.

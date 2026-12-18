@@ -28,7 +28,7 @@ pub fn keep_edits_current(edits: Arc<Edits>) {
             if let Err(error) = edits.set_catalogue(catalogue).await {
                 eprintln!("cannot compact the edits: {error}");
             }
-            crate::purge::tags(&[crate::purge::CATALOGUE.into()]).await;
+            crate::purge::pages_of(&loaded().books.release).await;
         }
     });
 }
