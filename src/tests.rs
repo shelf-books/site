@@ -633,3 +633,16 @@ async fn series_facts_stay_off_a_single_volume() {
     assert_eq!(awards, ["Later Prize"], "an award before the book is the series'");
     assert_eq!(work["original_title"], Value::Null, "the series name is no title");
 }
+
+#[tokio::test]
+async fn search_follows_the_asked_sort() {
+    let titles = |answer: Value| -> Vec<String> {
+        let results = answer["results"].as_array().expect("results").iter();
+        let titles = results.filter_map(|book| book["title"].as_str());
+        titles.map(str::to_lowercase).collect()
+    };
+    let found = titles(get("/api/v1/search?q=harry&limit=50").await.json());
+    let sorted = titles(get("/api/v1/search?q=harry&sort=title&limit=50").await.json());
+    assert!(sorted.len() > 1 && sorted.is_sorted(), "{sorted:?}");
+    assert!(!found.is_sorted(), "relevance order differs, so the sort was applied");
+}

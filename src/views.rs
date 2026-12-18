@@ -1447,6 +1447,14 @@ impl Snapshot {
         if query.is_empty() {
             return Ok(self.page(self.browse(&filter), paging));
         }
+        if !matches!(options.sort, None | Some(Sort::Popular)) {
+            let mut found =
+                self.found(query, MAX_BOOKS, |edition| self.accepts(&filter, edition));
+            self.sort(&mut found, options.sort);
+            let added = self.found_added(query, |book| self.accepts_added(&filter, book));
+            let added = added.into_iter().flatten();
+            return Ok(self.page(found.into_iter().chain(added), paging));
+        }
         let wanted = paging.0.saturating_add(paging.1).saturating_add(1).min(MAX_BOOKS);
         let found = self.found_with_added(
             query,
