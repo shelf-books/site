@@ -1,4 +1,4 @@
-use crate::{data, data::Snapshot, pages::not_found};
+use crate::{data, data::Snapshot, pages::not_found, purge};
 use axum::{
     extract::Path,
     http::header,
@@ -11,6 +11,7 @@ const ENTRIES_PER_FILE: usize = 15_000;
 const BOOKS_PER_LANGUAGE: usize = 900_000;
 const PAGES: [&str; 4] = ["/", "/api", "/docs", "/lost-books"];
 const CACHE: &str = "public, max-age=600, s-maxage=86400";
+const WRITTEN: &str = "written";
 const CHECK_INTERVAL: Duration = Duration::from_secs(60);
 
 struct Entry {
@@ -30,8 +31,9 @@ pub fn keep_written() {
                 && snapshot.books.release != written
             {
                 written = snapshot.books.release.clone();
-                let task =
-                    tokio::task::spawn_blocking(move || write(&snapshot, &directory()));
+                let task = tokio::task::spawn_blocking(move || {
+                    write_once(&snapshot, &directory())
+                });
                 if let Ok(Err(error)) = task.await {
                     eprintln!("cannot write the sitemaps: {error}");
                 }
@@ -59,6 +61,16 @@ async fn xml(file: PathBuf) -> Response {
         (header::CACHE_CONTROL, CACHE),
     ];
     (headers, content).into_response()
+}
+
+fn write_once(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()> {
+    let note = directory.join(WRITTEN);
+    let served = purge::served(&snapshot.books.release);
+    if purge::is_noted(&note, &served) {
+        return Ok(());
+    }
+    write(snapshot, directory)?;
+    fs::write(note, served)
 }
 
 pub fn write(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()> {

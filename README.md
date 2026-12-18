@@ -116,11 +116,15 @@ existing log.
 
 Covers and author photos are fetched, trimmed and encoded to AVIF on the first request,
 kept on disk and served as immutable (`src/covers.rs`). At most two images are encoded and
-two decoded at once. Sources without a cover are asked again after 30 days, failing ones
-after 15 minutes. Accepted images replace those of the catalogue for an hour at the browser
+two decoded at once. A cover that takes longer than 150 ms is answered with 503 and
+`Retry-After`, finished in the background and asked for once more by the page
+(`static/covers.js`). The covers of the 20,000 most read books of every language are
+prepared ahead, about one per second. Sources without a cover are asked again after 30 days,
+failing ones after 15 minutes. Accepted images replace those of the catalogue for an hour at the browser
 and a week at Cloudflare.
 
 `src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` when a new
-catalogue or a new build of the site is served (noted in `purged`, so a restart or a new
-crawl purges nothing), and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
+catalogue is served or the code, templates or assets that make the pages changed
+(`PAGES_HASH` in `build.rs`; noted in `purged`, so a restart, a new crawl or any other build
+purges nothing, and the sitemaps note the same in `sitemaps/written`), and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
 after an edit. Pages and covers carry these tags in `Cache-Tag`.

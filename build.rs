@@ -1,10 +1,28 @@
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, env, fmt::Write as _, fs, io::Write as _, path::Path};
+use std::{
+    collections::BTreeMap,
+    env,
+    fmt::Write as _,
+    fs,
+    io::Write as _,
+    path::{Path, PathBuf},
+};
 
+const PAGES: [&str; 8] = [
+    "Cargo.toml",
+    "src/about.rs",
+    "src/pages",
+    "src/pages.rs",
+    "src/sitemap.rs",
+    "src/views.rs",
+    "static",
+    "templates",
+];
 const COMPRESSED: [&str; 3] = ["css", "js", "svg"];
 
 fn main() {
-    println!("cargo::rerun-if-changed=static");
+    println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rustc-env=PAGES_HASH={}", pages_hash());
     let output = Path::new(&env::var("OUT_DIR").unwrap()).join("assets");
     fs::create_dir_all(&output).unwrap();
 
@@ -48,6 +66,31 @@ fn main() {
     fs::write(output.join("assets.rs"), code + &constants).unwrap();
 }
 
+/// Changes when the pages can look different, so that only then they are purged.
+fn pages_hash() -> String {
+    let mut hash = Sha256::new();
+    for path in PAGES {
+        println!("cargo::rerun-if-changed={path}");
+        let path = Path::new(path);
+        let mut files = vec![path.to_path_buf()];
+        if path.is_dir() {
+            let entries = fs::read_dir(path).unwrap();
+            files = entries.map(|entry| entry.unwrap().path()).collect();
+            files.sort();
+        }
+        let shown = |file: &&PathBuf| file.is_file() && !file.ends_with("tests.rs");
+        for file in files.iter().filter(shown) {
+            hash.update(file.to_str().unwrap());
+            hash.update(fs::read(file).unwrap());
+        }
+    }
+    hex(&hash.finalize()[..8])
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn hashed_names(sources: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, String> {
     let mut names: BTreeMap<String, String> =
         sources.keys().map(|name| (name.clone(), name.clone())).collect();
@@ -56,8 +99,7 @@ fn hashed_names(sources: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, String>
             .iter()
             .map(|(name, source)| {
                 let hash = Sha256::digest(rewritten(name, source, &names));
-                let hash: String =
-                    hash[..6].iter().map(|byte| format!("{byte:02x}")).collect();
+                let hash = hex(&hash[..6]);
                 let (stem, extension) = name.split_once('.').unwrap();
                 (name.clone(), format!("{stem}.{hash}.{extension}"))
             })

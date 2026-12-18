@@ -6,7 +6,7 @@ mod lists;
 mod tests;
 
 use crate::{
-    api::CACHE_TAG,
+    api::{CACHE_TAG, versioned},
     covers::Covers,
     data::{self, Snapshot},
     edits::Edits,
@@ -46,7 +46,7 @@ pub const SITE: &str = "https://shlf.bid";
 type Loaded = Extension<Arc<Snapshot>>;
 
 pub struct Site {
-    covers: Covers,
+    covers: Arc<Covers>,
     edits: Arc<Edits>,
 }
 
@@ -72,7 +72,9 @@ fixed_pages! {
 
 pub fn router(edits: Arc<Edits>) -> Router {
     let covers = env::var("COVERS_DIR").unwrap_or_else(|_| "covers".into());
-    let site = Arc::new(Site { covers: Covers::new(covers.into()), edits });
+    let covers = Arc::new(Covers::new(covers.into()));
+    tokio::spawn(book::prepare_covers(covers.clone()));
+    let site = Arc::new(Site { covers, edits });
     let catalogue = Router::new()
         .route("/search", get(lists::search))
         .route("/book/{*path}", get(book::book_or_cover))
@@ -127,13 +129,7 @@ async fn prepare(mut request: Request, next: Next) -> Response {
         let message = "The catalogue is loading, try again in a minute.";
         return (StatusCode::SERVICE_UNAVAILABLE, message).into_response();
     };
-    let version = format!("W/\"{:x}\"", snapshot.version);
-    let known = request.headers().get(header::IF_NONE_MATCH);
-    let known = known.and_then(|known| known.to_str().ok()).unwrap_or_default();
-    if known.split(',').any(|known| known.trim() == version) {
-        let etag = [(header::ETAG, version)];
-        return cached((StatusCode::NOT_MODIFIED, etag).into_response());
-    }
+    let known = request.headers().get(header::IF_NONE_MATCH).cloned();
     request.extensions_mut().insert(snapshot);
     let mut response = next.run(request).await;
     let status = response.status();
@@ -144,11 +140,8 @@ async fn prepare(mut request: Request, next: Next) -> Response {
     if headers.contains_key(header::CACHE_CONTROL) || status.is_client_error() {
         return response;
     }
-    if status == StatusCode::OK {
-        let version = HeaderValue::from_str(&version).expect("version is a header");
-        headers.insert(header::ETAG, version);
-    }
-    cached(response)
+    let response = cached(response);
+    if status == StatusCode::OK { versioned(known, response).await } else { response }
 }
 
 async fn one_address(request: Request, next: Next) -> Response {

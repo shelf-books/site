@@ -31,7 +31,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, RwLock,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -121,7 +121,6 @@ pub struct Edits {
     store: Mutex<Store>,
     overlay: RwLock<Arc<Overlay>>,
     catalogue: RwLock<Option<Arc<dyn Catalogue>>>,
-    version: AtomicU64,
     is_exported: AtomicBool,
     pub changed: Notify,
 }
@@ -221,7 +220,7 @@ pub fn undo(directory: &Path, name: &str) -> io::Result<usize> {
 impl Edits {
     pub fn open(settings: Settings) -> io::Result<Arc<Edits>> {
         let store = Store::open(&settings.directory)?;
-        let overlay = Arc::new(store.overlay(1));
+        let overlay = Arc::new(store.overlay());
         Ok(Arc::new(Edits {
             directory: settings.directory,
             export: settings.export,
@@ -231,7 +230,6 @@ impl Edits {
             store: Mutex::new(store),
             overlay: RwLock::new(overlay),
             catalogue: RwLock::default(),
-            version: AtomicU64::new(1),
             is_exported: AtomicBool::new(false),
             changed: Notify::new(),
         }))
@@ -278,8 +276,7 @@ impl Edits {
     }
 
     fn refresh(&self, store: &Store) {
-        let version = self.version.fetch_add(1, Ordering::Relaxed) + 1;
-        let overlay = Arc::new(store.overlay(version));
+        let overlay = Arc::new(store.overlay());
         *self.overlay.write().unwrap_or_else(|error| error.into_inner()) = overlay;
         self.is_exported.store(false, Ordering::Relaxed);
         self.changed.notify_one();

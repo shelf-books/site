@@ -1,6 +1,5 @@
 use reqwest::Client;
 use serde_json::json;
-use sha2::{Digest, Sha256};
 use std::{env, fs, path::Path, sync::LazyLock, time::Duration};
 
 pub const CATALOGUE: &str = "shlf-catalogue";
@@ -13,14 +12,15 @@ static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     client.build().expect("client is valid")
 });
 
-static BUILD: LazyLock<String> = LazyLock::new(|| {
-    let program = fs::read("/proc/self/exe").expect("the program is readable");
-    crate::edits::hex(&Sha256::digest(program)[..8])
-});
+/// What the pages are made of: the code and templates that write them, see `build.rs`,
+/// and the catalogue.
+pub fn served(release: &str) -> String {
+    format!("{} {release}", env!("PAGES_HASH"))
+}
 
 pub async fn pages_of(release: &str) {
-    let served = format!("{} {release}", *BUILD);
-    if is_purged(Path::new(PURGED), &served) {
+    let served = served(release);
+    if is_noted(Path::new(PURGED), &served) {
         return;
     }
     tokio::time::sleep(SWITCH_DELAY).await;
@@ -32,7 +32,7 @@ pub async fn pages_of(release: &str) {
     }
 }
 
-fn is_purged(file: &Path, served: &str) -> bool {
+pub fn is_noted(file: &Path, served: &str) -> bool {
     fs::read_to_string(file).is_ok_and(|known| known == served)
 }
 
@@ -64,13 +64,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pages_are_purged_once_for_a_build_and_release() {
+    fn pages_are_noted_once_for_their_code_and_release() {
         let file = env::temp_dir().join(format!("site-purged-{}", std::process::id()));
-        assert!(!is_purged(&file, "a1 release-1"));
+        assert!(!is_noted(&file, "a1 release-1"));
         fs::write(&file, "a1 release-1").expect("note");
-        assert!(is_purged(&file, "a1 release-1"));
-        assert!(!is_purged(&file, "b2 release-1"), "a new build");
-        assert!(!is_purged(&file, "a1 release-2"), "a new catalogue");
+        assert!(is_noted(&file, "a1 release-1"));
+        assert!(!is_noted(&file, "b2 release-1"), "new pages");
+        assert!(!is_noted(&file, "a1 release-2"), "a new catalogue");
         fs::remove_file(file).ok();
     }
 }

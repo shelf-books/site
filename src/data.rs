@@ -1,8 +1,8 @@
 use arc_swap::ArcSwapOption;
 use books::{Books, Mapping};
 use serde::Deserialize;
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::fs::File;
+use std::io::{self, Read};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(30);
 const MANIFEST: &str = "manifest.json";
+const READ_BYTES: usize = 1 << 20;
 const SUSPECTS: &str = "suspects.jsonl";
 
 pub use facts::Kind as FactKind;
@@ -60,10 +61,6 @@ pub trait Overlay: Send + Sync {
         None
     }
 
-    fn version(&self) -> u64 {
-        0
-    }
-
     fn new_books(&self) -> Vec<u32> {
         Vec::new()
     }
@@ -89,7 +86,6 @@ pub struct Snapshot {
     pub books: Arc<Books>,
     pub crawl: Option<Arc<Crawl>>,
     pub edits: Arc<dyn Overlay>,
-    pub version: u64,
 }
 
 impl Snapshot {
@@ -98,13 +94,7 @@ impl Snapshot {
         crawl: Option<Arc<Crawl>>,
         edits: Arc<dyn Overlay>,
     ) -> Snapshot {
-        let mut hasher = DefaultHasher::new();
-        books.release.hash(&mut hasher);
-        let crawled =
-            crawl.as_ref().map(|crawl| (crawl.meta("release"), crawl.meta("created")));
-        crawled.hash(&mut hasher);
-        edits.version().hash(&mut hasher);
-        Snapshot { books, crawl, edits, version: hasher.finish() }
+        Snapshot { books, crawl, edits }
     }
 
     pub fn edits(&self, kind: Kind, id: u32) -> impl Iterator<Item = &Edit> {
@@ -230,7 +220,9 @@ fn reload() {
     let books = match (&seen.catalogue, &known.catalogue, &loaded) {
         (Some(new), Some(old), Some(loaded)) if new == old => Some(loaded.books.clone()),
         (Some((directory, _)), _, _) => {
-            logged(directory, Books::open(directory)).map(Arc::new)
+            let opened =
+                warm(directory, "books.bin").and_then(|()| Books::open(directory));
+            logged(directory, opened).map(Arc::new)
         }
         (None, _, _) => None,
     };
@@ -241,7 +233,9 @@ fn reload() {
     let crawl = match (&seen.crawl, &known.crawl, &loaded) {
         (Some(new), Some(old), Some(loaded)) if new == old => loaded.crawl.clone(),
         (Some((directory, _)), _, _) => {
-            logged(directory, open_crawl(directory)).map(Arc::new)
+            let opened =
+                warm(directory, "facts.bin").and_then(|()| open_crawl(directory));
+            logged(directory, opened).map(Arc::new)
         }
         (None, _, _) => None,
     };
@@ -252,7 +246,21 @@ fn reload() {
     SWAPPED.notify_one();
 }
 
-pub fn open_crawl(directory: &Path) -> std::io::Result<Crawl> {
+/// Reads the files once, so that they are in memory before requests need them.
+fn warm(directory: &Path, prefix: &str) -> io::Result<()> {
+    let mut buffer = vec![0; READ_BYTES];
+    for entry in directory.read_dir()? {
+        let entry = entry?;
+        if !entry.file_name().to_string_lossy().starts_with(prefix) {
+            continue;
+        }
+        let mut file = File::open(entry.path())?;
+        while file.read(&mut buffer)? > 0 {}
+    }
+    Ok(())
+}
+
+pub fn open_crawl(directory: &Path) -> io::Result<Crawl> {
     let parts = (0..).map(|number| directory.join(format!("facts.bin.{number:03}")));
     let parts: Vec<PathBuf> = parts.take_while(|path| path.exists()).collect();
     let reader = facts::Reader::open(Mapping::new(&parts)?)?;
@@ -262,6 +270,6 @@ pub fn open_crawl(directory: &Path) -> std::io::Result<Crawl> {
     Ok(Crawl { reader, suspects })
 }
 
-fn logged<T>(path: &Path, loaded: std::io::Result<T>) -> Option<T> {
+fn logged<T>(path: &Path, loaded: io::Result<T>) -> Option<T> {
     loaded.inspect_err(|error| eprintln!("cannot load {}: {error}", path.display())).ok()
 }

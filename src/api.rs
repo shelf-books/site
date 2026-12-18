@@ -1,10 +1,12 @@
 use crate::data::FactKind;
 use crate::data::{self, Snapshot};
+use crate::edits::hex;
 use crate::views::{
     Answer as ViewAnswer, Error, MAX_BOOKS, Options, Sort, check_isbn, fact_kind,
 };
 use axum::{
     Extension, Json, Router,
+    body::{Body, to_bytes},
     extract::{Path, Query, RawQuery, Request},
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware::{self, Next},
@@ -14,6 +16,7 @@ use axum::{
 use books::isbn::{isbn_key, isbn13};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::{fmt::Display, str::FromStr, sync::Arc};
 
 const MAX_PAGE: u32 = 50;
@@ -109,13 +112,7 @@ async fn prepare(mut request: Request, next: Next) -> Response {
     let Some(snapshot) = data::current() else {
         return unavailable();
     };
-    let version = format!("W/\"{:x}\"", snapshot.version);
-    let known = request.headers().get(header::IF_NONE_MATCH);
-    let known = known.and_then(|known| known.to_str().ok()).unwrap_or_default();
-    if known.split(',').any(|known| known.trim() == version) {
-        let etag = [(header::ETAG, version)];
-        return cached((StatusCode::NOT_MODIFIED, etag).into_response(), PAGE_CACHE);
-    }
+    let known = request.headers().get(header::IF_NONE_MATCH).cloned();
     request.extensions_mut().insert(snapshot);
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
@@ -127,13 +124,28 @@ async fn prepare(mut request: Request, next: Next) -> Response {
     }
     let status = response.status();
     if status == StatusCode::OK {
-        let version = HeaderValue::from_str(&version).expect("version is a header");
-        response.headers_mut().insert(header::ETAG, version);
+        return versioned(known, cached(response, API_CACHE)).await;
     }
     match status.is_success() || status.is_redirection() {
         true => cached(response, API_CACHE),
         false => response,
     }
+}
+
+pub async fn versioned(known: Option<HeaderValue>, response: Response) -> Response {
+    let (mut parts, body) = response.into_parts();
+    let content = to_bytes(body, usize::MAX).await.expect("answers are in memory");
+    let version = format!("W/\"{}\"", hex(&Sha256::digest(&content)[..8]));
+    let known = known.as_ref().and_then(|known| known.to_str().ok()).unwrap_or_default();
+    let is_known = known.split(',').any(|known| known.trim() == version);
+    let version = HeaderValue::from_str(&version).expect("version is a header");
+    parts.headers.insert(header::ETAG, version);
+    if !is_known {
+        return Response::from_parts(parts, Body::from(content));
+    }
+    parts.status = StatusCode::NOT_MODIFIED;
+    parts.headers.remove(header::CONTENT_TYPE);
+    Response::from_parts(parts, Body::empty())
 }
 
 fn cached(mut response: Response, policy: &'static str) -> Response {

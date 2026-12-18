@@ -248,7 +248,7 @@ async fn the_log_is_read_again_and_duplicates_of_the_catalogue_leave() {
     assert_eq!(test.edits.set_catalogue(Arc::new(Fake)).await.unwrap(), 1);
     assert_eq!(tags(&test.edits.overlay()), 1);
     let store = Store::open(&test.directory).unwrap();
-    assert_eq!(tags(&store.overlay(0)), 1, "compaction is in the log");
+    assert_eq!(tags(&store.overlay()), 1, "compaction is in the log");
     assert_eq!(store.entries.len(), 2, "the history keeps both");
     let exported = store.export();
     assert!(exported.contains("Lighthouses") && !exported.contains("Known Already"));
@@ -302,7 +302,7 @@ fn overlays_replace_and_remove_and_follow_merges() {
         edit(8, MERGED, "", "9"),
         edit(9, MERGED, "", "8"),
     ];
-    let overlay = Overlay::of(edits.into_iter(), 3);
+    let overlay = Overlay::of(edits.into_iter());
     let values = overlay.about(WORK, 5).filter(|edit| edit.field == "main_character");
     let values: Vec<&str> = values.map(|edit| edit.value.as_str()).collect();
     assert_eq!(values, ["Mira Tollander", "Olaf Dahlberg"]);
@@ -310,7 +310,6 @@ fn overlays_replace_and_remove_and_follow_merges() {
     assert!(shown.any(|edit| edit.removed && edit.value == "Emil Falk"));
     assert_eq!(overlay.merged_into(Kind::Work, 5), Some(7));
     assert_eq!(overlay.merged_into(Kind::Work, 8), None, "a circle leads nowhere");
-    assert_eq!(overlay.version(), 3);
 }
 
 #[test]

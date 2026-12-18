@@ -1,12 +1,15 @@
 use super::*;
 use crate::{
-    covers,
+    covers::{self, Covers},
     data::Kind,
     edits::{NEW, WORK, tag},
     views::{Options, WorkView},
 };
 use books::isbn::isbn13;
+use std::time::Duration;
 
+const PREPARED_PER_LANGUAGE: usize = 20_000;
+const PREPARE_DELAY: Duration = Duration::from_secs(60);
 const SHELF_BOOKS: usize = 12;
 const SIMILAR_BOOKS: usize = 8;
 const SUMMARY_TAGS: usize = 3;
@@ -107,11 +110,35 @@ async fn cover(
         let image = image.to_string();
         return tagged(site.edits.edited_image(&image, file).await, tag(WORK, work));
     }
+    let sources = cover_sources(snapshot, number);
+    tagged(site.covers.book(sources, file).await, tag(WORK, work))
+}
+
+fn cover_sources(snapshot: &Snapshot, number: u32) -> Vec<Vec<String>> {
+    let books = &snapshot.books;
+    let edition = books.edition(number);
     let isbns: Vec<String> =
         books.details(number).isbns.iter().map(|&key| isbn13(key)).collect();
-    let sources =
-        covers::sources(edition.cover, edition.cover_source, &isbns, edition.work);
-    tagged(site.covers.book(sources, file).await, tag(WORK, work))
+    covers::sources(edition.cover, edition.cover_source, &isbns, edition.work)
+}
+
+/// Keeps the covers of the most read books of every language ready.
+pub async fn prepare_covers(covers: Arc<Covers>) {
+    loop {
+        tokio::time::sleep(PREPARE_DELAY).await;
+        for place in 0..PREPARED_PER_LANGUAGE {
+            let Some(snapshot) = data::current() else { break };
+            for language in 0..snapshot.books.languages.len() as u8 {
+                let Some(&number) = snapshot.books.listed(language).get(place) else {
+                    continue;
+                };
+                let edition = snapshot.books.edition(number);
+                if edition.has_cover() {
+                    covers.prepare(cover_sources(&snapshot, number)).await;
+                }
+            }
+        }
+    }
 }
 
 pub fn canonical(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Option<String> {

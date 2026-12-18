@@ -211,8 +211,8 @@ impl Store {
         self.entries.iter().filter(|entry| entry.active)
     }
 
-    pub fn overlay(&self, version: u64) -> Overlay {
-        Overlay::of(self.active().map(|entry| entry.edit.clone()), version)
+    pub fn overlay(&self) -> Overlay {
+        Overlay::of(self.active().map(|entry| entry.edit.clone()))
     }
 
     pub fn export(&self) -> String {
@@ -240,7 +240,6 @@ pub struct Overlay {
     added: BTreeMap<Target, Vec<Edit>>,
     removed: HashMap<(Place, String), Edit>,
     shown: HashMap<(Kind, u32), Vec<data::Edit>>,
-    version: u64,
 }
 
 fn target(kind: &str, id: u32) -> Target {
@@ -275,8 +274,8 @@ fn shown(edit: &Edit, removed: bool) -> data::Edit {
 }
 
 impl Overlay {
-    pub fn of(edits: impl Iterator<Item = Edit>, version: u64) -> Overlay {
-        let mut overlay = Overlay { version, ..Overlay::default() };
+    pub fn of(edits: impl Iterator<Item = Edit>) -> Overlay {
+        let mut overlay = Overlay::default();
         for edit in edits.filter(|edit| edit.field != OTHER) {
             overlay.add(edit);
         }
@@ -350,10 +349,6 @@ impl data::Overlay for Overlay {
             _ => return None,
         };
         self.merged(name, id)
-    }
-
-    fn version(&self) -> u64 {
-        self.version
     }
 
     fn new_books(&self) -> Vec<u32> {

@@ -465,7 +465,7 @@ async fn edits_are_compacted_only_when_the_catalogue_itself_shows_them() {
         language: "en".into(),
         ..Edit::default()
     };
-    let overlay = Overlay::of([title("A Better Title")].into_iter(), 1);
+    let overlay = Overlay::of([title("A Better Title")].into_iter());
     let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
     use crate::catalogue::{name, shows_unedited, target};
     let data = Snapshot::new(books, None, Arc::new(overlay));
@@ -475,6 +475,39 @@ async fn edits_are_compacted_only_when_the_catalogue_itself_shows_them() {
     let original = name(&data.unedited(), &edits, &found, "en");
     assert!(shows_unedited(&data, &edits, &title(&original)));
     std::fs::remove_dir_all(directory).ok();
+}
+
+#[tokio::test]
+async fn an_edit_changes_the_version_of_its_own_page_only() {
+    use crate::edits::{Edit, Overlay, WORK};
+    use tower::ServiceExt;
+    let edit = Edit {
+        kind: WORK.into(),
+        id: 10,
+        field: "title".into(),
+        value: "A Better Title".into(),
+        language: "en".into(),
+        ..Edit::default()
+    };
+    let version = async |data: &Arc<Snapshot>, id: u32| {
+        let router = axum::Router::new()
+            .route("/{id}", axum::routing::get(
+                async |axum::Extension(data): axum::Extension<Arc<Snapshot>>,
+                       axum::extract::Path(id): axum::extract::Path<u32>| {
+                    axum::Json(data.work(id, Options::default()).expect("work"))
+                },
+            ))
+            .layer(axum::Extension(data.clone()));
+        let request = axum::http::Request::get(format!("/{id}"));
+        let request = request.body(axum::body::Body::empty()).unwrap();
+        let answer = router.oneshot(request).await.unwrap();
+        crate::api::versioned(None, answer).await.headers()["etag"].clone()
+    };
+    let plain = Arc::new(snapshot());
+    let edits = Arc::new(Overlay::of([edit].into_iter()));
+    let edited = Arc::new(Snapshot::new(plain.books.clone(), crawl(), edits));
+    assert_ne!(version(&plain, 10).await, version(&edited, 10).await);
+    assert_eq!(version(&plain, 12).await, version(&edited, 12).await);
 }
 
 #[test]
@@ -506,7 +539,7 @@ fn reader_edits_reach_search_isbn_and_series() {
         Edit { old: name.clone(), ..edit(WORK, 11, SERIES, "") },
     ];
     let data =
-        Snapshot::new(books.clone(), None, Arc::new(Overlay::of(edits.into_iter(), 1)));
+        Snapshot::new(books.clone(), None, Arc::new(Overlay::of(edits.into_iter())));
     let options = Options::default();
 
     let found = data.search("lantern", options).expect("search").results;
@@ -547,7 +580,7 @@ fn edited_facts_and_editions_reach_the_work() {
         Edit { edition: "9780000000033".into(), ..edit(EDITION, "pages", "212") },
         Edit { edition: "9780000000033".into(), ..edit(EDITION, "narrator", "Per Holm") },
     ];
-    let data = Snapshot::new(books, None, Arc::new(Overlay::of(edits.into_iter(), 1)));
+    let data = Snapshot::new(books, None, Arc::new(Overlay::of(edits.into_iter())));
     let work = data.work(10, Options::default()).expect("work 10");
 
     assert_eq!(work.settings, ["Harbour Lane"]);
