@@ -14,12 +14,14 @@ https://shlf.bid/edit; accepted edits show at once.
 - [Documentation](https://shlf.bid/api): the same for people, with clients for Python,
   JavaScript, Go, Rust and Ruby
 - [MCP server](https://shlf.bid/mcp): streamable HTTP, no login. `search`, `get`,
-  `list_books`, `catalogue_info` and `crawled_facts` answer everything the API answers;
+  `list_books`, `catalogue_info`, `crawled_facts` and `list_suspects` answer everything the
+  API answers;
   `get_page`, `suggest_edits`, `edit_status` and `upload_image` improve the catalogue;
   `catalogue_info` with about `editing` lists every editable field and the rules
 - Facts from book websites: `GET /api/v1/facts/{works|authors|series}/{id}?site=goodreads`
   lists what each site states, with its id, address and how many sites agree;
-  `GET /api/v1/facts/find?site=goodreads&kind=work&id={site id}` finds the catalogue entry
+  `GET /api/v1/facts/find?site=goodreads&kind=work&id={site id}` finds the catalogue entry;
+  `GET /api/v1/facts/suspects` lists entries whose facts look wrong
 - [Instructions for agents](https://shlf.bid/.well-known/agent-skills/book-lookup/SKILL.md):
   which request answers which question, and how to read the answer
 

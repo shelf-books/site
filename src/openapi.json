@@ -2157,6 +2157,112 @@
           }
         }
       }
+    },
+    "/api/v1/facts/suspects": {
+      "get": {
+        "operationId": "listSuspects",
+        "tags": [
+          "Facts"
+        ],
+        "summary": "Entries whose facts look wrong",
+        "description": "Works and authors whose facts from book websites contradict each other or look broken, found when the crawler last wrote its facts. A hint for editors, not proof. Reader edits made since then are not considered.",
+        "parameters": [
+          {
+            "name": "check",
+            "in": "query",
+            "description": "Only this check: `birth_dates` and `death_dates` (records disagree by two years or more), `died_before_born`, `award_before_publication`, `original_title_is_series`, `shared_record` (one record on several entries) or `broken_text`",
+            "schema": {
+              "enum": [
+                "birth_dates",
+                "death_dates",
+                "died_before_born",
+                "award_before_publication",
+                "original_title_is_series",
+                "shared_record",
+                "broken_text"
+              ]
+            },
+            "example": "birth_dates"
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "Only works or only authors",
+            "schema": {
+              "enum": [
+                "work",
+                "author"
+              ]
+            },
+            "example": "author"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "The `next` of the last answer, to go on from there",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Entries per page, 1-250",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 250,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Entries that look wrong",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Suspects"
+                },
+                "example": {
+                  "checks": {
+                    "birth_dates": 1
+                  },
+                  "total": 1,
+                  "results": [
+                    {
+                      "kind": "author",
+                      "id": 3,
+                      "check": "birth_dates",
+                      "detail": "1951 isfdb:42 | 1932 goodreads:77"
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "429": {
+            "$ref": "#/components/responses/limited"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3768,6 +3874,89 @@
           "sites": {
             "type": "integer",
             "description": "Independent sites that state it; 0 for derived facts"
+          }
+        }
+      },
+      "Suspects": {
+        "type": "object",
+        "required": [
+          "checks",
+          "total",
+          "results"
+        ],
+        "description": "Entries whose facts look wrong",
+        "properties": {
+          "checks": {
+            "type": "object",
+            "description": "Number of entries per check, without the filters",
+            "properties": {
+              "birth_dates": {
+                "type": "integer"
+              },
+              "death_dates": {
+                "type": "integer"
+              },
+              "died_before_born": {
+                "type": "integer"
+              },
+              "award_before_publication": {
+                "type": "integer"
+              },
+              "original_title_is_series": {
+                "type": "integer"
+              },
+              "shared_record": {
+                "type": "integer"
+              },
+              "broken_text": {
+                "type": "integer"
+              }
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "Entries that fit the filters"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suspect"
+            }
+          },
+          "next": {
+            "type": "string",
+            "description": "The `cursor` of the next page, missing on the last"
+          }
+        }
+      },
+      "Suspect": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "check",
+          "detail"
+        ],
+        "description": "One entry and what looks wrong",
+        "properties": {
+          "kind": {
+            "enum": [
+              "work",
+              "author",
+              "series"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "description": "Catalogue id"
+          },
+          "check": {
+            "type": "string",
+            "description": "The check that found it"
+          },
+          "detail": {
+            "type": "string",
+            "description": "The values that look wrong with their site and id, for people to read"
           }
         }
       }

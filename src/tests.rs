@@ -207,6 +207,13 @@ fn crawl() -> Option<Arc<crate::data::Crawl>> {
         std::fs::create_dir_all(&directory).expect("directory");
         std::fs::write(directory.join("facts.bin.000"), facts::write(&[row]))
             .expect("crawl");
+        let suspects = concat!(
+            r#"{"kind":"book","id":11,"check":"award_before_publication","detail":"a"}"#,
+            "\n",
+            r#"{"kind":"author","id":3,"check":"birth_dates","detail":"b"}"#,
+            "\n",
+        );
+        std::fs::write(directory.join("suspects.jsonl"), suspects).expect("suspects");
         Arc::new(crate::data::open_crawl(&directory).expect("crawl fixture"))
     });
     Some(crawl.clone())
@@ -431,6 +438,7 @@ async fn answers_match_the_published_specification() {
         ("/api/v1/facts/{kind}/{id}", "facts/works/11"),
         ("/api/v1/facts/{kind}/{id}", "facts/works/11?site=hardcover"),
         ("/api/v1/facts/find", "facts/find?site=goodreads&kind=work&id=777"),
+        ("/api/v1/facts/suspects", "facts/suspects?limit=1"),
     ] {
         let answer = get(&format!("/api/v1/{address}")).await;
         assert_eq!(answer.status, 200, "{address}");
@@ -612,6 +620,21 @@ async fn facts_are_listed_per_site_and_found_by_site_ids() {
     assert_eq!(missing.status, 400);
     assert_eq!(missing.json()["error"]["message"], "id is required");
     assert_eq!(get("/api/v1/facts/books/10").await.status, 404);
+}
+
+#[tokio::test]
+async fn suspects_are_filtered_and_paged() {
+    let first = get("/api/v1/facts/suspects?limit=1").await.json();
+    assert_eq!(first["results"][0]["kind"], "work");
+    assert_eq!((&first["total"], &first["next"]), (&2.into(), &"1".into()));
+    let last = get("/api/v1/facts/suspects?limit=1&cursor=1").await.json();
+    assert_eq!((&last["results"][0]["id"], &last["next"]), (&3.into(), &Value::Null));
+    let dates = get("/api/v1/facts/suspects?check=birth_dates&kind=author").await.json();
+    assert_eq!(
+        (&dates["total"], &dates["checks"]["birth_dates"]),
+        (&1.into(), &1.into())
+    );
+    assert_eq!(get("/api/v1/facts/suspects?kind=shop").await.status, 400);
 }
 
 #[tokio::test]

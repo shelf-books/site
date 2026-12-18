@@ -122,6 +122,20 @@ struct Crawled {
     site_id: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Suspicious {
+    #[schemars(description = "birth_dates, death_dates, died_before_born, \
+        award_before_publication, original_title_is_series, shared_record or \
+        broken_text; all if left out")]
+    check: Option<String>,
+    #[schemars(description = "work or author, both if left out")]
+    kind: Option<String>,
+    #[schemars(description = "The next of the last answer, to go on from there")]
+    cursor: Option<String>,
+    #[schemars(description = "Results a page from 1 to 250, 20 if left out")]
+    limit: Option<u32>,
+}
+
 #[derive(Deserialize, JsonSchema)]
 struct Page {
     #[schemars(description = "work, author, series or new")]
@@ -286,6 +300,21 @@ impl Tools {
         let id = wanted.id.unwrap_or_default();
         let path = format!("/api/v1/facts/{kinds}/{id}");
         self.call(&path, &json!({ "site": wanted.site })).await
+    }
+
+    #[tool(
+        description = "Books and authors whose facts from book websites look wrong, \
+            found when the crawler last wrote its facts: records with different birth or \
+            death years, awards before the book, a series name as original title, one \
+            record on several entries, broken letters. A hint, not proof: check with \
+            get_page and a source, then use suggest_edits",
+        annotations(title = "List suspects", read_only_hint = true)
+    )]
+    async fn list_suspects(
+        &self,
+        Parameters(wanted): Parameters<Suspicious>,
+    ) -> CallToolResult {
+        self.call("/api/v1/facts/suspects", &json!(wanted)).await
     }
 
     #[tool(

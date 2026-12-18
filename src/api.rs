@@ -27,7 +27,7 @@ const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
 const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
     stale-while-revalidate=86400, stale-if-error=2592000";
-const PARAMETERS: [&str; 16] = [
+const PARAMETERS: [&str; 17] = [
     "q",
     "page",
     "cursor",
@@ -44,6 +44,7 @@ const PARAMETERS: [&str; 16] = [
     "site",
     "kind",
     "id",
+    "check",
 ];
 pub const OPENAPI: &str = include_str!("openapi.json");
 pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
@@ -73,6 +74,7 @@ pub fn router() -> Router {
         .route("/tags", get(tags))
         .route("/catalogue/{language}", get(catalogue))
         .route("/facts/find", get(find_facts))
+        .route("/facts/suspects", get(suspects))
         .route("/facts/{kind}/{id}", get(facts));
     Router::new()
         .nest("/api/v1", api)
@@ -183,6 +185,7 @@ pub struct Parameters {
     site: Option<String>,
     kind: Option<String>,
     id: Option<String>,
+    check: Option<String>,
 }
 
 fn number<T: FromStr + Display>(name: &str, text: &str) -> Result<T, Error> {
@@ -430,10 +433,21 @@ async fn facts(
 
 async fn find_facts(Extension(data): Loaded, Query(given): Given) -> Answer {
     let site = required("site", &given.site)?;
-    let kind = fact_kind(required("kind", &given.kind)?);
-    let kind =
-        kind.ok_or_else(|| Error::invalid("kind must be work, author or series"))?;
+    let kind = entry_kind(required("kind", &given.kind)?)?;
     results(data.find_facts(site, kind, required("id", &given.id)?)?)
+}
+
+async fn suspects(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let kind = given.kind.as_deref().map(entry_kind).transpose()?;
+    let limit = given.limit.as_deref().map(|limit| within("limit", limit, MAX_LIMIT));
+    let limit = limit.transpose()?.unwrap_or(DEFAULT_LIMIT);
+    let start = given.cursor.as_deref().map(|start| number("cursor", start));
+    let start = start.transpose()?.unwrap_or_default();
+    body(data.suspects(kind, given.check.as_deref(), start, limit)?)
+}
+
+fn entry_kind(name: &str) -> Result<FactKind, Error> {
+    fact_kind(name).ok_or_else(|| Error::invalid("kind must be work, author or series"))
 }
 
 fn required<'a>(name: &str, value: &'a Option<String>) -> Result<&'a str, Error> {

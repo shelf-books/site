@@ -1,17 +1,39 @@
 use arc_swap::ArcSwapOption;
 use books::{Books, Mapping};
+use serde::Deserialize;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, SystemTime};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(30);
 const MANIFEST: &str = "manifest.json";
+const SUSPECTS: &str = "suspects.jsonl";
 
 pub use facts::Kind as FactKind;
 
-pub type Crawl = facts::Reader<Mapping>;
+#[derive(Deserialize)]
+pub struct Suspect {
+    pub kind: FactKind,
+    pub id: u32,
+    pub check: String,
+    pub detail: String,
+}
+
+pub struct Crawl {
+    reader: facts::Reader<Mapping>,
+    pub suspects: Vec<Suspect>,
+}
+
+impl Deref for Crawl {
+    type Target = facts::Reader<Mapping>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.reader
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -233,7 +255,11 @@ fn reload() {
 pub fn open_crawl(directory: &Path) -> std::io::Result<Crawl> {
     let parts = (0..).map(|number| directory.join(format!("facts.bin.{number:03}")));
     let parts: Vec<PathBuf> = parts.take_while(|path| path.exists()).collect();
-    facts::Reader::open(Mapping::new(&parts)?)
+    let reader = facts::Reader::open(Mapping::new(&parts)?)?;
+    let suspects = std::fs::read_to_string(directory.join(SUSPECTS)).unwrap_or_default();
+    let suspects =
+        suspects.lines().map(serde_json::from_str).collect::<Result<_, _>>()?;
+    Ok(Crawl { reader, suspects })
 }
 
 fn logged<T>(path: &Path, loaded: std::io::Result<T>) -> Option<T> {

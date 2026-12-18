@@ -7,7 +7,7 @@ use books::words::tokenize;
 use books::{COVERED, Card, Details, Edition as BookEdition, Person, Printing};
 use serde::{Serialize, Serializer};
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -160,6 +160,23 @@ pub struct FactsView {
     pub kind: &'static str,
     pub id: u32,
     pub records: Vec<SiteRecord>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SuspectView<'a> {
+    pub kind: &'static str,
+    pub id: u32,
+    pub check: &'a str,
+    pub detail: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Suspects<'a> {
+    pub checks: BTreeMap<&'a str, usize>,
+    pub total: usize,
+    pub results: Vec<SuspectView<'a>>,
+    #[serde(serialize_with = "as_text", skip_serializing_if = "Option::is_none")]
+    pub next: Option<u32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -1773,6 +1790,35 @@ impl Snapshot {
         let found = crawl.find(site, kind, id).into_iter();
         let views = found.map(|(kind, number)| self.facts(kind, number, Some(site)));
         views.collect()
+    }
+
+    pub fn suspects(
+        &self,
+        kind: Option<FactKind>,
+        check: Option<&str>,
+        start: u32,
+        limit: u32,
+    ) -> Answer<Suspects<'_>> {
+        let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
+        let mut checks = BTreeMap::new();
+        for suspect in &crawl.suspects {
+            *checks.entry(suspect.check.as_str()).or_default() += 1;
+        }
+        let fitting = crawl.suspects.iter().filter(|suspect| {
+            kind.is_none_or(|kind| suspect.kind == kind)
+                && check.is_none_or(|check| suspect.check == check)
+        });
+        let total = fitting.clone().count();
+        let results = fitting.skip(start as usize).take(limit as usize);
+        let results = results.map(|suspect| SuspectView {
+            kind: fact_kind_name(suspect.kind),
+            id: suspect.id,
+            check: &suspect.check,
+            detail: &suspect.detail,
+        });
+        let next = start.saturating_add(limit);
+        let next = ((next as usize) < total).then_some(next);
+        Ok(Suspects { checks, total, results: results.collect(), next })
     }
 
     pub fn work(&self, id: u32, options: Options) -> Answer<WorkView> {

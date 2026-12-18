@@ -20,6 +20,7 @@ https://shlf.bid/mcp instead.
 | A series in reading order | `GET /api/v1/series?q={name}`, then `GET /api/v1/series/{id}` |
 | What book websites state | `GET /api/v1/facts/works/{id}`, optional `site=goodreads` |
 | The entry of a site's id | `GET /api/v1/facts/find?site=goodreads&kind=work&id={site id}` |
+| Entries whose facts look wrong | `GET /api/v1/facts/suspects`, optional `check=birth_dates` |
 
 ## Improving the catalogue
 
