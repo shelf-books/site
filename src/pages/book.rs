@@ -251,8 +251,14 @@ fn stats(work: &WorkView) -> String {
     let rating = stats.rating.filter(|_| stats.ratings >= MIN_RATINGS);
     let rating = rating.map(|rating| format!("★ {rating:.1} from {ratings}"));
     let readers = (stats.readers > 0).then(|| counted(stats.readers as usize, "reader"));
-    let editions =
-        (stats.editions > 1).then(|| counted(stats.editions as usize, "edition"));
+    let listed = work.editions.len();
+    let editions = (stats.editions > 1).then(|| {
+        let known = counted(stats.editions as usize, "edition");
+        match listed < stats.editions as usize {
+            true => format!("{known}, {listed} listed"),
+            false => known,
+        }
+    });
     let found = [rating, readers, editions].into_iter().flatten();
     found.collect::<Vec<_>>().join(" · ")
 }

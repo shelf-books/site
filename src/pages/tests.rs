@@ -116,3 +116,9 @@ fn sitemaps_list_books_authors_and_series() {
         assert!(english.contains(entry), "{entry}");
     }
 }
+
+#[tokio::test]
+async fn a_page_says_how_many_of_the_known_editions_it_lists() {
+    let (_, _, page) = get("/book/10/en").await;
+    assert!(page.contains("34 editions, 1 listed"));
+}
