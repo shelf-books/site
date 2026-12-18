@@ -281,6 +281,7 @@ fn values(
     for field in fields(target.kind).filter(has_facts) {
         let facts = about.all(field).map(|fact| Edit {
             detail: fact.detail.clone(),
+            source: fact.source.clone(),
             year: fact.year.filter(|_| ["award", "adaptation"].contains(&field)),
             ..value(field, &fact.value)
         });

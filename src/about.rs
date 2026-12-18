@@ -62,6 +62,7 @@ pub struct Fact {
     pub detail: String,
     pub year: Option<i32>,
     pub language: String,
+    pub source: String,
     sites: u64,
 }
 
@@ -100,7 +101,9 @@ impl About {
                 let is_kept = !is_russian && !value.is_empty() && value.len() <= MAX_TEXT;
                 is_kept.then(|| read(field, value, &fact.detail, fact.sites))
             });
-            for fact in found.flatten() {
+            let found =
+                found.flatten().map(|fact| Fact { source: row.url.clone(), ..fact });
+            for fact in found {
                 let same = |known: &Fact| {
                     known.field == fact.field
                         && known.value.eq_ignore_ascii_case(&fact.value)
@@ -253,6 +256,7 @@ fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fa
         detail: String::new(),
         year: None,
         language: String::new(),
+        source: String::new(),
         sites,
     };
     match field {
@@ -373,6 +377,8 @@ mod tests {
             (known.value("born"), known.value("died")),
             (Some("1952-07-08"), None)
         );
+        let source = known.first("born").map(|fact| fact.source.as_str());
+        assert!(source.is_some_and(|source| source.ends_with(".example/1952-07-08")));
         let guessed = About::of_author(&rows, None, [].iter());
         assert_eq!(guessed.value("died"), None, "most records agree on 1952");
         assert_eq!(guessed.sources().count(), 2);

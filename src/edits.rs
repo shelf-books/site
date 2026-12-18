@@ -178,6 +178,7 @@ struct Wanted {
     kind: String,
     id: u32,
     language: String,
+    without_editions: bool,
 }
 
 type Outcome = Result<Response, Response>;
@@ -751,9 +752,10 @@ fn page_values(edits: &Edits, wanted: Wanted) -> Outcome {
         false => target.languages.first().cloned().unwrap_or_default(),
     };
     let editions = match target.kind {
-        WORK => view.catalogue.editions(&target, &language),
+        WORK if !wanted.without_editions => view.catalogue.editions(&target, &language),
         _ => Vec::new(),
     };
+    let release = crate::data::current().map(|data| data.books.release.clone());
     let body = json!({
         "kind": target.kind,
         "id": target.id,
@@ -764,6 +766,7 @@ fn page_values(edits: &Edits, wanted: Wanted) -> Outcome {
         "image": view.image(&target, &language),
         "values": view.values(&target, &language, ""),
         "editions": editions,
+        "catalogue_release": release,
     });
     Ok(answer(StatusCode::OK, body))
 }
@@ -927,8 +930,13 @@ impl Edits {
         answer(StatusCode::OK, status)
     }
 
-    pub fn page(&self, kind: &str, id: u32, language: &str) -> Response {
-        let wanted = Wanted { kind: kind.into(), id, language: language.into() };
+    pub fn page(&self, kind: &str, id: u32, language: &str, editions: bool) -> Response {
+        let wanted = Wanted {
+            kind: kind.into(),
+            id,
+            language: language.into(),
+            without_editions: !editions,
+        };
         either(page_values(self, wanted))
     }
 

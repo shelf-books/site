@@ -132,6 +132,8 @@ struct Page {
         description = "Language code of the page, like 'en'; its first if left out"
     )]
     language: Option<String>,
+    #[schemars(description = "Whether to list the editions of a book, true if left out")]
+    include_editions: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -286,7 +288,9 @@ impl Tools {
 
     #[tool(
         description = "What a page shows now, field by field, with its editions: the \
-            values suggest_edits changes",
+            values suggest_edits changes. A value from a book website has the address of \
+            that record as source; without one it is from the catalogue or an edit. \
+            catalogue_release names the catalogue the page was built from",
         annotations(title = "Read a page for editing", read_only_hint = true)
     )]
     async fn get_page(&self, Parameters(page): Parameters<Page>) -> CallToolResult {
@@ -294,7 +298,8 @@ impl Tools {
             return failed("The id is a number, like \"12\".");
         };
         let language = page.language.unwrap_or_default();
-        result(self.edits.page(&page.kind, id, &language)).await
+        let editions = page.include_editions.unwrap_or(true);
+        result(self.edits.page(&page.kind, id, &language, editions)).await
     }
 
     #[tool(
