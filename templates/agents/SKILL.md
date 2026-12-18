@@ -24,7 +24,9 @@ https://shlf.bid/mcp instead.
 ## Improving the catalogue
 
 With MCP, read a page with `get_page`, then send changes with `suggest_edits`, each with a
-`source` address. Covers and photos go up with `upload_image` first. Edits wait for review.
+`source` address. `catalogue_info` with about `editing` lists the fields and rules. Edits
+that fail come back by index with the current value; the rest wait for review, and
+`edit_status` shows what became of a batch. Covers and photos go up with `upload_image` first.
 
 ## Reading the answer
 

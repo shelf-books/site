@@ -1,0 +1,10 @@
+Add a value: send value without old. A field with one_value that has a value needs old.
+Change a value: send old (as shown by get_page) and value.
+Remove a value: send old and an empty value. Removing a field with one_value hides the whole field, also crawled values below it.
+Detach a wrong crawled record (another person or book): remove its link; get_page lists the record addresses as link values with the site as detail.
+Merge a duplicate: field merged_into with the id of the entry that stays as value.
+Series and position: field series with the series name as value and the position as detail. Removing the series value takes the book out of it.
+Editions: kind edition, id of the work, edition the ISBN; an ISBN can only be removed.
+New books: kind new with a temporary id below 1000 shared by its edits; needs title, author and language.
+Not possible by edit: moving an edition to another work, deleting a work, ratings and reader counts.
+Batches over MCP: edits that fail are refused by index with the reason and current value, the rest wait for review; edit_status shows what was taken.

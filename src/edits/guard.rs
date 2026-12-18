@@ -189,6 +189,11 @@ impl Guard {
         true
     }
 
+    pub fn batches_left(&self, network: &str) -> u32 {
+        let used = self.counts().batches.get(network).copied().unwrap_or(0);
+        BATCHES_PER_NETWORK.saturating_sub(used)
+    }
+
     pub fn editor(&self, network: &str) -> String {
         let salt = self.counts().salt;
         hex(&Sha256::new().chain_update(salt).chain_update(network).finalize()[..6])

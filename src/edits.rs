@@ -20,7 +20,7 @@ pub use page::normalized;
 use page::{Page, Reader, Source};
 pub use rules::{AUTHOR, EDITION, Edit, MERGED, NEW, NO_IMAGE, SERIES, WORK};
 use rules::{Check, MAX_EDITS, NEEDED, OTHER, is_image, isbn13};
-pub use rules::{ROLES, fields, is_single, is_written};
+pub use rules::{ROLES, fields, guide, is_single, is_written};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -68,6 +68,10 @@ const EXPORT_INTERVAL: Duration = Duration::from_secs(300);
 const FOLLOW_INTERVAL: Duration = Duration::from_secs(5);
 const PURGE_DELAY: Duration = Duration::from_secs(5);
 const UNNUMBERED: u32 = 1000;
+const VALUE_FLAWS: [&str; 2] = [
+    "the old value is not on the page any more",
+    "there is a value already, change that one",
+];
 const SCHEMA: &str = include_str!("edits/edit.schema.json");
 
 pub fn now() -> u64 {
@@ -188,6 +192,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/edits/page", get(current))
         .route("/edits/history", get(history))
         .route("/edits/challenge", get(challenge))
+        .route("/edits/status/{batch}", get(batch_status))
         .route("/edits/queue", get(queue).post(decide))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .merge(images)
@@ -821,7 +826,16 @@ async fn accept(edits: &Edits, headers: &HeaderMap, body: &[u8]) -> Outcome {
         return Err(expired());
     }
     let batch: Batch = serde_json::from_str(&submission.batch).map_err(|_| invalid())?;
-    taken_batch(edits, &network, headers, batch).await
+    taken_batch(edits, &network, headers, batch, false).await
+}
+
+fn limits(edits: &Edits, network: &str) -> Value {
+    let tomorrow = (now() / 86_400 + 1) * 86_400;
+    json!({
+        "batches_left_today": edits.guard.batches_left(network),
+        "edits_per_batch": MAX_EDITS,
+        "resets": format!("{}T00:00:00Z", date(tomorrow)),
+    })
 }
 
 async fn taken_batch(
@@ -829,12 +843,14 @@ async fn taken_batch(
     network: &str,
     headers: &HeaderMap,
     mut batch: Batch,
+    is_partial: bool,
 ) -> Outcome {
     let view = edits.view()?;
     let is_trusted = edits.has_key(headers);
     let editor = edits.guard.editor(network);
     let mut store = edits.store.lock().await;
-    check_batch(edits, &store, &view, &mut batch, is_trusted)?;
+    let refused_edits =
+        check_batch(edits, &store, &view, &mut batch, is_trusted, is_partial)?;
     if is_trusted {
         let name = random_hex(6);
         let links =
@@ -857,19 +873,60 @@ async fn taken_batch(
         let reason = "Someone has suggested exactly this already, thank you.";
         return Err(refused(StatusCode::CONFLICT, reason));
     }
+    let name = random_hex(6);
+    let sent = batch.edits.len() + refused_edits.len();
+    let refused_at: Vec<u64> =
+        refused_edits.iter().filter_map(|refusal| refusal["index"].as_u64()).collect();
+    let kept: Vec<u64> =
+        (0..sent as u64).filter(|index| !refused_at.contains(index)).collect();
     let record = Record::Suggest {
         added: now(),
-        batch: random_hex(6),
+        batch: name.clone(),
         editor,
         note: batch.note,
         edits: batch.edits,
         checks,
     };
     saved(store.append(vec![record]))?;
-    Ok(answer(StatusCode::OK, json!({ "waiting": true })))
+    let mut answered = json!({ "waiting": true, "batch": name });
+    if is_partial {
+        answered["kept"] = json!(kept);
+        answered["refused"] = json!(refused_edits);
+        answered["limits"] = limits(edits, network);
+    }
+    Ok(answer(StatusCode::OK, answered))
+}
+
+async fn batch_status(State(edits): Site, Part(name): Part<String>) -> Response {
+    edits.status(&name).await
 }
 
 impl Edits {
+    pub async fn status(&self, name: &str) -> Response {
+        let store = self.store.lock().await;
+        let waiting = store.waiting.iter().find(|suggestion| suggestion.batch == name);
+        let waiting =
+            waiting.map(|suggestion| suggestion.places.clone()).unwrap_or_default();
+        let entries = store.entries.iter().filter(|entry| entry.batch == name);
+        let (taken, undone): (Vec<&Entry>, Vec<&Entry>) =
+            entries.partition(|entry| entry.active);
+        let indices = |entries: Vec<&Entry>| -> Vec<usize> {
+            entries.iter().map(|entry| entry.index).collect()
+        };
+        if waiting.is_empty() && taken.is_empty() && undone.is_empty() {
+            let reason =
+                "No edit of this batch waits or was taken: dropped or never sent.";
+            return refused(StatusCode::NOT_FOUND, reason);
+        }
+        let status = json!({
+            "batch": name,
+            "waiting": waiting,
+            "taken": indices(taken),
+            "undone": indices(undone),
+        });
+        answer(StatusCode::OK, status)
+    }
+
     pub fn page(&self, kind: &str, id: u32, language: &str) -> Response {
         let wanted = Wanted { kind: kind.into(), id, language: language.into() };
         either(page_values(self, wanted))
@@ -890,7 +947,7 @@ impl Edits {
             Ok(network) => network,
             Err(refusal) => return refusal,
         };
-        either(taken_batch(self, &network, headers, batch).await)
+        either(taken_batch(self, &network, headers, batch, true).await)
     }
 
     pub async fn upload(&self, headers: &HeaderMap, image: Bytes) -> Response {
@@ -1029,7 +1086,8 @@ fn check_batch(
     view: &View,
     batch: &mut Batch,
     is_trusted: bool,
-) -> Result<(), Response> {
+    is_partial: bool,
+) -> Result<Vec<Value>, Response> {
     let is_small = (1..=MAX_EDITS).contains(&batch.edits.len());
     if !is_small || batch.note.chars().count() > MAX_NOTE {
         let reason = format!(
@@ -1039,15 +1097,30 @@ fn check_batch(
     }
     let waiting = store.waiting.iter().flat_map(|suggestion| suggestion.edits.clone());
     let freed = freed_isbns(store, waiting.chain(batch.edits.iter().cloned()));
-    let flaws = flaws(edits, view, batch, &freed, is_trusted).into_iter();
-    let errors =
-        flaws.map(|(index, message)| json!({ "index": index, "message": message }));
+    let found = flaws(edits, view, batch, &freed, is_trusted);
+    let errors = found
+        .iter()
+        .map(|(index, message)| json!({ "index": index, "message": message }));
     let errors: Vec<Value> = errors.collect();
-    match errors.is_empty() {
-        true => Ok(()),
-        false => {
-            Err(answer(StatusCode::UNPROCESSABLE_ENTITY, json!({ "errors": errors })))
-        }
+    let unprocessable = |errors: Vec<Value>| {
+        answer(StatusCode::UNPROCESSABLE_ENTITY, json!({ "errors": errors }))
+    };
+    if errors.is_empty() {
+        return Ok(errors);
+    }
+    let is_all = found.len() == batch.edits.len();
+    if !is_partial || is_all {
+        return Err(unprocessable(errors));
+    }
+    let mut index = 0;
+    batch.edits.retain(|_| {
+        index += 1;
+        !found.iter().any(|(flawed, _)| *flawed == index - 1)
+    });
+    let rest = flaws(edits, view, batch, &freed, is_trusted);
+    match rest.is_empty() {
+        true => Ok(errors),
+        false => Err(unprocessable(errors)),
     }
 }
 
@@ -1065,7 +1138,7 @@ fn flaws(
     batch: &mut Batch,
     freed: &HashSet<String>,
     is_trusted: bool,
-) -> Vec<(usize, &'static str)> {
+) -> Vec<(usize, String)> {
     let mut found = Vec::new();
     let new_flaws: Vec<_> =
         batch.edits.iter().map(|edit| new_book_flaw(view, &batch.edits, edit)).collect();
@@ -1085,10 +1158,28 @@ fn flaws(
             }
             Some(target) => pointless(view, edit, target, freed),
         };
+        let flaw = flaw.map(|flaw| match (&target, VALUE_FLAWS.contains(&flaw)) {
+            (Some(target), true) => {
+                format!("{flaw}: it is now {}", shown_now(view, edit, target))
+            }
+            _ => flaw.to_string(),
+        });
         found.extend(flaw.map(|flaw| (index, flaw)));
         edit.id = target.map_or(edit.id, |target| target.id);
     }
     found
+}
+
+fn shown_now(view: &View, edit: &Edit, target: &Target) -> String {
+    let isbn = if edit.kind == EDITION { edit.edition.as_str() } else { "" };
+    let values = view.values(target, &edit.language, isbn);
+    let values = values.iter().filter(|known| known.field == edit.field);
+    let values: Vec<String> =
+        values.map(|known| format!("\"{}\"", known.value)).collect();
+    match values.is_empty() {
+        true => "empty".into(),
+        false => values.join(", "),
+    }
 }
 
 fn new_book_flaw(view: &View, batch: &[Edit], edit: &Edit) -> Option<&'static str> {

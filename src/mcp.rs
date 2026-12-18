@@ -98,8 +98,9 @@ struct List {
 
 #[derive(Deserialize, JsonSchema)]
 struct Info {
-    #[schemars(description = "languages (with book counts), tags (of a language) or \
-        isbn_check (whether an ISBN is valid, in both forms)")]
+    #[schemars(description = "languages (with book counts), tags (of a language), \
+        isbn_check (whether an ISBN is valid, in both forms) or editing (every editable \
+        field and how to add, change, remove, detach, merge and place in a series)")]
     about: String,
     #[schemars(description = "Language code for tags")]
     language: Option<String>,
@@ -142,6 +143,12 @@ struct Suggestion {
     edits: Vec<Value>,
     #[schemars(description = "Short note for the reviewer, up to 500 characters")]
     note: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Status {
+    #[schemars(description = "Batch name from the answer of suggest_edits")]
+    batch: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -243,10 +250,11 @@ impl Tools {
     async fn catalogue_info(&self, Parameters(info): Parameters<Info>) -> CallToolResult {
         let isbn = segment(info.isbn.as_deref().unwrap_or_default());
         let path = match info.about.as_str() {
+            "editing" => return CallToolResult::structured(crate::edits::guide()),
             "languages" => "/api/v1/languages".to_string(),
             "tags" => "/api/v1/tags".to_string(),
             "isbn_check" => format!("/api/v1/isbn/{isbn}/check"),
-            _ => return failed("about must be languages, tags or isbn_check"),
+            _ => return failed("about must be languages, tags, isbn_check or editing"),
         };
         self.call(&path, &json!({ "language": info.language })).await
     }
@@ -291,8 +299,10 @@ impl Tools {
 
     #[tool(
         description = "Suggest changes to books, authors, series, editions or new books. \
-            Each needs a source address where possible. They are checked, wait for \
-            review and show on the pages once taken. Limited per network and day",
+            Read catalogue_info about editing first for the fields and rules. Each needs \
+            a source address where possible. Edits that fail come back by index with the \
+            reason and the current value; the rest wait for review under the batch name \
+            in the answer (see edit_status), which also gives the batches left today",
         annotations(
             title = "Suggest edits",
             read_only_hint = false,
@@ -307,6 +317,19 @@ impl Tools {
         let edits = Value::Array(suggestion.edits);
         let note = suggestion.note.unwrap_or_default();
         result(self.edits.suggest(&parts.headers, edits, note).await).await
+    }
+
+    #[tool(
+        description = "What became of a batch sent with suggest_edits: which of its kept \
+            edits are still waiting, taken, or taken and undone later. Indices count the \
+            kept edits from 0 in their order. Dropped edits are in none of them",
+        annotations(title = "Edit status", read_only_hint = true)
+    )]
+    async fn edit_status(
+        &self,
+        Parameters(status): Parameters<Status>,
+    ) -> CallToolResult {
+        result(self.edits.status(status.batch.trim()).await).await
     }
 
     #[tool(

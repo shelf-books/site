@@ -432,9 +432,35 @@ async fn agents_read_pages_and_suggest_edits_over_mcp() {
         "value": "Harbour Lane",
         "source": "https://example.org/harbour-lane",
     });
-    let suggested = call("suggest_edits", json!({ "edits": [edit] })).await;
-    assert_eq!(suggested["structuredContent"]["waiting"], true, "{suggested}");
+    let stale = json!({
+        "kind": "work",
+        "id": 12,
+        "field": "title",
+        "old": "A Title Nobody Gave It",
+        "value": "Another Title",
+        "language": "en",
+        "source": "https://example.org/title",
+    });
+    let suggested = call("suggest_edits", json!({ "edits": [stale, edit] })).await;
+    let answer = &suggested["structuredContent"];
+    assert_eq!(
+        (answer["waiting"].clone(), answer["kept"].clone()),
+        (json!(true), json!([1]))
+    );
+    let refusal = &answer["refused"][0];
+    assert_eq!(refusal["index"], 0, "{suggested}");
+    let message = refusal["message"].as_str().expect("message");
+    assert!(message.contains("not on the page any more: it is now \""), "{message}");
+    assert!(answer["limits"]["batches_left_today"].as_u64().is_some(), "{answer}");
     assert_eq!(test.edits.store.lock().await.waiting.len(), 1);
+
+    let batch = answer["batch"].clone();
+    let status = call("edit_status", json!({ "batch": batch })).await;
+    assert_eq!(status["structuredContent"]["waiting"], json!([0]), "{status}");
+    let guide = call("catalogue_info", json!({ "about": "editing" })).await;
+    assert!(
+        guide["structuredContent"]["fields"].as_array().is_some_and(|all| all.len() > 20)
+    );
 
     let wrong = json!({ "edits": [{ "kind": "work", "id": 12, "field": "colour" }] });
     assert_eq!(call("suggest_edits", wrong).await["isError"], true);

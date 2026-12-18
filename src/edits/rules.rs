@@ -199,6 +199,34 @@ fn can_be_written(kind: &str, field: &str) -> bool {
     kind == WORK && field == SERIES
 }
 
+const EDITING: &str = include_str!("../../templates/agents/editing.txt");
+
+pub fn guide() -> serde_json::Value {
+    let fields = RULES.iter().map(|rule| {
+        let detail = match rule.detail {
+            Detail::None => String::new(),
+            Detail::Volume => "series position, like 2".into(),
+            Detail::Language => "language code, like de".into(),
+            Detail::Site => "name of the site".into(),
+            Detail::Role => "role, one of the contributor roles".into(),
+            Detail::Author => "author id when the author is in the catalogue".into(),
+            Detail::OneOf(known) => format!("one of {}", known.join(", ")),
+        };
+        serde_json::json!({
+            "kind": rule.kind,
+            "field": rule.field,
+            "one_value": rule.single,
+            "detail": detail,
+            "needs_language": is_written(rule.kind, rule.field),
+        })
+    });
+    serde_json::json!({
+        "fields": fields.collect::<Vec<_>>(),
+        "rules": EDITING.lines().collect::<Vec<_>>(),
+        "schema": "https://shlf.bid/edit.schema.json",
+    })
+}
+
 pub fn is_single(kind: &str, field: &str) -> bool {
     let mut rules = RULES.iter();
     rules.any(|rule| rule.kind == kind && rule.field == field && rule.single)
