@@ -102,6 +102,16 @@ The fields are those of the schema: `kind`, `id`, `field`, `value`, and when set
 160, 320 and 640 for covers and 96, 192 and 384 for photos; `none` hides a wrong one. New
 books have kind `new` and numbers from 1000.
 
+### Many changes at once
+
+```sh
+node scripts/suggest.mjs --show /b/151919/en             # what a page has now
+node scripts/suggest.mjs changes.json [--dry-run]        # send changes and their images
+```
+
+Sends a JSON file of changes to the review queue, without a key. A second run sends only
+what is left.
+
 ### Moving from the old server
 
 ```sh
