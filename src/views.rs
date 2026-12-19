@@ -1985,6 +1985,14 @@ fn name_words(name: &str) -> Vec<String> {
     name.split_whitespace().map(str::to_string).collect()
 }
 
+/// Whether two names have the same words, as `Lund, Per` and `Per Lund`.
+fn is_same_name(left: &str, right: &str) -> bool {
+    let [mut left, mut right] = [left, right].map(name_words);
+    left.sort();
+    right.sort();
+    left == right
+}
+
 fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
     let contributor =
         |role: &str, name: &str| Contributor { role: role.into(), name: name.into() };
@@ -1995,11 +2003,20 @@ fn contributors(details: &Details, about: &About) -> Vec<Contributor> {
         about.all("contributor").map(|fact| (fact.detail.as_str(), fact.value.as_str()));
     let illustrators = about.values("illustrator").into_iter();
     for (role, name) in edited.chain(illustrators.map(|name| ("illustrator", name))) {
-        if !found.iter().any(|known| known.name == name) {
+        if !found.iter().any(|known| is_same_name(&known.name, name)) {
             found.push(contributor(role, name));
         }
     }
     found
+}
+
+/// The contributors without the translators a page names on their own.
+pub fn other_contributors(work: &WorkView) -> impl Iterator<Item = &Contributor> {
+    work.contributors.iter().filter(|person| {
+        let mut translators = work.translators.iter();
+        person.role != "translator"
+            || !translators.any(|name| is_same_name(name, &person.name))
+    })
 }
 
 #[cfg(test)]
@@ -2016,6 +2033,23 @@ mod tests {
             "Ida Maude war eine Schriftstellerin.\n----------\nIda Maude was a writer.";
         assert_eq!(in_language(german, "en"), "Ida Maude was a writer.");
         assert_eq!(in_language("Ida Maude - a writer", "en"), "Ida Maude - a writer");
+    }
+
+    #[test]
+    fn listed_translators_are_no_other_contributors() {
+        let person =
+            |role: &str, name: &str| Contributor { role: role.into(), name: name.into() };
+        let work = WorkView {
+            translators: vec!["Ida Maude".into()],
+            contributors: vec![
+                person("translator", "Maude, Ida"),
+                person("translator", "Aro Vale"),
+                person("narrator", "Ida Maude"),
+            ],
+            ..WorkView::default()
+        };
+        let others = other_contributors(&work).map(|person| person.role.as_str());
+        assert_eq!(others.collect::<Vec<_>>(), ["translator", "narrator"]);
     }
 
     #[test]

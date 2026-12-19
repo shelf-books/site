@@ -346,9 +346,8 @@ fn details(work: &WorkView, texts: Texts) -> Vec<Detail> {
     let number = |label, number: Option<u32>| {
         one(label, number.map(|number| texts.number(number as usize)))
     };
-    let contributors = work.contributors.iter();
-    let contributors =
-        contributors.map(|person| format!("{} ({})", person.name, person.role));
+    let contributors = crate::views::other_contributors(work)
+        .map(|person| format!("{} ({})", person.name, person.role));
     let adaptations = work.adaptations.iter().map(|adaptation| {
         let year = adaptation.year.map(|year| year.to_string()).unwrap_or_default();
         let medium = adaptation.medium.clone().unwrap_or_default();
