@@ -82,9 +82,10 @@ struct Results {
 struct List {
     texts: Texts,
     link: String,
-    name: &'static str,
+    name: String,
     note: String,
     start: usize,
+    tags: Vec<Item>,
     rows: Vec<Row>,
     previous: Option<String>,
     next: Option<String>,
@@ -236,10 +237,56 @@ pub async fn language(
     render(List {
         texts,
         link: pager.link,
-        name: native_name(&code),
+        name: native_name(&code).to_string(),
         note: texts.count("books_in_language", listed.len()),
         start: pager.shown.start,
+        tags: if page == 0 { tags(&snapshot, &code) } else { Vec::new() },
         rows: shown.map(|&number| row(&snapshot, number, texts)).collect(),
+        previous: pager.previous,
+        next: pager.next,
+    })
+}
+
+fn tags(snapshot: &Snapshot, code: &str) -> Vec<Item> {
+    let options = Options { language: Some(code), ..Options::default() };
+    let tags = snapshot.tags(options).unwrap_or_default().into_iter();
+    tags.map(|tag| Item { link: tag_link(&tag.slug, code), text: tag.label }).collect()
+}
+
+pub async fn tag_in_english(
+    Extension(snapshot): Loaded,
+    Path(slug): Path<String>,
+) -> Response {
+    let english = snapshot.books.language("en");
+    match english.and_then(|english| snapshot.tag_of(english, &slug)) {
+        Some(tag) => moved(tag_link(&tag.slug, "en")),
+        None => not_found(),
+    }
+}
+
+pub async fn tagged_books(
+    Extension(snapshot): Loaded,
+    Path((slug, code)): Path<(String, String)>,
+    Query(parameters): Query<Parameters>,
+) -> Response {
+    let Some(language) = snapshot.books.language(&code) else { return not_found() };
+    let Some(tag) = snapshot.tag_of(language, &slug) else { return not_found() };
+    let listed = snapshot.books.listed(language);
+    let tagged = snapshot.books.tagged(tag);
+    let popular = &tagged[..tagged.len().min(POPULAR)];
+    let base = tag_link(&slug, &code);
+    let page = parameters.p.min(MAX_PAGE);
+    let Some(pager) = Pager::new(&base, page, popular.len()) else { return moved(base) };
+    let texts = Texts::of(&code);
+    let shown = popular[pager.shown.clone()].iter().map(|&place| listed[place as usize]);
+    render(List {
+        texts,
+        link: pager.link,
+        name: tag.label.clone(),
+        note: texts.count("books_in_language", tagged.len()),
+        start: pager.shown.start,
+        tags: Vec::new(),
+        rows: shown.map(|number| row(&snapshot, number, texts)).collect(),
         previous: pager.previous,
         next: pager.next,
     })

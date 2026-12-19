@@ -85,7 +85,12 @@ pub fn write(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()>
         let code = snapshot.books.code(language);
         let mut seen = HashSet::new();
         let mut count = 0;
-        let mut part = vec![Entry { link: format!("/language/{code}"), image: None }];
+        let tags = snapshot.books.languages[usize::from(language)].tags.iter();
+        let tags = tags.filter(|tag| tag.works > 0);
+        let tags = tags.map(|tag| format!("/tag/{}/{code}", tag.slug));
+        let lists = std::iter::once(format!("/language/{code}")).chain(tags);
+        let mut part: Vec<Entry> =
+            lists.map(|link| Entry { link, image: None }).collect();
         let listed = snapshot.books.listed(language).iter().take(BOOKS_PER_LANGUAGE);
         for &number in listed {
             for entry in entries(snapshot, number) {

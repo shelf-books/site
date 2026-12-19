@@ -41,6 +41,8 @@ async fn pages_have_one_address() {
         ("/series/10", 301, "/series/10/en"),
         ("/l/en", 301, "/language/en"),
         ("/l/en?p=0", 301, "/language/en"),
+        ("/tag/fantasy", 301, "/tag/fantasy/en"),
+        ("/tag/fantasy/en?x=1", 301, "/tag/fantasy/en"),
         ("/s?q=dune&x=1", 301, "/search?q=dune"),
         ("/s?q=harry+potter&p=1", 301, "/search?q=harry+potter&p=1"),
         ("/search?q=0-7475-3269-9", 303, "/book/10/en"),
@@ -73,6 +75,9 @@ async fn pages_show_the_catalogue() {
         ("/author/100/en", "J. K. Rowling"),
         ("/series/10/en", "Books in reading order"),
         ("/language/en", "most read first"),
+        ("/language/en", "<a href=/tag/fantasy/en>"),
+        ("/tag/fantasy/en", "popular English books"),
+        ("/book/10/en", "<a href=/tag/fantasy/en>"),
         ("/search?q=harry+potter", "Harry Potter"),
         ("/", "The free book app for Android"),
     ] {
@@ -116,6 +121,9 @@ async fn missing_pages_are_not_on_the_shelf() {
         "/author/999",
         "/author/100/xx",
         "/language/xx",
+        "/tag/xx",
+        "/tag/xx/en",
+        "/tag/fantasy/xx",
         "/x",
     ] {
         let (status, _, page) = get(address).await;
@@ -133,6 +141,7 @@ fn sitemaps_list_books_authors_and_series() {
     let english = std::fs::read_to_string(directory.join("sitemap/en-0.xml")).unwrap();
     for entry in [
         "<loc>https://shlf.bid/language/en</loc>",
+        "<loc>https://shlf.bid/tag/fantasy/en</loc>",
         "<loc>https://shlf.bid/book/10/en</loc><image:image>",
         "<loc>https://shlf.bid/author/100/en</loc>",
         "<loc>https://shlf.bid/series/10/en</loc>",

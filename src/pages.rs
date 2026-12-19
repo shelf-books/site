@@ -88,6 +88,8 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/series/{*path}", get(lists::series))
         .route("/new/{id}", get(lists::new_book))
         .route("/language/{code}", get(lists::language))
+        .route("/tag/{slug}", get(lists::tag_in_english))
+        .route("/tag/{slug}/{code}", get(lists::tagged_books))
         .route("/isbn/{isbn}", get(lists::isbn))
         .route("/random", get(lists::random))
         .layer(middleware::from_fn(prepare));
@@ -306,6 +308,10 @@ fn row(snapshot: &Snapshot, number: u32, texts: Texts) -> Row {
 
 fn book_link(id: u32, code: &str) -> String {
     format!("/book/{id}/{code}")
+}
+
+fn tag_link(slug: &str, code: &str) -> String {
+    format!("/tag/{slug}/{code}")
 }
 
 fn sized(path: Option<String>, width: u32) -> String {

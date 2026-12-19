@@ -64,6 +64,20 @@ pub struct CatalogueTag {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct TagView {
+    pub slug: String,
+    pub category: String,
+    pub languages: Vec<TagLanguage>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct TagLanguage {
+    pub code: String,
+    pub label: String,
+    pub works: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Contributor {
     pub role: String,
     pub name: String,
@@ -1799,6 +1813,30 @@ impl Snapshot {
             works: tag.works,
         });
         Ok(tags.collect())
+    }
+
+    pub fn tag_of(&self, language: u8, slug: &str) -> Option<&books::Tag> {
+        let mut tags = self.books.languages[usize::from(language)].tags.iter();
+        tags.find(|tag| tag.slug == slug && tag.works > 0)
+    }
+
+    pub fn tag(&self, slug: &str) -> Answer<TagView> {
+        let languages = 0..self.books.languages.len() as u8;
+        let mut found: Vec<(u8, &books::Tag)> = languages
+            .filter_map(|language| Some((language, self.tag_of(language, slug)?)))
+            .collect();
+        found.sort_by_key(|(_, tag)| Reverse(tag.works));
+        let (_, first) = found.first().ok_or_else(|| Error::not_found("Tag"))?;
+        let languages = found.iter().map(|&(language, tag)| TagLanguage {
+            code: self.books.code(language).to_string(),
+            label: tag.label.clone(),
+            works: tag.works,
+        });
+        Ok(TagView {
+            slug: first.slug.clone(),
+            category: first.category.clone(),
+            languages: languages.collect(),
+        })
     }
 
     pub fn languages(&self) -> Vec<LanguageView> {

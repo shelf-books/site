@@ -75,6 +75,7 @@ pub fn router() -> Router {
         .route("/isbn/{isbn}/check", get(isbn_check))
         .route("/languages", get(languages))
         .route("/tags", get(tags))
+        .route("/tags/{slug}", get(tag))
         .route("/catalogue/{language}", get(catalogue))
         .route("/facts/find", get(find_facts))
         .route("/facts/suspects", get(suspects))
@@ -473,6 +474,14 @@ async fn languages(Extension(data): Loaded) -> Answer {
 
 async fn tags(Extension(data): Loaded, Query(given): Given) -> Answer {
     body(json!({ "tags": data.tags(given.options(MAX_LIMIT)?)? }))
+}
+
+async fn tag(
+    Extension(data): Loaded,
+    Path(slug): Path<String>,
+    Query(_): Given,
+) -> Answer {
+    body(data.tag(&slug)?)
 }
 
 async fn catalogue(

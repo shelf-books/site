@@ -440,6 +440,7 @@ async fn answers_match_the_published_specification() {
         ("/api/v1/isbn/{isbn}/check", "isbn/nothing/check"),
         ("/api/v1/languages", "languages"),
         ("/api/v1/tags", "tags?language=sv"),
+        ("/api/v1/tags/{slug}", "tags/fantasy"),
         ("/api/v1/catalogue/{language}", "catalogue/de?limit=1&sort=year"),
         ("/api/v1/facts/{kind}/{id}", "facts/works/11"),
         ("/api/v1/facts/{kind}/{id}", "facts/works/11?site=hardcover"),

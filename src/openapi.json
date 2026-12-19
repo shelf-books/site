@@ -1712,6 +1712,74 @@
         }
       }
     },
+    "/api/v1/tags/{slug}": {
+      "get": {
+        "operationId": "getTag",
+        "tags": [
+          "Catalogue"
+        ],
+        "summary": "Get a tag",
+        "description": "A tag with its localized label and how many works carry it in every catalogue, most used first. List its books with `/api/v1/catalogue/{language}?tag=`.",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Tag slug like `fantasy`",
+            "example": "fantasy"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TagView"
+                },
+                "example": {
+                  "slug": "fantasy",
+                  "category": "genre",
+                  "languages": [
+                    {
+                      "code": "en",
+                      "label": "Fantasy",
+                      "works": 71204
+                    }
+                  ]
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "404": {
+            "$ref": "#/components/responses/missing"
+          },
+          "429": {
+            "$ref": "#/components/responses/limited"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
     "/api/v1/catalogue/{language}": {
       "get": {
         "operationId": "getCatalogue",
@@ -3676,6 +3744,55 @@
           }
         },
         "description": "All tags of a catalogue"
+      },
+      "TagView": {
+        "type": "object",
+        "required": [
+          "slug",
+          "category",
+          "languages"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Use as `tag` filter"
+          },
+          "category": {
+            "type": "string",
+            "description": "genre, topic, audience, form or accolade"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagLanguage"
+            },
+            "description": "Most used first"
+          }
+        },
+        "description": "A tag in every catalogue"
+      },
+      "TagLanguage": {
+        "type": "object",
+        "required": [
+          "code",
+          "label",
+          "works"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Catalogue code like `en`"
+          },
+          "label": {
+            "type": "string",
+            "description": "Name of the tag in this language"
+          },
+          "works": {
+            "type": "integer",
+            "description": "Number of works"
+          }
+        },
+        "description": "A tag in one catalogue"
       },
       "Language": {
         "type": "object",

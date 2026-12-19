@@ -63,7 +63,7 @@ struct BookPage {
     free: String,
     description: String,
     is_translated: bool,
-    tags: Vec<String>,
+    tags: Vec<Item>,
     details: Vec<Detail>,
     others: Vec<Other>,
     series: Option<Shown>,
@@ -229,8 +229,16 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
     let year = work.book.year.map(|year| year.to_string()).unwrap_or_default();
     let overview = joined(&[&year, texts.language(&code), &label]);
     let stats = stats(&work, texts);
-    let tags: Vec<String> = work.tags.iter().map(|tag| tag.label.clone()).collect();
-    let genres = tags.iter().take(SUMMARY_TAGS).cloned().collect::<Vec<_>>().join(", ");
+    let tags = work.tags.iter().map(|tag| Item {
+        text: tag.label.clone(),
+        link: snapshot
+            .tag_of(edition.language, &tag.slug)
+            .map(|known| tag_link(&known.slug, &code))
+            .unwrap_or_default(),
+    });
+    let tags: Vec<Item> = tags.collect();
+    let genres = tags.iter().take(SUMMARY_TAGS).map(|tag| tag.text.as_str());
+    let genres = genres.collect::<Vec<_>>().join(", ");
     let description =
         work.description.as_ref().map(|text| text.text.clone()).unwrap_or_default();
     let known = joined(&[&overview, &genres, &stats]);
@@ -461,6 +469,7 @@ fn data(page: &BookPage, work: &WorkView) -> String {
     });
     let image = (!page.cover.is_empty()).then(|| format!("{SITE}{}", page.cover));
     let published = work.first_published.or(work.book.year);
+    let genres = page.tags.iter().map(|tag| tag.text.as_str()).collect::<Vec<_>>();
     linked_data(json!({
         "@type": "Book",
         "name": page.title,
@@ -475,8 +484,8 @@ fn data(page: &BookPage, work: &WorkView) -> String {
         "isPartOf": series,
         "position": work.series.as_ref().map(|series| series.position),
         "aggregateRating": rating,
-        "genre": page.tags,
-        "keywords": page.tags.join(", "),
+        "genre": genres,
+        "keywords": genres.join(", "),
         "sameAs": page.links.iter().map(|link| link.link.as_str()).collect::<Vec<_>>(),
         "translator": work.translators.iter()
             .map(|name| json!({ "@type": "Person", "name": name })).collect::<Vec<_>>(),
