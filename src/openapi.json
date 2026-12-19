@@ -3095,7 +3095,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Edition"
                 },
-                "description": "Known editions, at most 300"
+                "description": "Known editions in the language of this answer, at most 300. Ask with another `language` for the others; `stats.editions` counts all languages"
               },
               "form": {
                 "type": "string",

@@ -105,11 +105,7 @@ impl About {
             let found =
                 found.flatten().map(|fact| Fact { source: row.url.clone(), ..fact });
             for fact in found {
-                let same = |known: &Fact| {
-                    known.field == fact.field
-                        && known.value.eq_ignore_ascii_case(&fact.value)
-                };
-                match facts.iter_mut().find(|known| same(known)) {
+                match facts.iter_mut().find(|known| is_same(known, &fact)) {
                     Some(known) if known.sites < fact.sites => *known = fact,
                     Some(_) => {}
                     None => facts.push(fact),
@@ -160,8 +156,7 @@ impl About {
         for fact in &added {
             let is_replaced = |known: &Fact| {
                 known.field == fact.field
-                    && (is_single(kind, fact.field)
-                        || known.value.eq_ignore_ascii_case(&fact.value))
+                    && (is_single(kind, fact.field) || is_same(known, fact))
             };
             self.facts.retain(|known| !is_replaced(known));
         }
@@ -242,6 +237,14 @@ fn most_common(years: impl Iterator<Item = i32>) -> Option<i32> {
     let years: Vec<i32> = years.collect();
     let count = |year: &i32| years.iter().filter(|other| *other == year).count();
     years.iter().copied().max_by_key(count)
+}
+
+/// An award counts once for each year and outcome, everything else once.
+fn is_same(known: &Fact, fact: &Fact) -> bool {
+    let is_award = fact.field == "award";
+    known.field == fact.field
+        && known.value.eq_ignore_ascii_case(&fact.value)
+        && (!is_award || (known.year, &known.detail) == (fact.year, &fact.detail))
 }
 
 fn is_removed_by(fact: &Fact, edit: &Edit, is_field: bool) -> bool {
@@ -440,6 +443,18 @@ mod tests {
         let about = About::of_work(&[row("isfdb", &facts)], [].iter());
         let awards = about.all("award").map(|fact| (fact.detail.as_str(), fact.year));
         assert_eq!(awards.collect::<Vec<_>>(), [("won", Some(1988)), ("won", None)]);
+    }
+
+    #[test]
+    fn an_award_won_in_two_years_is_kept_twice() {
+        let facts = [
+            ("award", "Lantern Prize", "won 1988 Best Novel", 1),
+            ("award", "Lantern Prize", "won 1988 Best Story", 1),
+            ("award", "Lantern Prize", "won 1991", 1),
+        ];
+        let about = About::of_work(&[row("isfdb", &facts)], [].iter());
+        let years = about.all("award").map(|fact| fact.year);
+        assert_eq!(years.collect::<Vec<_>>(), [Some(1988), Some(1991)]);
     }
 
     #[test]

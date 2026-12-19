@@ -648,13 +648,13 @@ pub fn aliases(name: &str, names: &[String], pseudonyms: &[&str]) -> Vec<String>
 }
 
 pub fn slug(text: &str) -> String {
-    let lower = text.to_lowercase();
+    let lower = text.to_lowercase().replace(['\'', '’'], "");
     let words = lower.split(|character: char| !character.is_alphanumeric());
     words.filter(|word| !word.is_empty()).collect::<Vec<_>>().join("-")
 }
 
-pub fn humanized(slug: &str) -> String {
-    let words = slug.split(['-', '_']).filter_map(|word| {
+pub fn humanized(text: &str) -> String {
+    let words = text.split(['-', '_', ' ']).filter_map(|word| {
         let first = word.chars().next()?;
         Some(format!("{}{}", first.to_uppercase(), &word[first.len_utf8()..]))
     });
@@ -700,10 +700,40 @@ fn awards(about: &About) -> Vec<Award> {
     awards.collect()
 }
 
+fn award_words(name: &str) -> Vec<String> {
+    let mut words = tokenize(name);
+    words.retain(|word| !["the", "award", "awards"].contains(&word.as_str()));
+    words
+}
+
+/// Whether `full` says all `short` does, as `Locus Award for Best Novel` says `Locus`.
+fn says_award(full: &Award, short: &Award) -> bool {
+    let name = full.name.split(" (").next().unwrap_or_default();
+    let name = name.split(" for ").next().unwrap_or_default();
+    let (full_words, short_words) = (award_words(&full.name), award_words(&short.name));
+    let is_start = short_words.len() == 1 && full_words.first() == short_words.first();
+    let is_list = full.result.as_deref() == Some("listed");
+    (is_start || award_words(name) == short_words)
+        && (short.year.is_none() || full.year == short.year)
+        && (is_list || full.result == short.result)
+}
+
+fn without_repeated(awards: Vec<Award>) -> Vec<Award> {
+    let mut kept: Vec<Award> = Vec::new();
+    for award in awards {
+        if kept.iter().any(|known| says_award(known, &award)) {
+            continue;
+        }
+        kept.retain(|known| !says_award(&award, known));
+        kept.push(award);
+    }
+    kept
+}
+
 fn awards_since(about: &About, earliest: Option<i32>) -> Vec<Award> {
     let is_possible =
         |award: &Award| award.year.zip(earliest).is_none_or(|(won, out)| won >= out);
-    awards(about).into_iter().filter(is_possible).collect()
+    without_repeated(awards(about).into_iter().filter(is_possible).collect())
 }
 
 fn is_series_name(title: &str, series: Option<&SeriesPlace>) -> bool {
@@ -713,7 +743,10 @@ fn is_series_name(title: &str, series: Option<&SeriesPlace>) -> bool {
 /// The records of book websites the facts come from, then the websites they name.
 fn links(about: &About) -> Vec<Link> {
     let link = |(label, url): (&str, &str)| Link { label: label.into(), url: url.into() };
-    let sources = about.sources().map(|(site, url)| link((site_name(site), url)));
+    let sources = about.sources().map(|(site, url)| match site {
+        "awards" => link((host(url), url)),
+        site => link((site_name(site), url)),
+    });
     let websites = about.links().map(|(label, url)| match label {
         WEBSITE => link((host(url), url)),
         label => link((label, url)),
@@ -851,8 +884,9 @@ fn fill(details: &mut Details, other: Details) {
         }
     }
     for (role, name) in other.contributors {
+        let mut names = details.contributors.iter().map(|(_, known)| known);
         let known =
-            details.contributors.iter().any(|(_, known)| known.starts_with(&name));
+            names.any(|known| known.starts_with(&name) || is_same_name(known, &name));
         if role != "translator" && !known {
             details.contributors.push((role, name));
         }
@@ -1952,7 +1986,7 @@ impl Snapshot {
                 .filter(|&year| year != i32::from(edition.year)),
             tags: self.work_tags(number, &about),
             series,
-            translators: translators(&details, &about),
+            translators: translators(&details, &about, code),
             contributors: contributors(&details, &about),
             records: records(&details.identifiers),
             isbns: details.isbns.iter().map(|&key| isbn13(key)).collect(),
@@ -2008,18 +2042,34 @@ impl Snapshot {
             .collect();
         for fact in about.all("tag") {
             let slug = slug(&fact.value);
-            if !tags.iter().any(|known| known.slug == slug) {
-                tags.push(Tag { label: humanized(&slug), slug });
+            if !is_tagged(&tags, &slug) {
+                tags.push(Tag { label: humanized(&fact.value), slug });
             }
         }
         tags
     }
 }
 
-fn translators(details: &Details, about: &About) -> Vec<String> {
+/// Whether the tags say all words of another one, as fantasy and magic say
+/// `fantasy-magic`.
+fn is_tagged(tags: &[Tag], slug: &str) -> bool {
+    let words: Vec<&str> = slug.split('-').collect();
+    let parts = tags.iter().map(|tag| tag.slug.split('-').collect::<Vec<_>>());
+    let parts: Vec<&str> = parts
+        .filter(|part| part.iter().all(|word| words.contains(word)))
+        .flatten()
+        .collect();
+    words.iter().all(|word| parts.contains(word))
+}
+
+/// Book websites name the translators into every language, so a page in the original
+/// language shows only those of its own editions.
+fn translators(details: &Details, about: &About, code: &str) -> Vec<String> {
     let given = details.translators.iter().map(String::as_str);
+    let is_original = about.value("original_language") == Some(code);
+    let named = about.values("translator").into_iter().filter(|_| !is_original);
     let mut names: Vec<String> = Vec::new();
-    for name in given.chain(about.values("translator")) {
+    for name in given.chain(named) {
         let words = name_words(name);
         let is_within =
             |known: &String| words.iter().all(|word| name_words(known).contains(word));
@@ -2069,9 +2119,9 @@ fn name_words(name: &str) -> Vec<String> {
     name.split_whitespace().map(str::to_string).collect()
 }
 
-/// Whether two names have the same words, as `Lund, Per` and `Per Lund`.
+/// Whether two names have the same words, as `Brontë, Emily` and `Emily Bronte`.
 fn is_same_name(left: &str, right: &str) -> bool {
-    let [mut left, mut right] = [left, right].map(name_words);
+    let [mut left, mut right] = [left, right].map(tokenize);
     left.sort();
     right.sort();
     left == right
@@ -2149,6 +2199,76 @@ mod tests {
     }
 
     #[test]
+    fn a_page_in_the_original_language_names_no_translators_of_websites() {
+        let fact = |field: &str, value: &str| facts::Fact {
+            field: field.into(),
+            value: value.into(),
+            detail: String::new(),
+            sites: 1,
+        };
+        let row = facts::Row {
+            site: "fantlab".into(),
+            kind: FactKind::Book,
+            id: "1".into(),
+            url: String::new(),
+            target: (FactKind::Book, 1),
+            fetched: 0,
+            facts: vec![fact("original_language", "en"), fact("translator", "Aro Vale")],
+        };
+        let about = About::of_work(&[row], [].iter());
+        assert!(translators(&Details::default(), &about, "en").is_empty());
+        assert_eq!(translators(&Details::default(), &about, "de"), ["Aro Vale"]);
+    }
+
+    #[test]
+    fn an_award_named_twice_shows_under_its_full_name() {
+        let award = |name: &str, result: &str, year: i32| Award {
+            name: name.into(),
+            result: Some(result.into()),
+            year: (year > 0).then_some(year),
+        };
+        let awards = without_repeated(vec![
+            award("Lantern", "nominated", 1999),
+            award("Big Harbour", "listed", 2003),
+            award("The Big Harbour", "won", 2003),
+            award("The Glass Book Awards", "won", 0),
+            award("Glass Book Awards (Glassies)", "won", 1998),
+            award("Glass Book Critics Award", "won", 1998),
+            award("Lantern Award for Best First Novel", "nominated", 1999),
+            award("Lantern Award for Best Novel", "nominated", 1999),
+            award("Lantern", "won", 1999),
+        ]);
+        let names: Vec<&str> = awards.iter().map(|award| award.name.as_str()).collect();
+        let expected = [
+            "Big Harbour",
+            "Glass Book Awards (Glassies)",
+            "Glass Book Critics Award",
+            "Lantern Award for Best First Novel",
+            "Lantern Award for Best Novel",
+            "Lantern",
+        ];
+        assert_eq!(names, expected);
+    }
+
+    #[test]
+    fn tags_of_websites_keep_their_words_and_repeat_none() {
+        let tag = |slug: &str| Tag { slug: slug.into(), label: String::new() };
+        let tags = [tag("fantasy"), tag("magic"), tag("science-fiction")];
+        assert!(is_tagged(&tags, "fantasy-magic"));
+        assert!(!is_tagged(&tags, "fiction"));
+        assert_eq!(slug("Children's audiobooks"), "childrens-audiobooks");
+        assert_eq!(humanized("Children's audiobooks"), "Children's Audiobooks");
+        assert_eq!(humanized("middle-grade"), "Middle Grade");
+    }
+
+    #[test]
+    fn names_differ_by_more_than_accents_case_and_order() {
+        assert!(is_same_name("Mary GrandPré", "GrandPre, Mary"));
+        assert!(is_same_name("MinaLima", "Minalima"));
+        assert!(!is_same_name("Mary GrandPré", "Mary Grand"));
+    }
+
+    #[test]
     fn listed_translators_are_no_other_contributors() {
         let person =
             |role: &str, name: &str| Contributor { role: role.into(), name: name.into() };
@@ -2186,6 +2306,7 @@ mod tests {
             facts: vec![fact("Ida"), fact("Per Lund"), fact("Aro Vale")],
         };
         let about = About::of_work(&[row], [].iter());
-        assert_eq!(translators(&details, &about), ["Maude, Ida", "Per Lund", "Aro Vale"]);
+        let names = ["Maude, Ida", "Per Lund", "Aro Vale"];
+        assert_eq!(translators(&details, &about, "en"), names);
     }
 }
