@@ -86,9 +86,9 @@ async fn pages_show_the_catalogue() {
 #[tokio::test]
 async fn pages_speak_the_language_of_their_address() {
     for (address, texts) in [
-        ("/book/13/en", ["<html lang=en dir=ltr>", "Edit this book", "Search"]),
-        ("/author/100/de", ["<html lang=de dir=ltr>", "Autor bearbeiten", "Suchen"]),
-        ("/language/de", ["<html lang=de dir=ltr>", "meistgelesene zuerst", "Katalog"]),
+        ("/book/13/en", ["<html lang=en dir=ltr ", "Edit this book", "Search"]),
+        ("/author/100/de", ["<html lang=de dir=ltr ", "Autor bearbeiten", "Suchen"]),
+        ("/language/de", ["<html lang=de dir=ltr ", "meistgelesene zuerst", "Katalog"]),
     ] {
         let (_, _, page) = get(address).await;
         for text in texts {

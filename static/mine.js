@@ -21,6 +21,7 @@ const renew = async () => {
 const show = async () => {
   const mine = own.all().filter(isHere);
   if (!letter || !mine.length) return;
+  const { say } = await import('/assets/texts.js');
   const kind = { author: 'author', book: 'work', new: 'new' }[letter];
   const language = page.dataset.page.split('/')[3] ?? '';
   const { values } = await ask(`/edits/page?kind=${kind}&id=${id}&language=${language}`);
@@ -34,13 +35,13 @@ const show = async () => {
       {},
       element('b', {}, label),
       ': ',
-      preview ? element('img', { src: preview, width: 80, alt: label }) : value || `without ${old}`,
+      preview ? element('img', { src: preview, width: 80, alt: label }) : value || say('without %s', old),
     ),
   );
   const box = element('aside', { className: 'mine' });
   if (accepted) {
     await renew();
-    box.append(element('p', {}, `🎉 ${accepted} of your changes ${accepted === 1 ? 'is' : 'are'} live on this page. Thank you!`));
+    box.append(element('p', {}, `🎉 ${say('Your changes now live on this page: %s. Thank you!', accepted)}`));
     own.save(own.all().flatMap((entry) => {
       if (!isHere(entry)) return [entry];
       const left = entry.edits.filter((edit) => waiting.some((other) => other.field === edit.field && other.value === edit.value));
@@ -49,7 +50,7 @@ const show = async () => {
     celebrate();
   }
   if (rows.length) {
-    box.append(element('p', {}, 'Your suggestions, only visible to you until they are checked:'), element('ul', {}, ...rows));
+    box.append(element('p', {}, say('Your suggestions, only visible to you until they are checked:')), element('ul', {}, ...rows));
   }
   page.prepend(box);
 };

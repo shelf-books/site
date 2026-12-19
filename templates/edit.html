@@ -1,7 +1,7 @@
 {% extends "base.html" %}
-{% block title %}Add and edit books – Shelf{% endblock %}
-{% block description %}Add missing books, covers and descriptions to the Shelf catalogue or fix mistakes. No account needed.{% endblock %}
+{% block title %}{{ texts.get("edit_page_add_and_edit_books_shelf") }}{% endblock %}
+{% block description %}{{ texts.get("edit_about_add_missing_books_covers_and") }}{% endblock %}
 {% block robots %}noindex{% endblock %}
 {% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><link rel=prefetch href={{ crate::pages::assets::POW_JS }}><script type=module src={{ crate::pages::assets::EDIT_JS }}></script>{% endblock %}
 {% block search %}{% endblock %}
-{% block body %}<main id=edit><noscript><h1>Improve the library</h1><p>The editor needs JavaScript.</p></noscript></main>{% endblock %}
+{% block body %}<main id=edit><noscript><h1>{{ texts.get("edit_improve_the_library") }}</h1><p>{{ texts.get("edit_the_editor_needs_javascript") }}</p></noscript></main>{% endblock %}

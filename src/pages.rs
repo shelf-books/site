@@ -213,8 +213,9 @@ async fn skills() -> Response {
 }
 
 fn cached(mut response: Response) -> Response {
-    let policy = HeaderValue::from_static(PAGE_CACHE);
-    response.headers_mut().insert(header::CACHE_CONTROL, policy);
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(PAGE_CACHE));
+    headers.entry(CACHE_TAG).or_insert(HeaderValue::from_static(CATALOGUE));
     response
 }
 

@@ -162,6 +162,47 @@ mod tests {
         keys
     }
 
+    const LOOKED_UP: [&str; 5] = ["edit_", "field_", "message_", "option_", "translate_"];
+
+    fn scripts() -> String {
+        let files = ["edit.js", "translate.js", "mine.js", "common.js"];
+        let files =
+            files.map(|name| fs::read_to_string(format!("static/{name}")).unwrap());
+        files.concat().replace("\\'", "'")
+    }
+
+    /// Scripts look texts up by the English text.
+    #[test]
+    fn scripts_use_texts_that_exist() {
+        let texts: BTreeSet<_> = LANGUAGES[ENGLISH].entries.values().collect();
+        let scripts = scripts().replace("',", "')");
+        let said = scripts.split("say('").skip(1);
+        let said = said.map(|rest| rest.split("')").next().unwrap());
+        let unknown: Vec<_> =
+            said.filter(|text| !texts.contains(&text.to_string())).collect();
+        assert!(unknown.is_empty(), "missing in en.json: {unknown:?}");
+    }
+
+    #[test]
+    fn texts_looked_up_are_still_written_like_that() {
+        let sources = ["edits.rs", "edits/rules.rs", "edits/translations.rs"];
+        let sources = [&sources[..], &["edits/edit.schema.json"]].concat();
+        let sources =
+            sources.iter().map(|name| fs::read_to_string(format!("src/{name}")));
+        let sources: String = sources.map(Result::unwrap).collect();
+        let (scripts, used) = (scripts(), used_keys());
+        let is_written = |text: &str| {
+            sources.contains(&format!("\"{text}\""))
+                || scripts.contains(&format!("'{text}'"))
+                || scripts.contains(&format!(" {text}: "))
+        };
+        let entries = LANGUAGES[ENGLISH].entries.iter().filter(|(key, text)| {
+            let is_looked_up = LOOKED_UP.iter().any(|start| key.starts_with(start));
+            is_looked_up && !used.contains(*key) && !is_written(text)
+        });
+        assert_eq!(entries.collect::<Vec<_>>(), [], "not in use");
+    }
+
     #[test]
     fn pages_use_texts_that_exist() {
         let entries = LANGUAGES[ENGLISH].entries.keys();
@@ -171,7 +212,8 @@ mod tests {
         let unknown: Vec<_> = used.difference(&known).collect();
         assert!(unknown.is_empty(), "missing in en.json: {unknown:?}");
         let unused = known.difference(&used).filter(|key| {
-            *key != "date" && !COMPOSED.iter().any(|start| key.starts_with(start))
+            let mut composed = COMPOSED.iter().chain(&LOOKED_UP);
+            *key != "date" && !composed.any(|start| key.starts_with(start))
         });
         assert_eq!(unused.collect::<Vec<_>>(), Vec::<&String>::new(), "not in use");
     }

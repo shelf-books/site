@@ -1,34 +1,34 @@
 {% extends "base.html" %}
-{% block title %}Free Book API: search 6 million books, authors and series – Shelf{% endblock %}
-{% block description %}Free book API with no API key: search 6 million books and 2.5 million authors in 33 languages, look up ISBNs, get series in reading order, covers and recommendations as JSON.{% endblock %}
+{% block title %}{{ texts.get("api_page_free_book_api_search_6") }}{% endblock %}
+{% block description %}{{ texts.get("api_about_free_book_api_with_no") }}{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/api><link rel=service-desc type=application/json href=/openapi.json><meta property=og:title content="Shelf Book API"><meta property=og:url content=https://shlf.bid/api>
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"WebAPI","description":"Free book API without API key: search books, authors, series, ISBNs, covers and similar books as JSON.","documentation":"https://shlf.bid/docs","isAccessibleForFree":true,"name":"Shelf Book API","provider":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/api"}</script>{% endblock %}
-{% block body %}<main><h1>Free Book API</h1>
-<p>Search 6 million books and 2.5 million authors in 33 languages with one open JSON API. No API key, no sign-up, no paid tier, usable straight from the browser. Titles, authors, series in reading order, ISBNs, editions, descriptions, tags, covers and similar books come from Open Library, Wikidata and national libraries.</p>
-<p><a href=/docs>API reference</a> · <a href=/openapi.json>OpenAPI spec</a> · <a href=#clients>Official clients</a></p>
-<h2>Endpoints</h2><p>Every request is a plain <code>GET</code>, answers are JSON, and browsers may call it from any site (CORS). Fields without a value are left out.</p><div class=scroll><table><tr><th>Request<th>Answer</tr>
-<tr><td><code>GET /api/v1/search?q=dune</code><td>Search books by title, author or ISBN, with filters: <code>language</code>, <code>author</code>, <code>tag</code>, <code>year_from</code>, <code>year_to</code>, <code>cover</code>, and up to 250 books per page</tr>
-<tr><td><code>GET /api/v1/suggest?q=harry</code><td>Autocomplete for books and authors, in one <code>language</code> if you like</tr>
-<tr><td><code>GET /api/v1/works/{id}</code><td>A book: authors, year, description, genres, series with previous and next, ratings, editions, ISBNs, other languages, page count, characters, awards, adaptations, bookstore links with recent prices</tr>
-<tr><td><code>GET /api/v1/works?ids=1,2,3</code><td>Up to 50 books in one request</tr>
-<tr><td><code>GET /api/v1/isbn/{isbn}</code><td>The book behind an ISBN-10 or ISBN-13</tr>
-<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>Up to 50 ISBNs in one request</tr>
-<tr><td><code>GET /api/v1/isbn/{isbn}/check</code><td>Validate any ISBN and convert between ISBN-10 and ISBN-13</tr>
-<tr><td><code>GET /api/v1/series?q=dune</code><td>Find a series</tr>
-<tr><td><code>GET /api/v1/series/{id}</code><td>Every book of a series in reading order</tr>
-<tr><td><code>GET /api/v1/authors?q=tolkien</code><td>Find an author</tr>
-<tr><td><code>GET /api/v1/authors/{id}</code><td>An author with dates, bio, photo and other names</tr>
-<tr><td><code>GET /api/v1/authors/{id}/works?sort=year</code><td>All books of an author by popularity, year, title or rating, with the same filters</tr>
-<tr><td><code>GET /api/v1/similar/{id}</code><td>Books like this one</tr>
-<tr><td><code>GET /api/v1/recommend?ids=1,2,3</code><td>Recommendations from up to 10 books someone liked</tr>
-<tr><td><code>GET /api/v1/random?tag=fantasy</code><td>A random popular book, with the same filters as search</tr>
-<tr><td><code>GET /api/v1/catalogue/{language}?tag=fantasy&amp;sort=rating</code><td>Every book of a language, most read first, by genre, author or year</tr>
-<tr><td><code>GET /api/v1/tags</code><td>Every genre and subject with book counts</tr>
-<tr><td><code>GET /api/v1/languages</code><td>Every catalogue language</tr>
-<tr><td><code>GET /book/{id}/{language}/{160,320,640}.avif</code><td>Book cover</tr>
-<tr><td><code>GET /author/{id}/{96,192}.avif</code><td>Author photo</tr>
+{% block body %}<main><h1>{{ texts.get("api_free_book_api") }}</h1>
+<p>{{ texts.get("api_search_6_million_books_and") }}</p>
+<p><a href=/docs>{{ texts.get("api_api_reference") }}</a> · <a href=/openapi.json>{{ texts.get("api_openapi_spec") }}</a> · <a href=#clients>{{ texts.get("api_official_clients") }}</a></p>
+<h2>{{ texts.get("api_endpoints") }}</h2><p>{{ texts.get("api_every_request_is_a_plain") }}</p><div class=scroll><table><tr><th>{{ texts.get("api_request") }}<th>{{ texts.get("api_answer") }}</tr>
+<tr><td><code>GET /api/v1/search?q=dune</code><td>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></tr>
+<tr><td><code>GET /api/v1/suggest?q=harry</code><td>{{ texts.get("api_autocomplete_for_books_and_authors") }}</tr>
+<tr><td><code>GET /api/v1/works/{id}</code><td>{{ texts.get("api_a_book_authors_year_description") }}</tr>
+<tr><td><code>GET /api/v1/works?ids=1,2,3</code><td>{{ texts.get("api_up_to_50_books_in") }}</tr>
+<tr><td><code>GET /api/v1/isbn/{isbn}</code><td>{{ texts.get("api_the_book_behind_an_isbn") }}</tr>
+<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>{{ texts.get("api_up_to_50_isbns_in") }}</tr>
+<tr><td><code>GET /api/v1/isbn/{isbn}/check</code><td>{{ texts.get("api_validate_any_isbn_and_convert") }}</tr>
+<tr><td><code>GET /api/v1/series?q=dune</code><td>{{ texts.get("api_find_a_series") }}</tr>
+<tr><td><code>GET /api/v1/series/{id}</code><td>{{ texts.get("api_every_book_of_a_series") }}</tr>
+<tr><td><code>GET /api/v1/authors?q=tolkien</code><td>{{ texts.get("api_find_an_author") }}</tr>
+<tr><td><code>GET /api/v1/authors/{id}</code><td>{{ texts.get("api_an_author_with_dates_bio") }}</tr>
+<tr><td><code>GET /api/v1/authors/{id}/works?sort=year</code><td>{{ texts.get("api_all_books_of_an_author") }}</tr>
+<tr><td><code>GET /api/v1/similar/{id}</code><td>{{ texts.get("api_books_like_this_one") }}</tr>
+<tr><td><code>GET /api/v1/recommend?ids=1,2,3</code><td>{{ texts.get("api_recommendations_from_up_to_10") }}</tr>
+<tr><td><code>GET /api/v1/random?tag=fantasy</code><td>{{ texts.get("api_a_random_popular_book_with") }}</tr>
+<tr><td><code>GET /api/v1/catalogue/{language}?tag=fantasy&amp;sort=rating</code><td>{{ texts.get("api_every_book_of_a_language") }}</tr>
+<tr><td><code>GET /api/v1/tags</code><td>{{ texts.get("api_every_genre_and_subject_with") }}</tr>
+<tr><td><code>GET /api/v1/languages</code><td>{{ texts.get("api_every_catalogue_language") }}</tr>
+<tr><td><code>GET /book/{id}/{language}/{160,320,640}.avif</code><td>{{ texts.get("api_book_cover") }}</tr>
+<tr><td><code>GET /author/{id}/{96,192}.avif</code><td>{{ texts.get("api_author_photo") }}</tr>
 </table></div>
-<h2>Example</h2><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=5"
+<h2>{{ texts.get("api_example") }}</h2><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=5"
 curl "https://shlf.bid/api/v1/recommend?ids=82563,27482"
 curl https://shlf.bid/api/v1/works/82563</code></pre>
 <pre><code>{"id": 82563, "language": "en", "title": "Harry Potter and the Philosopher's Stone",
@@ -37,10 +37,10 @@ curl https://shlf.bid/api/v1/works/82563</code></pre>
  "stats": {"readers": 25228, "ratings": 1092, "rating": 4.2, "editions": 255},
  "series": {"id": 82563, "name": "Harry Potter", "position": 1, "next": 82537},
  "tags": [{"slug": "fantasy", "label": "Fantasy"}]}</code></pre>
-<p>Links follow from the ids: this book's page is <code>https://shlf.bid/b/82563/en</code>, its author's <code>https://shlf.bid/a/23919</code>. With <code>cover</code>, add <code>/160.avif</code>, <code>/320.avif</code> or <code>/640.avif</code> to the page of the book.</p>
-<h2 id=clients>Official clients</h2>
-<p>One call per endpoint, typed results, automatic retries and few or no dependencies. All of them live in <a href=https://github.com/tn3w/bookinfo>tn3w/bookinfo</a>.</p>
-<div class=scroll><table><tr><th>Language<th>Install<th>Guide</tr>
+<p>{{ texts.get("api_links_follow_from_the_ids") }}</p><div class=scroll><table><tr><th scope=row>{{ texts.get("api_page_of_the_book") }}<td><code>https://shlf.bid/book/82563/en</code></tr><tr><th scope=row>{{ texts.get("api_page_of_the_author") }}<td><code>https://shlf.bid/author/23919</code></tr><tr><th scope=row>{{ texts.get("api_cover_if_the_book_has") }}<td><code>https://shlf.bid/book/82563/en/320.avif</code></tr></table></div>
+<h2 id=clients>{{ texts.get("api_official_clients") }}</h2>
+<p>{{ texts.get("api_one_call_per_endpoint_typed") }} <a href=https://github.com/tn3w/bookinfo>tn3w/bookinfo</a></p>
+<div class=scroll><table><tr><th>{{ texts.get("detail_language") }}<th>{{ texts.get("api_install") }}<th>{{ texts.get("api_guide") }}</tr>
 <tr><th scope=row>Python<td><code>pip install bookinfo</code><td><a href=https://pypi.org/project/bookinfo/>PyPI</a></tr>
 <tr><th scope=row>JavaScript, TypeScript<td><code>npm install bookinfo-client</code><td><a href=https://www.npmjs.com/package/bookinfo-client>npm</a></tr>
 <tr><th scope=row>Go<td><code>go get github.com/tn3w/bookinfo/packages/go</code><td><a href=https://pkg.go.dev/github.com/tn3w/bookinfo/packages/go>pkg.go.dev</a></tr>
@@ -91,17 +91,17 @@ book = Bookinfo.isbn("978-0-7475-3269-9")
 puts book.title, Bookinfo.cover_url(book, width: 640)
 
 books = Bookinfo.search("dune", tag: "science-fiction", year_to: 1970)</code></pre>
-<h3>Your language is missing?</h3>
-<p>If you write a client for another language, <a href="https://github.com/tn3w/bookinfo/issues/new?title=New%20client">open an issue on tn3w/bookinfo</a> with a link to it, so it can be added as an official client and documented here.</p>
-<h2>Compared with other book APIs</h2><div class=scroll><table><tr><th>API<th>API key<th>Price<th>Series in order<th>Covers<th>Languages</tr>
-<tr><th scope=row>Shelf<td>None<td>Free<td>Yes<td>Yes<td>33 catalogues</tr>
-<tr><th scope=row>Google Books<td>For most use<td>Free with quota<td>No<td>Yes<td>Many</tr>
-<tr><th scope=row>Open Library<td>None<td>Free<td>No<td>Yes<td>Mostly English</tr>
-<tr><th scope=row>ISBNdb<td>Required<td>Paid<td>No<td>Yes<td>Many</tr>
-<tr><th scope=row>Goodreads<td colspan=5>Closed to new developers since 2020</tr>
+<h3>{{ texts.get("api_your_language_is_missing") }}</h3>
+<p>{{ texts.get("api_if_you_write_a_client") }} <a href="https://github.com/tn3w/bookinfo/issues/new?title=New%20client">{{ texts.get("api_open_an_issue") }}</a></p>
+<h2>{{ texts.get("api_compared_with_other_book_apis") }}</h2><div class=scroll><table><tr><th>{{ texts.get("api_api") }}<th>{{ texts.get("api_api_key") }}<th>{{ texts.get("detail_price") }}<th>{{ texts.get("api_series_in_order") }}<th>{{ texts.get("api_covers") }}<th>{{ texts.get("api_languages") }}</tr>
+<tr><th scope=row>Shelf<td>{{ texts.get("api_none") }}<td>{{ texts.get("api_free") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_33_catalogues") }}</tr>
+<tr><th scope=row>Google Books<td>{{ texts.get("api_for_most_use") }}<td>{{ texts.get("api_free_with_quota") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_many") }}</tr>
+<tr><th scope=row>Open Library<td>{{ texts.get("api_none") }}<td>{{ texts.get("api_free") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_mostly_english") }}</tr>
+<tr><th scope=row>ISBNdb<td>{{ texts.get("api_required") }}<td>{{ texts.get("api_paid") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_many") }}</tr>
+<tr><th scope=row>Goodreads<td colspan=5>{{ texts.get("api_closed_to_new_developers_since") }}</tr>
 </table></div>
-<h2>Questions</h2>
-<details><summary>Is the book API really free?</summary><p>Yes. No API key, no account and no paid plan. Requests are limited per IP to keep it fast for everyone: up to 1,000 every 10 seconds, then HTTP 429 for 10 seconds. Answers are cached, so repeated requests are cheap.</p></details>
-<details><summary>Where does the data come from?</summary><p>Open Library, Wikidata, Project Gutenberg, the Library of Congress and national libraries, merged into one catalogue that updates every month. The same catalogue runs offline in the <a href=/>Shelf app</a>. When you reuse it, credit the <a href=/#credits>sources</a>: CiNii, NDL, BAnQ, BnF, NLK, NCL and KB ask for attribution.</p></details>
-<details><summary>Can I use it in my app or website?</summary><p>Yes. Answers are JSON, covers are AVIF, and every book, author and series also has a page on <a href=/>shlf.bid</a> you can link to.</p></details>
+<h2>{{ texts.get("home_questions") }}</h2>
+<details><summary>{{ texts.get("api_is_the_book_api_really") }}</summary><p>{{ texts.get("api_yes_no_api_key_no") }}</p></details>
+<details><summary>{{ texts.get("api_where_does_the_data_come") }}</summary><p>{{ texts.get("api_open_library_wikidata_project_gutenberg") }} <a href=/#credits>{{ texts.get("api_all_sources") }}</a></p></details>
+<details><summary>{{ texts.get("api_can_i_use_it_in") }}</summary><p>{{ texts.get("api_yes_answers_are_json_covers") }}</p></details>
 </main>{% endblock %}

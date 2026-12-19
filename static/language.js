@@ -1,23 +1,16 @@
-const ATTRIBUTES = ['placeholder', 'aria-label', 'data-filter', 'data-author'];
-const OTHERS = '.shelf, .row, .languages, pre, code, script, style';
-const { texts: folder, languages } = document.currentScript.dataset;
-const known = ['en', ...languages.split(' ')];
-const spoken = navigator.languages.map((tag) => tag.split('-')[0].replace(/^n[bn]$/, 'no'));
-const wanted = spoken.find((code) => known.includes(code)) ?? 'en';
+import { language, texts } from '/assets/texts.js';
 
-const isOwn = (element) => !element.closest(OTHERS);
+const ATTRIBUTES = ['placeholder', 'aria-label', 'alt', 'data-filter', 'data-author'];
+const OTHERS = '.shelf, .row, .languages, #edit, #review, #translate, pre, code, script, style';
 
-/** Pages without a language in their address are English, the visitor may prefer another. */
-const translate = async () => {
-  const response = await fetch(folder + wanted);
-  if (!response.ok) return;
-  const texts = await response.json();
-
+const translate = () => {
   const walker = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const { data, parentElement } = walker.currentNode;
     const text = texts[data.trim()];
-    if (text && isOwn(parentElement)) walker.currentNode.data = data.replace(data.trim(), () => text);
+    if (text && !parentElement.closest(OTHERS)) {
+      walker.currentNode.data = data.replace(data.trim(), () => text);
+    }
   }
   for (const name of ATTRIBUTES) {
     for (const element of document.querySelectorAll(`[${name}]`)) {
@@ -25,8 +18,8 @@ const translate = async () => {
       if (text) element.setAttribute(name, text);
     }
   }
-  document.documentElement.lang = wanted;
-  document.documentElement.dir = ['ar', 'he'].includes(wanted) ? 'rtl' : 'ltr';
+  document.documentElement.lang = language;
+  document.documentElement.dir = ['ar', 'he'].includes(language) ? 'rtl' : 'ltr';
 };
 
-if (wanted !== 'en') translate();
+if (language !== 'en') translate();

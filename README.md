@@ -113,8 +113,9 @@ file per language, built into the binary.
 Pages with a language in their address (`/book/27482/de`) are written in that language. All others
 are English, and `static/language.js` puts in the texts of the visitor's language. Templates and
 code use `texts.get("key")` and its siblings in `src/texts.rs`; a new text needs only its key in
-`texts/en.json`, and English fills in until it is translated. `/api`, `/lost-books`, `/edit` and
-`/translate` are English except for header and footer.
+`texts/en.json`, and English fills in until it is translated. Scripts look texts up by the
+English text, `say('Books: %s', count)` from `static/texts.js`, and so do the field names of the
+schema and the refusals of the server. `/docs`, `/review` and source lists stay English.
 
 ```json
 {"texts": [{"key": "books#other", "text": "%d books", "limit": 30}], "languages": {"de": {"books#other": "%d Bücher"}}}

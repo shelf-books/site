@@ -1,9 +1,10 @@
 import { ask, celebrate, element, key as reviewer, sendSolved, signedIn } from '/assets/common.js';
+import { language as visitor, say } from '/assets/texts.js';
 
-const PROJECTS = { android: 'App', site: 'Website' };
+const PROJECTS = { android: say('App'), site: say('Website') };
 const PORTION = 50;
 const CODE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
-const LOADING = 'The texts are loading, try again in a minute.';
+const LOADING = say('The texts are loading, try again in a minute.');
 const main = document.querySelector('#translate');
 const button = (text, onclick, className = 'button') =>
   element('button', { type: 'button', className, onclick }, text);
@@ -40,32 +41,32 @@ const entriesFor = (language, texts) => {
 };
 
 const labelOf = ({ key, form, limit }) =>
-  [key.split('#')[0].replaceAll('_', ' '), form && `plural form “${form}”`, limit && `at most ${limit} letters`]
+  [key.split('#')[0].replaceAll('_', ' '), form && say('plural form “%s”', form), limit && say('at most %s letters', limit)]
     .filter(Boolean)
     .join(' · ');
 
 const languageList = (project, { total, done }) => {
   const links = Object.entries(done).map(([code, count]) => {
     const own = element('b', { lang: code }, nameIn(code, code));
-    const progress = element('small', {}, ` ${nameIn('en', code)}, ${Math.floor((100 * count) / total)}%`);
+    const progress = element('small', {}, ` ${nameIn(visitor, code)}, ${Math.floor((100 * count) / total)}%`);
     return element('a', { href: `#${project}/${code}` }, own, progress);
   });
   const other = () => {
-    const code = prompt('Code of the language, such as “is” or “pt-BR”')?.trim();
+    const code = prompt(say('Code of the language, such as “is” or “pt-BR”'))?.trim();
     if (!code) return;
     if (CODE.test(code) && code !== 'en') location.hash = `${project}/${code}`;
-    else alert('This is not a language code like “is” or “pt-BR”.');
+    else alert(say('This is not a language code like “is” or “pt-BR”.'));
   };
-  return [element('h2', {}, PROJECTS[project]), element('div', { className: 'languages' }, ...links), element('p', {}, button('Another language', other, 'quiet'))];
+  return [element('h2', {}, PROJECTS[project]), element('div', { className: 'languages' }, ...links), element('p', {}, button(say('Another language'), other, 'quiet'))];
 };
 
 const home = async () => {
   const projects = await ask('/translations');
   const lists = Object.keys(PROJECTS).filter((name) => projects[name]).flatMap((name) => languageList(name, projects[name]));
-  const intro = 'Choose your language and improve or add texts of the app and this website. No account needed. Every text is checked by a person before it is used.';
+  const intro = say('Choose your language and improve or add texts of the app and this website. No account needed. Every text is checked by a person before it is used.');
   main.replaceChildren(
     ...(reviewer ? [signedIn(), await queue()] : []),
-    element('h1', {}, 'Translate Shelf'),
+    element('h1', {}, say('Translate Shelf')),
     element('p', {}, intro),
     ...(lists.length ? lists : [element('p', {}, LOADING)]),
   );
@@ -87,7 +88,7 @@ const editor = async (project, language) => {
   const list = element('div');
   const chips = element('div', { className: 'bar' });
   const status = element('p', { className: 'status', role: 'status' });
-  const search = element('input', { type: 'search', placeholder: 'Search the texts', ariaLabel: 'Search the texts' });
+  const search = element('input', { type: 'search', placeholder: say('Search the texts'), ariaLabel: say('Search the texts') });
 
   const rowOf = (entry) => {
     const { key, text } = entry;
@@ -97,7 +98,7 @@ const editor = async (project, language) => {
       rows: 1,
       lang: language,
       dir: 'auto',
-      ariaLabel: `Translation of: ${text}`,
+      ariaLabel: say('Translation of: %s', text),
     });
     const row = element(
       'article',
@@ -124,7 +125,7 @@ const editor = async (project, language) => {
 
   const send = async (event) => {
     event.target.disabled = true;
-    status.textContent = 'Sending…';
+    status.textContent = say('Sending…');
     const texts = Object.entries(written);
     try {
       for (let start = 0; start < texts.length; start += PORTION) {
@@ -136,15 +137,15 @@ const editor = async (project, language) => {
         }
         drafts.save(project, language, written);
       }
-      status.textContent = reviewer ? 'Saved.' : 'Thank you! A person checks your texts before they are used.';
+      status.textContent = reviewer ? say('Saved.') : say('Thank you! A person checks your texts before they are used.');
       celebrate();
     } catch (error) {
       for (const { key, message } of error.errors ?? []) {
         const entry = entries.find((known) => known.key === key);
-        if (entry?.flaw) entry.flaw.textContent = message;
+        if (entry?.flaw) entry.flaw.textContent = say(message);
       }
       const place = error.errors?.[0]?.key;
-      status.textContent = place ? `${place}: ${error.message}` : error.message;
+      status.textContent = place ? `${place}: ${say(error.message)}` : say(error.message);
     }
     for (const entry of entries) entry.row?.classList.toggle('changed', entry.key in written);
     showBar();
@@ -152,7 +153,7 @@ const editor = async (project, language) => {
 
   const showBar = () => {
     const shown = Object.entries(filters).map(([name, isShown]) => {
-      const chip = button(`${name} ${entries.filter(isShown).length}`, () => {
+      const chip = button(`${say(name)} ${entries.filter(isShown).length}`, () => {
         wanted = name;
         show();
       }, 'chip');
@@ -160,7 +161,7 @@ const editor = async (project, language) => {
       return chip;
     });
     const count = Object.keys(written).length;
-    const go = button(`Send ${count}`, send, 'button go');
+    const go = button(`${say('Send')} ${count}`, send, 'button go');
     chips.replaceChildren(...shown, ...(count ? [go] : []));
   };
 
@@ -172,16 +173,16 @@ const editor = async (project, language) => {
       entry.row = rowOf(entry);
       return entry.row;
     });
-    list.replaceChildren(...(rows.length ? rows : [element('p', {}, 'Nothing here.')]));
+    list.replaceChildren(...(rows.length ? rows : [element('p', {}, say('Nothing here.'))]));
     showBar();
   };
 
   search.oninput = show;
   main.replaceChildren(
     ...(reviewer ? [signedIn()] : []),
-    element('p', {}, element('a', { href: '#' }, '← All languages')),
-    element('h1', {}, `${PROJECTS[project]}: ${nameIn('en', language)}`),
-    element('p', { className: 'muted' }, 'Keep placeholders such as %s or %1$d as they are. Drafts stay in this browser until you send them.'),
+    element('p', {}, element('a', { href: '#' }, say('← All languages'))),
+    element('h1', {}, `${PROJECTS[project]}: ${nameIn(visitor, language)}`),
+    element('p', { className: 'muted' }, say('Keep placeholders, which start with a percent sign, as they are. Drafts stay in this browser until you send them.')),
     search,
     chips,
     status,
@@ -254,7 +255,7 @@ const queue = async () => {
 const open = () => {
   const [project, code = ''] = location.hash.slice(1).split('/');
   const page = PROJECTS[project] && CODE.test(code) ? editor(project, code) : home();
-  page.catch((error) => main.replaceChildren(element('p', { className: 'flaw' }, error.message)));
+  page.catch((error) => main.replaceChildren(element('p', { className: 'flaw' }, say(error.message))));
 };
 
 addEventListener('hashchange', open);
