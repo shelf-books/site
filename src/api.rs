@@ -484,7 +484,10 @@ async fn catalogue(
 }
 
 async fn openapi() -> Response {
-    let headers =
-        [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, PAGE_CACHE)];
+    let headers = [
+        (header::CONTENT_TYPE, "application/json"),
+        (header::CACHE_CONTROL, PAGE_CACHE),
+        (CACHE_TAG, crate::purge::CATALOGUE),
+    ];
     (headers, OPENAPI).into_response()
 }

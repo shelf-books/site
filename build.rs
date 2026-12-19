@@ -8,9 +8,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const PAGES: [&str; 10] = [
+const PAGES: [&str; 11] = [
     "Cargo.toml",
     "src/about.rs",
+    "src/openapi.json",
     "src/pages",
     "src/pages.rs",
     "src/sitemap.rs",

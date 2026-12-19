@@ -334,6 +334,12 @@ async fn addresses_are_unique_and_moved_ids_redirect() {
 }
 
 #[tokio::test]
+async fn the_api_description_is_purged_with_the_pages() {
+    let answer = get("/openapi.json").await;
+    assert_eq!(answer.header("cache-tag"), "shlf-catalogue");
+}
+
+#[tokio::test]
 async fn answers_are_cached_and_tagged_until_the_data_changes() {
     let answer = get("/api/v1/works/10").await;
     let version = answer.header("etag").to_string();
