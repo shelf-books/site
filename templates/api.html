@@ -72,11 +72,11 @@ curl https://shlf.bid/api/v1/works/82563</code></pre>
 <tr><th scope=row><a href=/.well-known/agent-skills/book-lookup/SKILL.md>SKILL.md</a><td>{{ texts.get("api_file_skill") }}</tr>
 </table></div>
 <h2 id=clients>{{ texts.get("api_official_clients") }}</h2>
-<p>{{ texts.get("api_one_call_per_endpoint_typed") }} <a href=https://github.com/tn3w/bookinfo>tn3w/bookinfo</a></p>
+<p>{{ texts.get("api_one_call_per_endpoint_typed") }} <a href=https://github.com/shelf-books/bookinfo>shelf-books/bookinfo</a></p>
 <div class=scroll><table><tr><th>{{ texts.get("detail_language") }}<th>{{ texts.get("api_install") }}<th>{{ texts.get("api_guide") }}</tr>
 <tr><th scope=row>Python<td><code>pip install bookinfo</code><td><a href=https://pypi.org/project/bookinfo/>PyPI</a></tr>
 <tr><th scope=row>JavaScript, TypeScript<td><code>npm install bookinfo-client</code><td><a href=https://www.npmjs.com/package/bookinfo-client>npm</a></tr>
-<tr><th scope=row>Go<td><code>go get github.com/tn3w/bookinfo/packages/go</code><td><a href=https://pkg.go.dev/github.com/tn3w/bookinfo/packages/go>pkg.go.dev</a></tr>
+<tr><th scope=row>Go<td><code>go get github.com/shelf-books/bookinfo/packages/go</code><td><a href=https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go>pkg.go.dev</a></tr>
 <tr><th scope=row>Rust<td><code>cargo add bookinfo</code><td><a href=https://crates.io/crates/bookinfo>crates.io</a></tr>
 <tr><th scope=row>Ruby<td><code>gem install bookinfo</code><td><a href=https://rubygems.org/gems/bookinfo>RubyGems</a></tr>
 </table></div>
@@ -125,7 +125,7 @@ puts book.title, Bookinfo.cover_url(book, width: 640)
 
 books = Bookinfo.search("dune", tag: "science-fiction", year_to: 1970)</code></pre>
 <h3>{{ texts.get("api_your_language_is_missing") }}</h3>
-<p>{{ texts.get("api_if_you_write_a_client") }} <a href="https://github.com/tn3w/bookinfo/issues/new?title=New%20client">{{ texts.get("api_open_an_issue") }}</a></p>
+<p>{{ texts.get("api_if_you_write_a_client") }} <a href="https://github.com/shelf-books/bookinfo/issues/new?title=New%20client">{{ texts.get("api_open_an_issue") }}</a></p>
 <h2>{{ texts.get("api_compared_with_other_book_apis") }}</h2><div class=scroll><table><tr><th>{{ texts.get("api_api") }}<th>{{ texts.get("api_api_key") }}<th>{{ texts.get("detail_price") }}<th>{{ texts.get("api_series_in_order") }}<th>{{ texts.get("api_covers") }}<th>{{ texts.get("api_languages") }}</tr>
 <tr><th scope=row>Shelf<td>{{ texts.get("api_none") }}<td>{{ texts.get("api_free") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_33_catalogues") }}</tr>
 <tr><th scope=row>Google Books<td>{{ texts.get("api_for_most_use") }}<td>{{ texts.get("api_free_with_quota") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_many") }}</tr>
