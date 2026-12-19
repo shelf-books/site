@@ -102,6 +102,23 @@ The fields are those of the schema: `kind`, `id`, `field`, `value`, and when set
 160, 320 and 640 for covers and 96, 192 and 384 for photos; `none` hides a wrong one. New
 books have kind `new` and numbers from 1000.
 
+### Translations
+
+`/translate` is for the texts of the app, without an account and with the same puzzle, limits
+and key as the edits. With the key the page also shows what waits. The repository of a project
+stays the source of its texts: it publishes one JSON file, listed in `PROJECTS`
+(`src/edits/translations.rs`) and read every ten minutes.
+
+```json
+{"texts": [{"key": "books#other", "text": "%d books", "limit": 30}], "languages": {"de": {"books#other": "%d Bücher"}}}
+```
+
+`limit` is optional, `#one`, `#few`, … are plural forms. `GET /translations/<project>/accepted`
+has what was accepted and is not in the project yet; `scripts/translations.py apply` of the app
+writes it into its files. `<EDITS_DIR>/translations.log.jsonl` is only added to: the last line
+about a text says whether it is `waiting`, `taken`, `dropped` or `done`, which means in the
+project.
+
 ### Many changes at once
 
 ```sh

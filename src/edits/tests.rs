@@ -114,13 +114,17 @@ impl Test {
     }
 
     async fn edit(&self, key: &str, edits: Value) -> (u16, Value) {
-        let batch = json!({ "edits": edits, "note": "Hello" }).to_string();
+        self.solved(key, "/edits", json!({ "edits": edits, "note": "Hello" })).await
+    }
+
+    async fn solved(&self, key: &str, address: &str, batch: Value) -> (u16, Value) {
+        let batch = batch.to_string();
         let (_, challenge) = self.send(key, "/edits/challenge", None).await;
         let token = challenge["token"].as_str().unwrap().to_string();
         let bits = challenge["bits"].as_u64().unwrap() as u32;
         let counter = Guard::solve(&token, &batch, bits);
         let body = json!({ "token": token, "counter": counter, "batch": batch });
-        self.send(key, "/edits", Some(body.to_string())).await
+        self.send(key, address, Some(body.to_string())).await
     }
 
     async fn decide(&self, decision: Value) -> (u16, Value) {
@@ -466,4 +470,60 @@ async fn agents_read_pages_and_suggest_edits_over_mcp() {
 
     let wrong = json!({ "edits": [{ "kind": "work", "id": 12, "field": "colour" }] });
     assert_eq!(call("suggest_edits", wrong).await["isError"], true);
+}
+
+#[tokio::test]
+async fn translations_wait_until_taken_and_end_in_the_project() {
+    let test = Test::new().await;
+    let project = |german: Value| {
+        let texts = json!([
+            { "key": "about", "text": "About" },
+            { "key": "back", "text": "Back" },
+        ]);
+        json!({ "texts": texts, "languages": { "de": german } })
+    };
+    test.edits.translations.load("android", project(json!({ "back": "Zurück" })));
+    let batch = |text: &str| json!({ "project": "android", "language": "de", "texts": { "about": text } });
+    let path = "/translations/android/de";
+    let shown = async || test.send("", path, None).await.1["translated"].clone();
+    let decide = async |text: &str, changed: Value, take: bool| {
+        let place = json!({ "project": "android", "language": "de", "key": "about" });
+        let decision = json!([{ "place": place, "text": text, "changed": changed,
+            "take": take }]);
+        let queue = "/translations/queue";
+        test.send(EDIT_KEY, queue, Some(decision.to_string())).await
+    };
+
+    for text in ["Über", "Unsinn"] {
+        let (status, answer) = test.solved("", "/translations", batch(text)).await;
+        assert_eq!((status, &answer["waiting"]), (200, &json!(true)), "{answer}");
+    }
+    assert_eq!(shown().await, json!({ "back": "Zurück" }), "nothing unchecked shows");
+    assert_eq!(test.send("", "/translations/queue", None).await.0, 403);
+    let (_, queue) = test.send(EDIT_KEY, "/translations/queue", None).await;
+    assert_eq!(queue["waiting"].as_array().unwrap().len(), 2);
+    assert_eq!(queue["waiting"][0]["source"], "About");
+
+    decide("Unsinn", Value::Null, false).await;
+    assert_eq!(decide("Über", json!("Über Shelf"), true).await.1["errors"], json!([]));
+    let (_, queue) = test.send(EDIT_KEY, "/translations/queue", None).await;
+    assert_eq!(queue["waiting"], json!([]));
+    let accepted = async || test.send("", "/translations/android/accepted", None).await.1;
+    assert_eq!(accepted().await, json!({ "de": { "about": "Über Shelf" } }));
+    assert_eq!(shown().await["about"], "Über Shelf");
+    let (_, overview) = test.send("", "/translations", None).await;
+    assert_eq!(overview["android"], json!({ "total": 2, "done": { "de": 2 } }));
+
+    let merged = project(json!({ "about": "Über Shelf", "back": "Zurück" }));
+    test.edits.translations.load("android", merged);
+    assert_eq!(accepted().await, json!({}));
+    let corrected = project(json!({ "about": "Info", "back": "Zurück" }));
+    test.edits.translations.load("android", corrected);
+    assert_eq!(shown().await["about"], "Info", "a later change in the project stays");
+
+    assert_eq!(test.solved(EDIT_KEY, "/translations", batch("Infos")).await.0, 200);
+    assert_eq!(shown().await["about"], "Infos", "the key needs no review");
+    let broken = batch("Siehe https://example.com");
+    let (status, answer) = test.solved("", "/translations", broken).await;
+    assert_eq!((status, &answer["errors"][0]["key"]), (422, &json!("about")));
 }

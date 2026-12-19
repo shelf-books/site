@@ -67,6 +67,7 @@ fixed_pages! {
     LostBooks = "lost-books.html",
     Edit = "edit.html",
     Review = "review.html",
+    Translate = "translate.html",
     Missing = "404.html",
 }
 
@@ -93,6 +94,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/lost-books", get(|| fixed(LostBooks)))
         .route("/edit", get(|| fixed(Edit)))
         .route("/review", get(|| fixed(Review)))
+        .route("/translate", get(|| fixed(Translate)))
         .route("/robots.txt", get(|| async { file(ROBOTS, TEXT) }))
         .route("/llms.txt", get(|| async { file(LLMS, TEXT) }))
         .route("/.well-known/security.txt", get(|| async { file(SECURITY, TEXT) }))

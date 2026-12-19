@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Translate Shelf{% endblock %}
+{% block description %}Help translate Shelf, the free book app, into your language. No account needed.{% endblock %}
+{% block head %}<link rel=canonical href=https://shlf.bid/translate>{% endblock %}
+{% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><link rel=prefetch href={{ crate::pages::assets::POW_JS }}><script type=module src={{ crate::pages::assets::TRANSLATE_JS }}></script>{% endblock %}
+{% block search %}{% endblock %}
+{% block body %}<main id=translate><h1>Translate Shelf</h1><p>Choose your language and improve or add texts of the app. No account needed. Every text is checked by a person before it is used.</p><noscript><p>Translating needs JavaScript.</p></noscript></main>{% endblock %}

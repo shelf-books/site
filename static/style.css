@@ -756,7 +756,7 @@ footer {
   outline: 0;
 }
 
-:is(#edit, #review) label {
+:is(#edit, #review, #translate) label {
   display: grid;
   gap: 4px;
   margin-bottom: 1rem;
@@ -765,11 +765,11 @@ footer {
   text-align: left;
 }
 
-:is(#edit, #review) .value label {
+:is(#edit, #review, #translate) .value label {
   margin: 0;
 }
 
-:is(#edit, #review) :is(input:not([type="checkbox"]), select, textarea) {
+:is(#edit, #review, #translate) :is(input:not([type="checkbox"]), select, textarea) {
   width: 100%;
   padding: 10px 14px;
   border: var(--stroke) solid var(--edge);
@@ -779,16 +779,16 @@ footer {
   font: 16px/1.45 var(--body);
 }
 
-:is(#edit, #review) :is(input, select, textarea):focus-visible {
+:is(#edit, #review, #translate) :is(input, select, textarea):focus-visible {
   outline: 3px solid var(--link);
 }
 
-:is(#edit, #review) .button {
+:is(#edit, #review, #translate) .button {
   padding: 11px 20px;
   border-radius: var(--radius);
 }
 
-:is(#edit, #review) .actions {
+:is(#edit, #review, #translate) .actions {
   justify-content: flex-start;
   margin: 1rem 0 0;
 }
@@ -1152,4 +1152,19 @@ footer {
 
 .more {
   margin-top: 0.5rem;
+}
+
+#translate textarea {
+  min-height: 0;
+  resize: vertical;
+  field-sizing: content;
+}
+
+#translate .english {
+  margin: 0 0 8px;
+  white-space: pre-line;
+}
+
+#translate .field.changed {
+  border-color: var(--go);
 }

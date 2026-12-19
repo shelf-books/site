@@ -4,6 +4,7 @@ mod rules;
 mod store;
 #[cfg(test)]
 mod tests;
+mod translations;
 
 use crate::{covers, purge};
 use axum::{
@@ -42,6 +43,7 @@ use tokio::{
     task::spawn_blocking,
     time::{MissedTickBehavior, interval},
 };
+use translations::Translations;
 
 const SITE: &str = "https://shlf.bid";
 const KEY: &str = "edits.key";
@@ -122,6 +124,7 @@ pub struct Edits {
     overlay: RwLock<Arc<Overlay>>,
     catalogue: RwLock<Option<Arc<dyn Catalogue>>>,
     is_exported: AtomicBool,
+    translations: Translations,
     pub changed: Notify,
 }
 
@@ -194,6 +197,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/edits/challenge", get(challenge))
         .route("/edits/status/{batch}", get(batch_status))
         .route("/edits/queue", get(queue).post(decide))
+        .merge(translations::router())
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .merge(images)
         .route("/edits/image/{name}", get(uploaded))
@@ -221,6 +225,7 @@ impl Edits {
     pub fn open(settings: Settings) -> io::Result<Arc<Edits>> {
         let store = Store::open(&settings.directory)?;
         let overlay = Arc::new(store.overlay());
+        let translations = Translations::open(&settings.directory);
         Ok(Arc::new(Edits {
             directory: settings.directory,
             export: settings.export,
@@ -231,6 +236,7 @@ impl Edits {
             overlay: RwLock::new(overlay),
             catalogue: RwLock::default(),
             is_exported: AtomicBool::new(false),
+            translations,
             changed: Notify::new(),
         }))
     }
@@ -239,6 +245,7 @@ impl Edits {
         tokio::spawn(keep_exits(self.clone()));
         tokio::spawn(keep_exporting(self.clone()));
         tokio::spawn(keep_following(self.clone()));
+        tokio::spawn(translations::keep_projects(self.clone()));
     }
 
     pub async fn edited_image(&self, image: &str, file: &str) -> Response {

@@ -9,7 +9,7 @@ use std::{collections::HashSet, env, fs, io, path::PathBuf, time::Duration};
 const SITE: &str = "https://shlf.bid";
 const ENTRIES_PER_FILE: usize = 15_000;
 const BOOKS_PER_LANGUAGE: usize = 900_000;
-const PAGES: [&str; 4] = ["/", "/api", "/docs", "/lost-books"];
+const PAGES: [&str; 5] = ["/", "/api", "/docs", "/lost-books", "/translate"];
 const CACHE: &str = "public, max-age=600, s-maxage=86400";
 const WRITTEN: &str = "written";
 const CHECK_INTERVAL: Duration = Duration::from_secs(60);

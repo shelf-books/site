@@ -28,7 +28,8 @@ export const signedIn = () => {
     location.reload();
   };
   const review = element('a', { href: '/review' }, 'Review suggestions');
-  return element('p', { className: 'muted' }, 'Signed in as reviewer. ', review, ' ', forget);
+  const translations = element('a', { href: '/translate' }, 'Review translations');
+  return element('p', { className: 'muted' }, 'Signed in as reviewer. ', review, ' · ', translations, ' ', forget);
 };
 
 const names = new Intl.DisplayNames(['en'], { type: 'language' });
@@ -71,10 +72,13 @@ const puzzle = async (text) => {
   return { token, counter: await solved(await textHash(token + text), bits) };
 };
 
-export const sendBatch = async (edits, note = '') => {
-  const batch = JSON.stringify(note ? { edits, note } : { edits });
-  return ask('/edits', JSON.stringify({ ...(await puzzle(batch)), batch }));
+export const sendSolved = async (path, data) => {
+  const batch = JSON.stringify(data);
+  return ask(path, JSON.stringify({ ...(await puzzle(batch)), batch }));
 };
+
+export const sendBatch = (edits, note = '') =>
+  sendSolved('/edits', note ? { edits, note } : { edits });
 
 /** Makes photos of phones small before they are sent. */
 export const sendImage = async (file) => {

@@ -1,0 +1,260 @@
+import { ask, celebrate, element, key as reviewer, sendSolved, signedIn } from '/assets/common.js';
+
+const PROJECT = 'android';
+const PORTION = 50;
+const CODE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+const main = document.querySelector('#translate');
+const button = (text, onclick, className = 'button') =>
+  element('button', { type: 'button', className, onclick }, text);
+
+const nameIn = (language, code) => {
+  try {
+    return new Intl.DisplayNames([language], { type: 'language' }).of(code);
+  } catch {
+    return code;
+  }
+};
+
+/** Drafts stay in this browser until they are sent. */
+const drafts = {
+  of: (language) => JSON.parse(localStorage[`translate-${language}`] ?? '{}'),
+  save: (language, texts) => {
+    localStorage[`translate-${language}`] = JSON.stringify(texts);
+  },
+};
+
+/** English has two plural forms, other languages have one to six. */
+const entriesFor = (language, texts) => {
+  const { pluralCategories } = new Intl.PluralRules(language).resolvedOptions();
+  return texts.flatMap((text) => {
+    const [name, form] = text.key.split('#');
+    if (!form) return [text];
+    if (form !== 'other') return [];
+    return pluralCategories.map((category) => ({
+      ...text,
+      key: `${name}#${category}`,
+      form: category,
+    }));
+  });
+};
+
+const labelOf = ({ key, form, limit }) =>
+  [key.split('#')[0].replaceAll('_', ' '), form && `plural form “${form}”`, limit && `at most ${limit} letters`]
+    .filter(Boolean)
+    .join(' · ');
+
+const languageList = ({ total, done }) => {
+  const links = Object.entries(done).map(([code, count]) => {
+    const own = element('b', { lang: code }, nameIn(code, code));
+    const progress = element('small', {}, ` ${nameIn('en', code)}, ${Math.floor((100 * count) / total)}%`);
+    return element('a', { href: `#${code}` }, own, progress);
+  });
+  const other = () => {
+    const code = prompt('Code of the language, such as “is” or “pt-BR”')?.trim();
+    if (!code) return;
+    if (CODE.test(code) && code !== 'en') location.hash = code;
+    else alert('This is not a language code like “is” or “pt-BR”.');
+  };
+  return [element('div', { className: 'languages' }, ...links), element('p', {}, button('Another language', other, 'quiet'))];
+};
+
+const home = async () => {
+  const projects = await ask('/translations');
+  const project = projects[PROJECT];
+  const intro = 'Choose your language and improve or add texts of the app. No account needed. Every text is checked by a person before it is used.';
+  main.replaceChildren(
+    ...(reviewer ? [signedIn(), await queue()] : []),
+    element('h1', {}, 'Translate Shelf'),
+    element('p', {}, intro),
+    ...(project ? languageList(project) : [element('p', {}, 'The texts are loading, try again in a minute.')]),
+  );
+};
+
+const editor = async (language) => {
+  const { texts, translated } = await ask(`/translations/${PROJECT}/${language}`);
+  const entries = entriesFor(language, texts);
+  const written = drafts.of(language);
+  const isMissing = ({ key }) => !translated[key];
+  const filters = {
+    Missing: isMissing,
+    All: () => true,
+    Store: ({ key }) => key.startsWith('store/'),
+    Changed: ({ key }) => key in written,
+  };
+  let wanted = entries.some(isMissing) ? 'Missing' : 'All';
+
+  const list = element('div');
+  const chips = element('div', { className: 'bar' });
+  const status = element('p', { className: 'status', role: 'status' });
+  const search = element('input', { type: 'search', placeholder: 'Search the texts', ariaLabel: 'Search the texts' });
+
+  const rowOf = (entry) => {
+    const { key, text } = entry;
+    const flaw = element('p', { className: 'flaw' });
+    const input = element('textarea', {
+      value: written[key] ?? translated[key] ?? '',
+      rows: 1,
+      lang: language,
+      dir: 'auto',
+      ariaLabel: `Translation of: ${text}`,
+    });
+    const row = element(
+      'article',
+      { className: 'field' },
+      element('small', { className: 'muted' }, labelOf(entry)),
+      element('p', { className: 'english', lang: 'en' }, text),
+      input,
+      flaw,
+    );
+    const mark = () => row.classList.toggle('changed', key in written);
+    input.oninput = () => {
+      const value = input.value.trim();
+      if (value && value !== translated[key]) written[key] = value;
+      else delete written[key];
+      flaw.textContent = '';
+      drafts.save(language, written);
+      mark();
+      showBar();
+    };
+    entry.flaw = flaw;
+    mark();
+    return row;
+  };
+
+  const send = async (event) => {
+    event.target.disabled = true;
+    status.textContent = 'Sending…';
+    const texts = Object.entries(written);
+    try {
+      for (let start = 0; start < texts.length; start += PORTION) {
+        const portion = texts.slice(start, start + PORTION);
+        await sendSolved('/translations', { project: PROJECT, language, texts: Object.fromEntries(portion) });
+        for (const [key, text] of portion) {
+          translated[key] = text;
+          delete written[key];
+        }
+        drafts.save(language, written);
+      }
+      status.textContent = reviewer ? 'Saved.' : 'Thank you! A person checks your texts before they are used.';
+      celebrate();
+    } catch (error) {
+      for (const { key, message } of error.errors ?? []) {
+        const entry = entries.find((known) => known.key === key);
+        if (entry?.flaw) entry.flaw.textContent = message;
+      }
+      const place = error.errors?.[0]?.key;
+      status.textContent = place ? `${place}: ${error.message}` : error.message;
+    }
+    for (const entry of entries) entry.row?.classList.toggle('changed', entry.key in written);
+    showBar();
+  };
+
+  const showBar = () => {
+    const shown = Object.entries(filters).map(([name, isShown]) => {
+      const chip = button(`${name} ${entries.filter(isShown).length}`, () => {
+        wanted = name;
+        show();
+      }, 'chip');
+      chip.ariaPressed = name === wanted;
+      return chip;
+    });
+    const count = Object.keys(written).length;
+    const go = button(`Send ${count}`, send, 'button go');
+    chips.replaceChildren(...shown, ...(count ? [go] : []));
+  };
+
+  const show = () => {
+    const query = search.value.trim().toLowerCase();
+    const isFound = ({ key, text }) =>
+      [key, text, translated[key] ?? ''].some((part) => part.toLowerCase().includes(query));
+    const rows = entries.filter((entry) => filters[wanted](entry) && isFound(entry)).map((entry) => {
+      entry.row = rowOf(entry);
+      return entry.row;
+    });
+    list.replaceChildren(...(rows.length ? rows : [element('p', {}, 'Nothing here.')]));
+    showBar();
+  };
+
+  search.oninput = show;
+  main.replaceChildren(
+    ...(reviewer ? [signedIn()] : []),
+    element('p', {}, element('a', { href: '#' }, '← All languages')),
+    element('h1', {}, nameIn('en', language)),
+    element('p', { className: 'muted' }, 'Keep placeholders such as %s or %1$d as they are. Drafts stay in this browser until you send them.'),
+    search,
+    chips,
+    status,
+    list,
+  );
+  show();
+};
+
+const queue = async () => {
+  const { waiting } = await ask('/translations/queue');
+  const box = element('section');
+  const groups = Map.groupBy(waiting, ({ place, editor }) => `${place.language} ${editor}`);
+  const refresh = async () => box.replaceWith(await queue());
+
+  const settle = async (chosen, take) => {
+    const decisions = chosen.map(({ place, text, input }) => ({ place, text, changed: input.value.trim(), take }));
+    const errors = [];
+    for (let start = 0; start < decisions.length; start += PORTION) {
+      const answer = await ask('/translations/queue', JSON.stringify(decisions.slice(start, start + PORTION)));
+      errors.push(...answer.errors);
+    }
+    if (errors.length) alert(errors.map(({ place, message }) => `${place.key}: ${message}`).join('\n'));
+    await refresh();
+  };
+
+  const rowOf = (change) => {
+    const { place, text, source, now } = change;
+    change.input = element('textarea', { value: text, rows: 1, lang: place.language, dir: 'auto', ariaLabel: 'Translation' });
+    return element(
+      'article',
+      { className: 'review' },
+      element('div', { className: 'what' }, element('small', {}, place.key)),
+      element(
+        'div',
+        {},
+        element('p', { className: 'text' }, source ?? 'not in use any more'),
+        now ? element('p', { className: 'text', dir: 'auto' }, element('del', {}, now)) : undefined,
+        change.input,
+      ),
+      element(
+        'div',
+        { className: 'decide' },
+        button('✓', () => settle([change], true), 'yes'),
+        button('✕', () => settle([change], false), 'no'),
+      ),
+    );
+  };
+
+  const cards = [...groups.values()].map((changes) => {
+    const [{ place, added }] = changes;
+    const title = element(
+      'div',
+      {},
+      element('h2', {}, nameIn('en', place.language)),
+      element('small', {}, new Date(added * 1000).toLocaleDateString()),
+    );
+    const actions = element(
+      'div',
+      { className: 'decide' },
+      button(`✓ Accept all ${changes.length}`, () => settle(changes, true), 'yes'),
+      button('✕', () => confirm(`Reject all ${changes.length}?`) && settle(changes, false), 'no'),
+    );
+    return element('section', { className: 'card' }, element('header', {}, title, actions), ...changes.map(rowOf));
+  });
+  const title = waiting.length ? `Translations to check: ${waiting.length}` : 'No translations to check';
+  box.append(element('h2', {}, title), ...cards);
+  return box;
+};
+
+const open = () => {
+  const code = location.hash.slice(1);
+  const page = CODE.test(code) ? editor(code) : home();
+  page.catch((error) => main.replaceChildren(element('p', { className: 'flaw' }, error.message)));
+};
+
+addEventListener('hashchange', open);
+open();
