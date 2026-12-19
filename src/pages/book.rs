@@ -299,27 +299,13 @@ fn stats(work: &WorkView, texts: Texts) -> String {
     found.collect::<Vec<_>>().join(" · ")
 }
 
-pub fn source_name(source: &str) -> &str {
-    match source {
-        "ol" => "Open Library",
-        "wikidata" => "Wikidata",
-        "pg" => "Project Gutenberg",
-        "viaf" => "VIAF",
-        "gnd" => "GND",
-        "isni" => "ISNI",
-        "lc" => "Library of Congress",
-        "bne" => "BNE",
-        source => source,
-    }
-}
-
 pub fn record_links(
     records: &[crate::views::Record],
     links: &[crate::views::Link],
 ) -> Vec<Item> {
     let mut found: Vec<Item> = Vec::new();
     let records = records.iter().filter_map(|record| {
-        Some((source_name(&record.source).to_string(), record.url.clone()?))
+        Some((crate::views::site_name(&record.source).to_string(), record.url.clone()?))
     });
     let researched = links.iter().map(|link| (link.label.clone(), link.url.clone()));
     for (text, link) in records.chain(researched).filter(|(text, _)| !text.is_empty()) {

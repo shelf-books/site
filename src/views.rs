@@ -1,4 +1,4 @@
-use crate::about::About;
+use crate::about::{About, WEBSITE};
 use crate::data::{Edit, FactKind, Kind, Snapshot};
 use crate::edits::{AUTHOR, WORK};
 use books::isbn::{isbn_key, isbn10, isbn13};
@@ -696,9 +696,55 @@ fn is_series_name(title: &str, series: Option<&SeriesPlace>) -> bool {
     series.is_some_and(|series| series.name.eq_ignore_ascii_case(title.trim()))
 }
 
+/// The records of book websites the facts come from, then the websites they name.
 fn links(about: &About) -> Vec<Link> {
     let link = |(label, url): (&str, &str)| Link { label: label.into(), url: url.into() };
-    about.links().map(link).collect()
+    let sources = about.sources().map(|(site, url)| link((site_name(site), url)));
+    let websites = about.links().map(|(label, url)| match label {
+        WEBSITE => link((host(url), url)),
+        label => link((label, url)),
+    });
+    sources.chain(websites).collect()
+}
+
+fn host(url: &str) -> &str {
+    let host = url.split('/').nth(2).unwrap_or(url);
+    host.strip_prefix("www.").unwrap_or(host)
+}
+
+pub fn site_name(site: &str) -> &str {
+    match site {
+        "ol" => "Open Library",
+        "wikidata" => "Wikidata",
+        "pg" => "Project Gutenberg",
+        "viaf" => "VIAF",
+        "gnd" => "GND",
+        "isni" => "ISNI",
+        "lc" => "Library of Congress",
+        "bne" => "BNE",
+        "archive" => "Internet Archive",
+        "babelio" => "Babelio",
+        "bedetheque" => "Bédéthèque",
+        "bookbrainz" => "BookBrainz",
+        "databazeknih" => "Databáze knih",
+        "douban" => "Douban",
+        "fancyclopedia" => "Fancyclopedia",
+        "fantlab" => "FantLab",
+        "goodreads" | "goodreads-editions" | "goodreads-series" => "Goodreads",
+        "hardcover" => "Hardcover",
+        "isfdb" | "isfdb-series" => "ISFDB",
+        "literatura-lv" => "Literatura.lv",
+        "livelib" => "LiveLib",
+        "lubimyczytac" => "Lubimyczytać",
+        "moly" => "Moly",
+        "noosfere" => "nooSFere",
+        "runeberg" => "Project Runeberg",
+        "senscritique" => "SensCritique",
+        "sfadb" => "SFADB",
+        "sfe" => "SF Encyclopedia",
+        "storygraph" => "StoryGraph",
+        site => site,
+    }
 }
 
 fn texts(known: &[(String, String)], about: &About, field: &str) -> Vec<Text> {
@@ -2033,6 +2079,35 @@ mod tests {
             "Ida Maude war eine Schriftstellerin.\n----------\nIda Maude was a writer.";
         assert_eq!(in_language(german, "en"), "Ida Maude was a writer.");
         assert_eq!(in_language("Ida Maude - a writer", "en"), "Ida Maude - a writer");
+    }
+
+    #[test]
+    fn links_name_every_source_and_website() {
+        let row = |site: &str, url: &str, websites: &[&str]| facts::Row {
+            site: site.into(),
+            kind: FactKind::Book,
+            id: "1".into(),
+            url: url.into(),
+            target: (FactKind::Book, 1),
+            fetched: 0,
+            facts: websites
+                .iter()
+                .map(|&value| facts::Fact {
+                    field: "website".into(),
+                    value: value.into(),
+                    detail: String::new(),
+                    sites: 1,
+                })
+                .collect(),
+        };
+        let websites = ["https://www.harbour.example/ida", "https://inn.example/"];
+        let rows = [
+            row("goodreads", "https://goodreads.example/1", &[]),
+            row("fantlab", "https://fantlab.example/1", &websites),
+        ];
+        let found = links(&About::of_work(&rows, [].iter()));
+        let labels: Vec<&str> = found.iter().map(|link| link.label.as_str()).collect();
+        assert_eq!(labels, ["Goodreads", "FantLab", "harbour.example", "inn.example"]);
     }
 
     #[test]

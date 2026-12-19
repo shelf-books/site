@@ -6,6 +6,7 @@ const MAX_PER_FIELD: usize = 10;
 const MAX_AWARDS: usize = 60;
 const MAX_TEXT: usize = 5000;
 const MAX_OCCUPATIONS: usize = 6;
+pub const WEBSITE: &str = "Website";
 const RUSSIAN_LABELS: &str = "fantlab";
 
 const WORK_FIELDS: [(&str, &str); 15] = [
@@ -272,7 +273,7 @@ fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fa
         }
         "link" => {
             is_address(value).then_some(())?;
-            fact.detail = "Website".into();
+            fact.detail = WEBSITE.into();
         }
         _ => {}
     }
