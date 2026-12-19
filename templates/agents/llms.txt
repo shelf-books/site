@@ -34,5 +34,5 @@ https://shlf.bid/edit; accepted edits show at once.
 ## Optional
 
 - [How books get lost](https://shlf.bid/lost-books): fire, war and copyright
-- [Shelf app](https://github.com/tn3w/Shelf): the Android app this catalogue belongs to
+- [Shelf app](https://github.com/shelf-books/android): the Android app this catalogue belongs to
 - [Source code](https://github.com/shelf-books/site): this site, API and MCP server
