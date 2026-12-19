@@ -6,26 +6,15 @@ use crate::{
 };
 
 const SERIES_WORKS: usize = 100;
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
 
 #[derive(Template)]
 #[template(path = "author.html")]
 struct AuthorPage {
+    texts: Texts,
     name: String,
-    books: String,
+    all_books: String,
+    in_catalogue: String,
+    contents: String,
     dates: String,
     names: String,
     photo: String,
@@ -103,30 +92,40 @@ fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> 
     let mut shown = snapshot.author_editions(index, Some(language));
     let Some(pager) = Pager::new(&base, page, shown.len()) else { return moved(base) };
 
-    let series = series(snapshot, &shown, language);
+    let texts = Texts::of(own_code);
+    let series = series(snapshot, &shown, language, texts);
     shown.sort_by_key(|&number| {
         let edition = books.edition(number);
         (edition.year.wrapping_sub(1), edition.language != language)
     });
-    let rows = shown[pager.shown.clone()].iter().map(|&number| row(snapshot, number));
+    let rows =
+        shown[pager.shown.clone()].iter().map(|&number| row(snapshot, number, texts));
     let photo = sized(snapshot.photo_path(id), 192);
     let alternates = books.author_languages(index).map(|language| {
         let code = books.code(language);
         (code.to_string(), format!("/author/{id}/{code}"))
     });
+    let count = shown.len();
+    let mut contents = texts.count("books_by_date", count);
+    if !series.is_empty() {
+        contents += &format!(", {}", texts.count("series_in_order", series.len()));
+    }
     let page = AuthorPage {
+        texts,
         name: view.name.clone(),
-        books: counted(shown.len(), "book"),
+        all_books: texts.count("all_books", count),
+        in_catalogue: texts.count("in_catalogue", count),
+        contents,
         dates: match (view.born, view.died) {
             (None, None) => String::new(),
-            (Some(born), None) => format!("Born {born}"),
-            (None, Some(died)) => format!("Died {died}"),
+            (Some(born), None) => texts.with("born_year", &born.to_string()),
+            (None, Some(died)) => texts.with("died_year", &died.to_string()),
             (Some(born), Some(died)) => format!("{born}–{died}"),
         },
         names: view.names.join(" · "),
         bio: view.bio.clone().unwrap_or_default(),
         is_translated: view.translated,
-        details: details(snapshot, &view),
+        details: details(snapshot, &view, texts),
         links: record_links(&view.records, &view.links),
         awards: awards(&view),
         series,
@@ -141,7 +140,7 @@ fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> 
     render(AuthorPage { data: data(&page, &view), ..page })
 }
 
-fn series(snapshot: &Snapshot, works: &[u32], language: u8) -> Vec<Item> {
+fn series(snapshot: &Snapshot, works: &[u32], language: u8, texts: Texts) -> Vec<Item> {
     let mut found: Vec<Item> = Vec::new();
     for &number in works.iter().take(SERIES_WORKS) {
         let Some(series) = snapshot.series_of(snapshot.books.edition(number)) else {
@@ -149,17 +148,17 @@ fn series(snapshot: &Snapshot, works: &[u32], language: u8) -> Vec<Item> {
         };
         let link = format!("/series/{}/{}", series.id, snapshot.books.code(language));
         if !found.iter().any(|known| known.link == link || known.text == series.name) {
-            let text =
-                format!("{} ({})", series.name, counted(series.volumes.len(), "book"));
+            let books = texts.count("books_count", series.volumes.len());
+            let text = format!("{} ({books})", series.name);
             found.push(Item { text, link });
         }
     }
     found
 }
 
-fn details(snapshot: &Snapshot, view: &AuthorView) -> Vec<Detail> {
+fn details(snapshot: &Snapshot, view: &AuthorView, texts: Texts) -> Vec<Detail> {
     let life = |date: &Option<String>, place: &Option<String>| {
-        let date = date.as_deref().map(date_text).unwrap_or_default();
+        let date = date.as_deref().map(|date| date_text(date, texts)).unwrap_or_default();
         let parts = [date.as_str(), place.as_deref().unwrap_or_default()];
         vec![
             parts
@@ -169,27 +168,28 @@ fn details(snapshot: &Snapshot, view: &AuthorView) -> Vec<Detail> {
                 .join(", "),
         ]
     };
-    let texts = [
-        ("Born", life(&view.birth_date, &view.birthplace)),
-        ("Died", life(&view.death_date, &view.deathplace)),
-        ("Legal name", view.legal_name.clone().into_iter().collect()),
-        ("Nationality", view.nationality.clone()),
-        ("Writes in", view.writing_languages.clone()),
-        ("Movement", view.movements.clone()),
-        ("Occupations", view.occupations.clone()),
-        ("Education", view.education.clone()),
+    let found = [
+        ("detail_born", life(&view.birth_date, &view.birthplace)),
+        ("detail_died", life(&view.death_date, &view.deathplace)),
+        ("detail_legal_name", view.legal_name.clone().into_iter().collect()),
+        ("detail_nationality", view.nationality.clone()),
+        ("detail_writes_in", view.writing_languages.clone()),
+        ("detail_movement", view.movements.clone()),
+        ("detail_occupations", view.occupations.clone()),
+        ("detail_education", view.education.clone()),
     ];
-    let texts = texts.into_iter().map(|(label, texts)| {
-        let texts = texts.into_iter().filter(|text| !text.is_empty());
-        let items = texts.map(|text| Item { text, link: String::new() });
-        Detail { label, items: items.collect() }
+    let found = found.into_iter().map(|(label, found)| {
+        let found = found.into_iter().filter(|text| !text.is_empty());
+        let items = found.map(|text| Item { text, link: String::new() });
+        Detail { label: texts.get(label), items: items.collect() }
     });
     let influences = view.influences.iter().map(|name| Item {
         text: name.clone(),
         link: author_link(snapshot, name).unwrap_or_default(),
     });
-    let influences = Detail { label: "Influences", items: influences.collect() };
-    texts.chain([influences]).filter(|detail| !detail.items.is_empty()).collect()
+    let influences =
+        Detail { label: texts.get("detail_influences"), items: influences.collect() };
+    found.chain([influences]).filter(|detail| !detail.items.is_empty()).collect()
 }
 
 fn author_link(snapshot: &Snapshot, name: &str) -> Option<String> {
@@ -223,18 +223,16 @@ fn awards(view: &AuthorView) -> Vec<String> {
     groups.collect()
 }
 
-fn date_text(date: &str) -> String {
+fn date_text(date: &str, texts: Texts) -> String {
     if let Some(year) = date.strip_prefix('-') {
         let year = year.split('-').next().unwrap_or_default();
-        return format!("{} BC", year.trim_start_matches('0'));
+        return texts.with("years_bc", year.trim_start_matches('0'));
     }
     let parts: Vec<&str> = date.split('-').collect();
     let [year, month, day] = parts[..] else { return date.to_string() };
-    let month =
-        month.parse::<usize>().ok().and_then(|month| MONTHS.get(month.wrapping_sub(1)));
-    match (month, day.parse()) {
-        (Some(month), Ok(1_u8..)) => {
-            format!("{} {month} {year}", day.trim_start_matches('0'))
+    match (month.parse(), day.parse()) {
+        (Ok(month @ 1..=12), Ok(1_u8..)) => {
+            texts.date(day.trim_start_matches('0'), month, year)
         }
         _ => date.to_string(),
     }
@@ -274,11 +272,13 @@ mod tests {
 
     #[test]
     fn dates_are_written_out() {
-        assert_eq!(date_text("1965-07-31"), "31 July 1965");
-        assert_eq!(date_text("1965-07-01"), "1 July 1965");
-        assert_eq!(date_text("-0428-01-01"), "428 BC");
+        let english = Texts::default();
+        assert_eq!(date_text("1965-07-31", english), "31 July 1965");
+        assert_eq!(date_text("1965-07-01", english), "1 July 1965");
+        assert_eq!(date_text("-0428-01-01", english), "428 BC");
+        assert_eq!(date_text("1965-07-31", Texts::of("ja")), "1965年7月31日");
         for unclear in ["1965", "1965-07", "1965-00-00"] {
-            assert_eq!(date_text(unclear), unclear);
+            assert_eq!(date_text(unclear, english), unclear);
         }
     }
 }

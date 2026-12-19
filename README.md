@@ -104,18 +104,26 @@ books have kind `new` and numbers from 1000.
 
 ### Translations
 
-`/translate` is for the texts of the app, without an account and with the same puzzle, limits
-and key as the edits. With the key the page also shows what waits. The repository of a project
-stays the source of its texts: it publishes one JSON file, listed in `PROJECTS`
-(`src/edits/translations.rs`) and read every ten minutes.
+`/translate` is for the texts of the app and of this site, without an account and with the same
+puzzle, limits and key as the edits. With the key the page also shows what waits. The repository
+of a project stays the source of its texts. The app publishes one JSON file, listed in `PROJECTS`
+(`src/edits/translations.rs`) and read every ten minutes. This site has its own in `texts/`, one
+file per language, built into the binary.
+
+Pages with a language in their address (`/book/27482/de`) are written in that language. All others
+are English, and `static/language.js` puts in the texts of the visitor's language. Templates and
+code use `texts.get("key")` and its siblings in `src/texts.rs`; a new text needs only its key in
+`texts/en.json`, and English fills in until it is translated. `/api`, `/lost-books`, `/edit` and
+`/translate` are English except for header and footer.
 
 ```json
 {"texts": [{"key": "books#other", "text": "%d books", "limit": 30}], "languages": {"de": {"books#other": "%d Bücher"}}}
 ```
 
 `limit` is optional, `#one`, `#few`, … are plural forms. `GET /translations/<project>/accepted`
-has what was accepted and is not in the project yet; `scripts/translations.py apply` of the app
-writes it into its files. `<EDITS_DIR>/translations.log.jsonl` is only added to: the last line
+has what was accepted and is not in the project yet; a daily
+workflow of each repository, `Translations`, commits it. Texts of this site show after the next
+deploy. `<EDITS_DIR>/translations.log.jsonl` is only added to: the last line
 about a text says whether it is `waiting`, `taken`, `dropped` or `done`, which means in the
 project.
 

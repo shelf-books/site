@@ -18,7 +18,8 @@ const ADDED: u32 = 4_000_000_000;
 pub struct Shown {
     link: String,
     name: String,
-    total: usize,
+    books: String,
+    show_all: String,
     more: String,
     rows: Vec<Row>,
 }
@@ -46,6 +47,7 @@ struct Printing {
 #[derive(Template)]
 #[template(path = "book.html")]
 struct BookPage {
+    texts: Texts,
     headline: String,
     summary: String,
     link: String,
@@ -173,6 +175,7 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
     let (edition, card) = snapshot.card(number);
     let code = work.book.language.clone();
     let link = book_link(work.book.id, &code);
+    let texts = Texts::of(&code);
     let authors = snapshot.authors(edition, &card);
 
     let mut excluded = vec![edition.group];
@@ -186,9 +189,10 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         Shown {
             link: format!("/series/{}/{code}", series.id),
             name: series.name.to_string(),
-            total,
+            books: texts.count("books_count", total),
+            show_all: texts.count("show_all", total),
             more: if total > SHELF_BOOKS { api } else { String::new() },
-            rows: shown.map(|&(_, number)| row(snapshot, number)).collect(),
+            rows: shown.map(|&(_, number)| row(snapshot, number, texts)).collect(),
         }
     });
     let more = authors.first().map(|&(author, name)| {
@@ -199,9 +203,10 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         Shown {
             link: format!("/author/{}/{code}", snapshot.author_number(author)),
             name: name.to_string(),
-            total: works.len(),
+            books: String::new(),
+            show_all: String::new(),
             more: String::new(),
-            rows: works.iter().map(|&work| row(snapshot, work)).collect(),
+            rows: works.iter().map(|&work| row(snapshot, work, texts)).collect(),
         }
     });
     let similar = snapshot.similar_editions(number, &excluded, SIMILAR_BOOKS);
@@ -218,25 +223,26 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         work.series.as_ref().is_some_and(|series| card.title.contains(&series.name));
     let named =
         if is_named || label.is_empty() { String::new() } else { format!("({label})") };
-    let by = authors.first().map(|(_, name)| format!("by {name}")).unwrap_or_default();
-    let ebook = if free.is_empty() { "" } else { "· Free ebook" };
-    let headline = [card.title, &named, &by, ebook].map(str::trim).join(" ");
+    let by = authors.first().map(|(_, name)| texts.with("by", name)).unwrap_or_default();
+    let headline = [card.title, &named, &by].map(str::trim).join(" ");
     let headline = headline.split_whitespace().collect::<Vec<_>>().join(" ");
     let year = work.book.year.map(|year| year.to_string()).unwrap_or_default();
-    let overview = joined(&[&year, english_name(&code), &label]);
-    let stats = stats(&work);
+    let overview = joined(&[&year, texts.language(&code), &label]);
+    let stats = stats(&work, texts);
     let tags: Vec<String> = work.tags.iter().map(|tag| tag.label.clone()).collect();
     let genres = tags.iter().take(SUMMARY_TAGS).cloned().collect::<Vec<_>>().join(", ");
     let description =
         work.description.as_ref().map(|text| text.text.clone()).unwrap_or_default();
     let known = joined(&[&overview, &genres, &stats]);
-    let lead = match free.is_empty() {
-        true => headline.clone(),
-        false => format!("Free ebook: {}", headline.trim_end_matches(" · Free ebook")),
+    let ebook = texts.get("free_ebook");
+    let (headline, lead) = match free.is_empty() {
+        true => (headline.clone(), headline),
+        false => (format!("{headline} · {ebook}"), format!("{ebook}: {headline}")),
     };
     let summary = format!("{lead}. {}", [description.as_str(), &known].join(" ").trim());
 
     let page = BookPage {
+        texts,
         headline,
         summary,
         link,
@@ -257,12 +263,12 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         description,
         is_translated: work.translated,
         tags,
-        details: details(&work),
-        others: others(&work),
+        details: details(&work, texts),
+        others: others(&work, texts),
         series,
         more,
-        rows: similar.into_iter().map(|number| row(snapshot, number)).collect(),
-        printings: printings(&work),
+        rows: similar.into_iter().map(|number| row(snapshot, number, texts)).collect(),
+        printings: printings(&work, texts),
         links,
         code,
         data: String::new(),
@@ -272,17 +278,20 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
     render(BookPage { data, crumbs, ..page })
 }
 
-fn stats(work: &WorkView) -> String {
+fn stats(work: &WorkView, texts: Texts) -> String {
     let Some(stats) = &work.book.stats else { return String::new() };
-    let ratings = counted(stats.ratings as usize, "rating");
+    let ratings = texts.count("ratings_from", stats.ratings as usize);
     let rating = stats.rating.filter(|_| stats.ratings >= MIN_RATINGS);
-    let rating = rating.map(|rating| format!("★ {rating:.1} from {ratings}"));
-    let readers = (stats.readers > 0).then(|| counted(stats.readers as usize, "reader"));
+    let rating = rating.map(|rating| format!("★ {rating:.1} {ratings}"));
+    let readers =
+        (stats.readers > 0).then(|| texts.count("readers_count", stats.readers as usize));
     let listed = work.editions.len();
     let editions = (stats.editions > 1).then(|| {
-        let known = counted(stats.editions as usize, "edition");
+        let known = texts.count("editions_count", stats.editions as usize);
         match listed < stats.editions as usize {
-            true => format!("{known}, {listed} listed"),
+            true => {
+                format!("{known}, {}", texts.with("listed", &listed.to_string()))
+            }
             false => known,
         }
     });
@@ -325,17 +334,17 @@ fn links(work: &WorkView) -> Vec<Item> {
     record_links(&work.records, &work.links)
 }
 
-fn details(work: &WorkView) -> Vec<Detail> {
-    let texts = |label: &'static str, texts: Vec<String>| {
-        let items = texts.into_iter().filter(|text| !text.is_empty());
+fn details(work: &WorkView, texts: Texts) -> Vec<Detail> {
+    let all = |label: &str, found: Vec<String>| {
+        let items = found.into_iter().filter(|text| !text.is_empty());
         Detail {
-            label,
+            label: texts.get(&format!("detail_{label}")),
             items: items.map(|text| Item { text, link: String::new() }).collect(),
         }
     };
-    let one = |label, text: Option<String>| texts(label, text.into_iter().collect());
+    let one = |label, text: Option<String>| all(label, text.into_iter().collect());
     let number = |label, number: Option<u32>| {
-        one(label, number.map(|number| grouped(number as usize)))
+        one(label, number.map(|number| texts.number(number as usize)))
     };
     let contributors = work.contributors.iter();
     let contributors =
@@ -358,33 +367,33 @@ fn details(work: &WorkView) -> Vec<Detail> {
     let related = work.related.iter().map(|related| related.title.clone());
     let found = [
         one(
-            "Original title",
+            "original_title",
             work.original_title.clone().filter(|title| *title != work.book.title),
         ),
-        texts("Translated by", work.translators.clone()),
-        texts("Contributors", contributors.collect()),
-        one("First published", work.first_published.map(|year| year.to_string())),
-        one("Form", work.form.clone()),
-        one("Audience", work.audience.clone()),
-        number("Pages", work.pages),
-        number("Words", work.words),
-        one("Narration", work.narration.clone()),
-        one("Pace", work.pace.clone()),
-        texts("Setting", work.settings.clone()),
-        texts("Period", work.periods.clone()),
-        texts("Characters", work.characters.clone()),
-        texts("Content notes", work.content_notes.clone()),
-        texts("Awards", awards.collect()),
-        texts("Adaptations", adaptations.collect()),
-        texts("Related books", related.collect()),
+        all("translated_by", work.translators.clone()),
+        all("contributors", contributors.collect()),
+        one("first_published", work.first_published.map(|year| year.to_string())),
+        one("form", work.form.clone()),
+        one("audience", work.audience.clone()),
+        number("pages", work.pages),
+        number("words", work.words),
+        one("narration", work.narration.clone()),
+        one("pace", work.pace.clone()),
+        all("setting", work.settings.clone()),
+        all("period", work.periods.clone()),
+        all("characters", work.characters.clone()),
+        all("content_notes", work.content_notes.clone()),
+        all("awards", awards.collect()),
+        all("adaptations", adaptations.collect()),
+        all("related_books", related.collect()),
     ];
     found.into_iter().filter(|detail| !detail.items.is_empty()).collect()
 }
 
-fn others(work: &WorkView) -> Vec<Other> {
+fn others(work: &WorkView, texts: Texts) -> Vec<Other> {
     let own = &work.book.language;
-    let text_in = |texts: &[crate::views::Text], code: &str| {
-        let found = texts.iter().find(|text| text.language == code);
+    let text_in = |known: &[crate::views::Text], code: &str| {
+        let found = known.iter().find(|text| text.language == code);
         found.map(|text| text.text.clone()).unwrap_or_default()
     };
     let mut codes: Vec<&str> =
@@ -401,7 +410,7 @@ fn others(work: &WorkView) -> Vec<Other> {
         let title = edition.map(|edition| edition.title.clone());
         Other {
             code: code.to_string(),
-            language: english_name(code),
+            language: texts.language(code),
             link: edition.map(|_| book_link(work.book.id, code)).unwrap_or_default(),
             title: title.unwrap_or_else(|| text_in(&work.titles, code)),
             text: text_in(&work.descriptions, code),
@@ -410,13 +419,14 @@ fn others(work: &WorkView) -> Vec<Other> {
     others.collect()
 }
 
-fn printings(work: &WorkView) -> Vec<Printing> {
+fn printings(work: &WorkView, texts: Texts) -> Vec<Printing> {
+    let language = |code: Option<&str>| code.map(|code| texts.language(code));
     let printings = work.editions.iter().map(|edition| Printing {
         year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
         publisher: edition.publisher.clone().unwrap_or_default(),
-        format: edition.formats.join(", "),
+        format: formats(&edition.formats, texts),
         pages: edition.pages.map(|pages| pages.to_string()).unwrap_or_default(),
-        language: edition.language.as_deref().map(english_name).unwrap_or_default(),
+        language: language(edition.language.as_deref()).unwrap_or_default(),
         translator: edition.translator.clone().unwrap_or_default(),
         narrator: edition.narrator.clone().unwrap_or_default(),
         price: edition.price.clone().unwrap_or_default(),
@@ -425,12 +435,18 @@ fn printings(work: &WorkView) -> Vec<Printing> {
     printings.collect()
 }
 
+fn formats(formats: &[String], texts: Texts) -> String {
+    let name =
+        |format: &String| texts.get(&format!("format_{}", format.replace(' ', "_")));
+    formats.iter().map(name).collect::<Vec<_>>().join(", ")
+}
+
 fn crumbs(page: &BookPage) -> String {
     let series =
         page.series.as_ref().map(|series| (series.name.as_str(), series.link.clone()));
     let trail = [
-        Some(("Books", "/".to_string())),
-        Some((english_name(&page.code), format!("/language/{}", page.code))),
+        Some((page.texts.get("books"), "/".to_string())),
+        Some((page.texts.language(&page.code), format!("/language/{}", page.code))),
         series,
         Some((page.title.as_str(), page.link.clone())),
     ];

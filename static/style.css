@@ -115,7 +115,7 @@ h2,
 }
 
 .brand {
-  margin-right: auto;
+  margin-inline-end: auto;
   color: inherit;
   font-size: 28px;
 }
@@ -271,7 +271,7 @@ form button {
   border: 1px solid var(--line);
   border-radius: var(--card);
   background: var(--panel);
-  text-align: left;
+  text-align: start;
 }
 
 .picks h2 {
@@ -494,7 +494,12 @@ table {
 }
 
 th {
-  text-align: left;
+  text-align: start;
+}
+
+a,
+small {
+  unicode-bidi: isolate;
 }
 
 tr {
@@ -585,7 +590,7 @@ body > .missing {
   z-index: 1;
   margin-top: 0.4rem;
   padding: 0.3rem 0;
-  text-align: left;
+  text-align: start;
   background: var(--page);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -665,16 +670,16 @@ footer {
 
 .lost blockquote {
   padding: 0.5rem 1rem;
-  border-left: 3px solid var(--line);
+  border-inline-start: 3px solid var(--line);
 }
 
 @media (min-width: 641px) {
   header:has(form) .brand {
-    margin-right: 0;
+    margin-inline-end: 0;
   }
 
   header form {
-    margin-right: auto;
+    margin-inline-end: auto;
   }
 }
 
@@ -715,7 +720,7 @@ footer {
 
   .hero {
     min-height: 100svh;
-    text-align: left;
+    text-align: start;
   }
 
   .copy {
@@ -762,7 +767,7 @@ footer {
   margin-bottom: 1rem;
   color: var(--muted);
   font-size: 0.9rem;
-  text-align: left;
+  text-align: start;
 }
 
 :is(#edit, #review, #translate) .value label {
@@ -912,7 +917,7 @@ footer {
   background: none;
   color: var(--text);
   font: 16px var(--body);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -977,7 +982,7 @@ footer {
 }
 
 .bar .go {
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 9px 18px;
   font-size: 15px;
 }

@@ -5,7 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 
-const CACHE: &str = "public, max-age=31536000, immutable";
+pub const CACHE: &str = "public, max-age=31536000, immutable";
 
 pub struct Asset {
     pub name: &'static str,

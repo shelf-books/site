@@ -1,8 +1,9 @@
 import { ask, celebrate, element, key as reviewer, sendSolved, signedIn } from '/assets/common.js';
 
-const PROJECT = 'android';
+const PROJECTS = { android: 'App', site: 'Website' };
 const PORTION = 50;
 const CODE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+const LOADING = 'The texts are loading, try again in a minute.';
 const main = document.querySelector('#translate');
 const button = (text, onclick, className = 'button') =>
   element('button', { type: 'button', className, onclick }, text);
@@ -17,9 +18,9 @@ const nameIn = (language, code) => {
 
 /** Drafts stay in this browser until they are sent. */
 const drafts = {
-  of: (language) => JSON.parse(localStorage[`translate-${language}`] ?? '{}'),
-  save: (language, texts) => {
-    localStorage[`translate-${language}`] = JSON.stringify(texts);
+  of: (project, language) => JSON.parse(localStorage[`translate-${project}-${language}`] ?? '{}'),
+  save: (project, language, texts) => {
+    localStorage[`translate-${project}-${language}`] = JSON.stringify(texts);
   },
 };
 
@@ -43,42 +44,42 @@ const labelOf = ({ key, form, limit }) =>
     .filter(Boolean)
     .join(' · ');
 
-const languageList = ({ total, done }) => {
+const languageList = (project, { total, done }) => {
   const links = Object.entries(done).map(([code, count]) => {
     const own = element('b', { lang: code }, nameIn(code, code));
     const progress = element('small', {}, ` ${nameIn('en', code)}, ${Math.floor((100 * count) / total)}%`);
-    return element('a', { href: `#${code}` }, own, progress);
+    return element('a', { href: `#${project}/${code}` }, own, progress);
   });
   const other = () => {
     const code = prompt('Code of the language, such as “is” or “pt-BR”')?.trim();
     if (!code) return;
-    if (CODE.test(code) && code !== 'en') location.hash = code;
+    if (CODE.test(code) && code !== 'en') location.hash = `${project}/${code}`;
     else alert('This is not a language code like “is” or “pt-BR”.');
   };
-  return [element('div', { className: 'languages' }, ...links), element('p', {}, button('Another language', other, 'quiet'))];
+  return [element('h2', {}, PROJECTS[project]), element('div', { className: 'languages' }, ...links), element('p', {}, button('Another language', other, 'quiet'))];
 };
 
 const home = async () => {
   const projects = await ask('/translations');
-  const project = projects[PROJECT];
-  const intro = 'Choose your language and improve or add texts of the app. No account needed. Every text is checked by a person before it is used.';
+  const lists = Object.keys(PROJECTS).filter((name) => projects[name]).flatMap((name) => languageList(name, projects[name]));
+  const intro = 'Choose your language and improve or add texts of the app and this website. No account needed. Every text is checked by a person before it is used.';
   main.replaceChildren(
     ...(reviewer ? [signedIn(), await queue()] : []),
     element('h1', {}, 'Translate Shelf'),
     element('p', {}, intro),
-    ...(project ? languageList(project) : [element('p', {}, 'The texts are loading, try again in a minute.')]),
+    ...(lists.length ? lists : [element('p', {}, LOADING)]),
   );
 };
 
-const editor = async (language) => {
-  const { texts, translated } = await ask(`/translations/${PROJECT}/${language}`);
+const editor = async (project, language) => {
+  const { texts, translated } = await ask(`/translations/${project}/${language}`);
   const entries = entriesFor(language, texts);
-  const written = drafts.of(language);
+  const written = drafts.of(project, language);
   const isMissing = ({ key }) => !translated[key];
   const filters = {
     Missing: isMissing,
     All: () => true,
-    Store: ({ key }) => key.startsWith('store/'),
+    ...(project === 'android' && { Store: ({ key }) => key.startsWith('store/') }),
     Changed: ({ key }) => key in written,
   };
   let wanted = entries.some(isMissing) ? 'Missing' : 'All';
@@ -112,7 +113,7 @@ const editor = async (language) => {
       if (value && value !== translated[key]) written[key] = value;
       else delete written[key];
       flaw.textContent = '';
-      drafts.save(language, written);
+      drafts.save(project, language, written);
       mark();
       showBar();
     };
@@ -128,12 +129,12 @@ const editor = async (language) => {
     try {
       for (let start = 0; start < texts.length; start += PORTION) {
         const portion = texts.slice(start, start + PORTION);
-        await sendSolved('/translations', { project: PROJECT, language, texts: Object.fromEntries(portion) });
+        await sendSolved('/translations', { project, language, texts: Object.fromEntries(portion) });
         for (const [key, text] of portion) {
           translated[key] = text;
           delete written[key];
         }
-        drafts.save(language, written);
+        drafts.save(project, language, written);
       }
       status.textContent = reviewer ? 'Saved.' : 'Thank you! A person checks your texts before they are used.';
       celebrate();
@@ -179,7 +180,7 @@ const editor = async (language) => {
   main.replaceChildren(
     ...(reviewer ? [signedIn()] : []),
     element('p', {}, element('a', { href: '#' }, '← All languages')),
-    element('h1', {}, nameIn('en', language)),
+    element('h1', {}, `${PROJECTS[project]}: ${nameIn('en', language)}`),
     element('p', { className: 'muted' }, 'Keep placeholders such as %s or %1$d as they are. Drafts stay in this browser until you send them.'),
     search,
     chips,
@@ -192,7 +193,7 @@ const editor = async (language) => {
 const queue = async () => {
   const { waiting } = await ask('/translations/queue');
   const box = element('section');
-  const groups = Map.groupBy(waiting, ({ place, editor }) => `${place.language} ${editor}`);
+  const groups = Map.groupBy(waiting, ({ place, editor }) => `${place.project} ${place.language} ${editor}`);
   const refresh = async () => box.replaceWith(await queue());
 
   const settle = async (chosen, take) => {
@@ -234,7 +235,7 @@ const queue = async () => {
     const title = element(
       'div',
       {},
-      element('h2', {}, nameIn('en', place.language)),
+      element('h2', {}, `${PROJECTS[place.project] ?? place.project}: ${nameIn('en', place.language)}`),
       element('small', {}, new Date(added * 1000).toLocaleDateString()),
     );
     const actions = element(
@@ -251,8 +252,8 @@ const queue = async () => {
 };
 
 const open = () => {
-  const code = location.hash.slice(1);
-  const page = CODE.test(code) ? editor(code) : home();
+  const [project, code = ''] = location.hash.slice(1).split('/');
+  const page = PROJECTS[project] && CODE.test(code) ? editor(project, code) : home();
   page.catch((error) => main.replaceChildren(element('p', { className: 'flaw' }, error.message)));
 };
 

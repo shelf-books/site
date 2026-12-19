@@ -1,0 +1,31 @@
+name: Translations
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: translations
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write the accepted translations
+        id: apply
+        run: |
+          node scripts/translations.mjs
+          git add texts
+          git diff --cached --quiet || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: Swatinem/rust-cache@v2
+        if: steps.apply.outputs.changed
+      - name: Test and commit them
+        if: steps.apply.outputs.changed
+        run: |
+          sudo apt-get install -y --no-install-recommends nasm
+          cargo test --locked texts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Add translations from /translate"
+          git push

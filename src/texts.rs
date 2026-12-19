@@ -1,0 +1,198 @@
+use intl_pluralrules::{PluralCategory, PluralRuleType, PluralRules};
+use serde_json::{Map, Value, json};
+use std::{collections::BTreeMap, sync::LazyLock};
+use unic_langid::LanguageIdentifier;
+
+include!(concat!(env!("OUT_DIR"), "/texts.rs"));
+
+const ENGLISH: &str = "en";
+
+static LANGUAGES: LazyLock<BTreeMap<&str, Language>> = LazyLock::new(|| {
+    FILES.iter().map(|&(code, file)| (code, Language::new(code, file))).collect()
+});
+
+type Entries = BTreeMap<String, String>;
+
+struct Language {
+    code: &'static str,
+    entries: Entries,
+    plurals: PluralRules,
+}
+
+impl Language {
+    fn new(code: &'static str, file: &str) -> Language {
+        let language: LanguageIdentifier = code.parse().expect("codes are valid");
+        let plurals = PluralRules::create(language, PluralRuleType::CARDINAL);
+        Language {
+            code,
+            entries: serde_json::from_str(file).expect("texts are strings"),
+            plurals: plurals.expect("languages have plural rules"),
+        }
+    }
+}
+
+/// The texts of the site in one language, English where a translation is missing.
+#[derive(Clone, Copy)]
+pub struct Texts(&'static Language);
+
+impl Default for Texts {
+    fn default() -> Texts {
+        Texts::of(ENGLISH)
+    }
+}
+
+impl Texts {
+    pub fn of(code: &str) -> Texts {
+        let language = LANGUAGES.get(code).unwrap_or_else(|| &LANGUAGES[ENGLISH]);
+        Texts(language)
+    }
+
+    pub fn code(&self) -> &'static str {
+        self.0.code
+    }
+
+    pub fn direction(&self) -> &'static str {
+        if ["ar", "he"].contains(&self.code()) { "rtl" } else { "ltr" }
+    }
+
+    fn find(&self, key: &str) -> Option<&'static str> {
+        let own = self.0.entries.get(key);
+        own.or_else(|| LANGUAGES[ENGLISH].entries.get(key)).map(String::as_str)
+    }
+
+    pub fn get(&self, key: &str) -> &'static str {
+        self.find(key).unwrap_or_default()
+    }
+
+    pub fn with(&self, key: &str, value: &str) -> String {
+        self.get(key).replace("%s", value)
+    }
+
+    /// What stands before and after the value, for values that are links.
+    pub fn around(&self, key: &str) -> (&'static str, &'static str) {
+        self.get(key).split_once("%s").unwrap_or_default()
+    }
+
+    pub fn count(&self, key: &str, count: usize) -> String {
+        let form = match self.0.plurals.select(count) {
+            Ok(PluralCategory::ZERO) => "zero",
+            Ok(PluralCategory::ONE) => "one",
+            Ok(PluralCategory::TWO) => "two",
+            Ok(PluralCategory::FEW) => "few",
+            Ok(PluralCategory::MANY) => "many",
+            _ => "other",
+        };
+        let own = self.0.entries.get(&format!("{key}#{form}")).map(String::as_str);
+        let text = own.unwrap_or_else(|| self.get(&format!("{key}#other")));
+        text.replace("%d", &self.number(count))
+    }
+
+    pub fn number(&self, number: usize) -> String {
+        let separator = match self.code() {
+            "ar" | "en" | "he" | "hi" | "ja" | "ko" | "te" | "zh" => ",",
+            "ca" | "da" | "de" | "el" | "es" | "hr" | "it" | "nl" | "pt" | "ro"
+            | "sr" | "tr" => ".",
+            _ => "\u{a0}",
+        };
+        let digits = number.to_string();
+        let groups = digits.as_bytes().rchunks(3).rev();
+        let groups = groups.map(|group| String::from_utf8_lossy(group).into_owned());
+        groups.collect::<Vec<_>>().join(separator)
+    }
+
+    pub fn language(&self, code: &str) -> &'static str {
+        self.find(&format!("language_{code}")).unwrap_or("Other")
+    }
+
+    pub fn date(&self, day: &str, month: usize, year: &str) -> String {
+        let month = self.get(&format!("month_{month}"));
+        let date = self.get("date").replace("%1$s", day);
+        date.replace("%2$s", month).replace("%3$s", year)
+    }
+}
+
+/// The languages besides English, for pages that follow the one of the visitor.
+pub fn codes() -> String {
+    let codes = LANGUAGES.keys().copied().filter(|code| *code != ENGLISH);
+    codes.collect::<Vec<_>>().join(" ")
+}
+
+/// Translations by their English text, which is what such a page has.
+pub fn by_english(code: &str) -> Option<Map<String, Value>> {
+    let language = LANGUAGES.get(code)?;
+    let english = &LANGUAGES[ENGLISH].entries;
+    let pairs = language.entries.iter().filter_map(|(key, text)| {
+        let plain = !key.contains('#') && !key.starts_with("language_");
+        Some((english.get(key).filter(|_| plain)?.clone(), json!(text)))
+    });
+    Some(pairs.collect())
+}
+
+/// All texts as `/translate` reads them.
+pub fn project() -> Value {
+    let texts = LANGUAGES[ENGLISH].entries.iter();
+    let texts = texts.map(|(key, text)| json!({ "key": key, "text": text }));
+    let languages = LANGUAGES.iter().filter(|(code, _)| **code != ENGLISH);
+    let languages = languages.map(|(code, language)| (*code, &language.entries));
+    json!({
+        "texts": texts.collect::<Vec<_>>(),
+        "languages": languages.collect::<BTreeMap<_, _>>(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{collections::BTreeSet, fs};
+
+    const CALLS: [&str; 4] = ["get", "with", "around", "count"];
+    const COMPOSED: [&str; 4] = ["detail_", "format_", "language_", "month_"];
+
+    fn used_keys() -> BTreeSet<String> {
+        let folders = ["templates", "src", "src/pages"].into_iter();
+        let files = folders.flat_map(|folder| fs::read_dir(folder).unwrap());
+        let files = files.map(|file| file.unwrap().path()).filter(|path| path.is_file());
+        let code: String = files.map(|path| fs::read_to_string(path).unwrap()).collect();
+        let mut keys = BTreeSet::new();
+        for call in CALLS {
+            let start = format!("texts.{call}(\"");
+            let calls = code.split(&start).skip(1);
+            keys.extend(calls.map(|rest| rest.split('"').next().unwrap().to_string()));
+        }
+        keys
+    }
+
+    #[test]
+    fn pages_use_texts_that_exist() {
+        let entries = LANGUAGES[ENGLISH].entries.keys();
+        let known = entries.map(|key| key.split('#').next().unwrap().to_string());
+        let known: BTreeSet<String> = known.collect();
+        let used = used_keys();
+        let unknown: Vec<_> = used.difference(&known).collect();
+        assert!(unknown.is_empty(), "missing in en.json: {unknown:?}");
+        let unused = known.difference(&used).filter(|key| {
+            *key != "date" && !COMPOSED.iter().any(|start| key.starts_with(start))
+        });
+        assert_eq!(unused.collect::<Vec<_>>(), Vec::<&String>::new(), "not in use");
+    }
+
+    #[test]
+    fn counts_follow_the_language() {
+        let count = |code, count| Texts::of(code).count("books_count", count);
+        assert_eq!([count("en", 1), count("en", 1234567)], ["1 book", "1,234,567 books"]);
+        assert_eq!([count("de", 1), count("de", 1234)], ["1 Buch", "1.234 Bücher"]);
+        assert_eq!(
+            [count("pl", 1), count("pl", 22), count("pl", 25)],
+            ["1 książka", "22 książki", "25 książek"]
+        );
+        assert_eq!(count("ja", 2), "2冊");
+    }
+
+    #[test]
+    fn unknown_languages_are_english() {
+        let texts = Texts::of("xx");
+        assert_eq!((texts.code(), texts.get("search")), ("en", "Search"));
+        assert_eq!(texts.language("xx"), "Other");
+        assert!(by_english("xx").is_none());
+    }
+}

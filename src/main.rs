@@ -10,6 +10,7 @@ mod purge;
 mod sitemap;
 #[cfg(test)]
 mod tests;
+mod texts;
 mod views;
 
 use axum::{Router, routing::get};

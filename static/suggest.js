@@ -6,7 +6,7 @@ if (input) {
   const entry = ({ kind, id, language, label, author, year }) => {
     const link = element('a', label);
     link.href = kind === 'work' ? `/book/${id}/${language}` : `/author/${id}`;
-    const detail = kind === 'work' ? [author, year].filter(Boolean).join(' · ') : 'Author';
+    const detail = kind === 'work' ? [author, year].filter(Boolean).join(' · ') : input.dataset.author;
     if (detail) link.append(element('small', detail));
     return link;
   };

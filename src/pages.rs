@@ -12,7 +12,7 @@ use crate::{
     edits::Edits,
     purge::CATALOGUE,
     sitemap,
-    views::english_name,
+    texts::{self, Texts},
 };
 use askama::Template;
 use axum::{
@@ -53,9 +53,11 @@ pub struct Site {
 macro_rules! fixed_pages {
     ($($name:ident = $path:literal),* $(,)?) => {
         $(
-            #[derive(Template)]
+            #[derive(Default, Template)]
             #[template(path = $path)]
-            struct $name;
+            struct $name {
+                texts: Texts,
+            }
         )*
     };
 }
@@ -63,13 +65,16 @@ macro_rules! fixed_pages {
 fixed_pages! {
     Home = "index.html",
     Api = "api.html",
-    Docs = "docs.html",
     LostBooks = "lost-books.html",
     Edit = "edit.html",
     Review = "review.html",
     Translate = "translate.html",
     Missing = "404.html",
 }
+
+#[derive(Template)]
+#[template(path = "docs.html")]
+struct Docs;
 
 pub fn router(edits: Arc<Edits>) -> Router {
     let covers = env::var("COVERS_DIR").unwrap_or_else(|_| "covers".into());
@@ -88,13 +93,13 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .layer(middleware::from_fn(prepare));
     Router::new()
         .merge(catalogue)
-        .route("/", get(|| fixed(Home)))
-        .route("/api", get(|| fixed(Api)))
+        .route("/", get(|| fixed(Home::default())))
+        .route("/api", get(|| fixed(Api::default())))
         .route("/docs", get(|| fixed(Docs)))
-        .route("/lost-books", get(|| fixed(LostBooks)))
-        .route("/edit", get(|| fixed(Edit)))
-        .route("/review", get(|| fixed(Review)))
-        .route("/translate", get(|| fixed(Translate)))
+        .route("/lost-books", get(|| fixed(LostBooks::default())))
+        .route("/edit", get(|| fixed(Edit::default())))
+        .route("/review", get(|| fixed(Review::default())))
+        .route("/translate", get(|| fixed(Translate::default())))
         .route("/robots.txt", get(|| async { file(ROBOTS, TEXT) }))
         .route("/llms.txt", get(|| async { file(LLMS, TEXT) }))
         .route("/.well-known/security.txt", get(|| async { file(SECURITY, TEXT) }))
@@ -113,6 +118,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
             get(|| async { file(SKILL, "text/markdown; charset=utf-8") }),
         )
         .route("/assets/{file}", get(assets::asset))
+        .route("/texts/{version}/{code}", get(translated_texts))
         .route("/sitemap.xml", get(sitemap::index))
         .route("/sitemap/{file}", get(sitemap::file))
         .route("/books", get(|| async { Redirect::permanent("/") }))
@@ -187,6 +193,12 @@ fn file(content: &'static str, kind: &'static str) -> Response {
     cached(([(header::CONTENT_TYPE, kind)], content).into_response())
 }
 
+/// The version in the address changes with the pages, so browsers may keep the texts.
+async fn translated_texts(Path((_, code)): Path<(String, String)>) -> Response {
+    let Some(found) = texts::by_english(&code) else { return not_found() };
+    ([(header::CACHE_CONTROL, assets::CACHE)], Json(found)).into_response()
+}
+
 async fn skills() -> Response {
     let digest = format!("sha256:{}", crate::edits::hex(&Sha256::digest(SKILL)));
     let skill = json!({
@@ -207,7 +219,7 @@ fn cached(mut response: Response) -> Response {
 }
 
 pub fn not_found() -> Response {
-    (StatusCode::NOT_FOUND, render(Missing)).into_response()
+    (StatusCode::NOT_FOUND, render(Missing::default())).into_response()
 }
 
 async fn old_sitemap(Path(file): Path<String>) -> Redirect {
@@ -266,12 +278,12 @@ fn page_link(base: &str, page: usize) -> String {
     if page == 0 { base.to_string() } else { format!("{base}{separator}p={page}") }
 }
 
-fn row(snapshot: &Snapshot, number: u32) -> Row {
+fn row(snapshot: &Snapshot, number: u32, texts: Texts) -> Row {
     let (edition, card) = snapshot.card(number);
     let authors = snapshot.authors(edition, &card);
     let names = authors.iter().take(2).map(|(_, name)| *name).collect::<Vec<_>>();
     let year = year(edition.year);
-    let language = english_name(snapshot.code(edition));
+    let language = texts.language(snapshot.code(edition));
     let series = snapshot.series_of(edition);
     let series = series.map(|series| format!("{} #{}", series.name, series.position));
     let rating = (edition.ratings >= MIN_RATINGS).then(|| edition.rating());
@@ -309,22 +321,6 @@ fn year(year: impl Into<i64>) -> String {
 fn joined(texts: &[&str]) -> String {
     let texts = texts.iter().copied().filter(|text| !text.is_empty());
     texts.collect::<Vec<_>>().join(" · ")
-}
-
-fn grouped(number: usize) -> String {
-    let digits = number.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
-}
-
-fn counted(count: usize, thing: &str) -> String {
-    format!("{} {thing}{}", grouped(count), if count == 1 { "" } else { "s" })
 }
 
 fn linked_data(value: Value) -> String {
@@ -416,15 +412,6 @@ mod unit_tests {
         let last = Pager::new("/l/en", 2, 120).unwrap();
         assert_eq!((last.shown, last.next), (100..120, None));
         assert!(Pager::new("/l/en", 3, 120).is_none());
-    }
-
-    #[test]
-    fn numbers_are_grouped() {
-        assert_eq!(
-            [grouped(7), grouped(1000), grouped(1234567)],
-            ["7", "1,000", "1,234,567"]
-        );
-        assert_eq!([counted(1, "book"), counted(2, "book")], ["1 book", "2 books"]);
     }
 
     #[test]

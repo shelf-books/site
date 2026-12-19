@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block scripts %}<script src={{ crate::pages::assets::FILTER_JS }} defer></script>{% endblock %}
-{% block title %}{{ name }}: {{ kind }} – Shelf{% endblock %}
+{% block language %}{% endblock %}
+{% block title %}{{ name }}: {{ texts.get("popular_in_language") }} – Shelf{% endblock %}
 {% block description %}{{ name }}: {{ note }}.{% endblock %}
 {% block head %}<link rel=canonical href="https://shlf.bid{{ link }}">{% endblock %}
-{% block body %}<main><h1>{{ name }}</h1><p class=muted>{{ note }}</p><ol class=ranked data-filter="Filter this page" style="counter-reset:rank {{ start }}">{% include "rows.html" %}</ol>{% include "pager.html" %}</main>{% endblock %}
+{% block body %}<main><h1>{{ name }}</h1><p class=muted>{{ note }}</p><ol class=ranked data-filter="{{ texts.get("filter_page") }}" style="counter-reset:rank {{ start }}">{% include "rows.html" %}</ol>{% include "pager.html" %}</main>{% endblock %}

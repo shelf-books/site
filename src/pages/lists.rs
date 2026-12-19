@@ -13,13 +13,13 @@ const FOUND_AUTHORS: u32 = 3;
 const SERIES_AUTHORS: usize = 3;
 const SUMMARY_TITLES: usize = 6;
 const NEW_FIELDS: [(&str, &str); 7] = [
-    ("series", "Series"),
-    ("original_title", "Original title"),
-    ("translator", "Translated by"),
-    ("publisher", "Publisher"),
-    ("page_count", "Pages"),
-    ("isbn", "ISBN"),
-    ("tag", "Genres"),
+    ("series", "detail_series"),
+    ("original_title", "detail_original_title"),
+    ("translator", "detail_translated_by"),
+    ("publisher", "detail_publisher"),
+    ("page_count", "detail_pages"),
+    ("isbn", "detail_isbn"),
+    ("tag", "detail_genres"),
 ];
 
 const NATIVE_NAMES: [(&str, &str); 33] = [
@@ -68,6 +68,7 @@ struct FoundAuthor {
 #[derive(Template)]
 #[template(path = "results.html")]
 struct Results {
+    texts: Texts,
     query: String,
     encoded: String,
     authors: Vec<FoundAuthor>,
@@ -79,8 +80,8 @@ struct Results {
 #[derive(Template)]
 #[template(path = "list.html")]
 struct List {
+    texts: Texts,
     link: String,
-    kind: String,
     name: &'static str,
     note: String,
     start: usize,
@@ -92,6 +93,7 @@ struct List {
 #[derive(Template)]
 #[template(path = "series.html")]
 struct SeriesPage {
+    texts: Texts,
     name: String,
     books: String,
     by: String,
@@ -110,6 +112,7 @@ struct SeriesPage {
 #[derive(Template)]
 #[template(path = "new.html")]
 struct NewPage {
+    texts: Texts,
     id: u32,
     title: String,
     cover: String,
@@ -120,7 +123,7 @@ struct NewPage {
     data: String,
 }
 
-fn book_row(book: Book) -> Row {
+fn book_row(book: Book, texts: Texts) -> Row {
     let names = book.authors.iter().take(2).map(|author| author.name.as_str());
     let names = names.collect::<Vec<_>>().join(", ");
     let year = book.year.map(|year| year.to_string()).unwrap_or_default();
@@ -128,7 +131,7 @@ fn book_row(book: Book) -> Row {
     let rating = stats.and_then(|stats| stats.rating);
     Row {
         link: book_link(book.id, &book.language),
-        detail: joined(&[&names, &year, english_name(&book.language)]),
+        detail: joined(&[&names, &year, texts.language(&book.language)]),
         author: book
             .authors
             .first()
@@ -168,10 +171,12 @@ pub async fn search(
         }
         _ => Vec::new(),
     };
+    let texts = Texts::default();
     let authors = authors.into_iter().map(|author| {
-        let born = author.born.map(|born| format!("born {born}")).unwrap_or_default();
+        let born = author.born.map(|born| texts.with("born_year", &born.to_string()));
+        let books = texts.count("books_count", author.works as usize);
         FoundAuthor {
-            detail: joined(&[&born, &counted(author.works as usize, "book")]),
+            detail: joined(&[&born.unwrap_or_default(), &books]),
             photo: sized(snapshot.photo_path(author.id), 96),
             id: author.id,
             name: author.name,
@@ -180,10 +185,11 @@ pub async fn search(
     let base = format!("/search?q={}", encoded(query));
     let has_more = found.more && page < MAX_RESULTS_PAGE;
     render(Results {
+        texts,
         query: query.to_string(),
         encoded: encoded(query),
         authors: authors.collect(),
-        rows: found.results.into_iter().map(book_row).collect(),
+        rows: found.results.into_iter().map(|book| book_row(book, texts)).collect(),
         previous: page.checked_sub(1).map(|page| page_link(&base, page)),
         next: has_more.then(|| page_link(&base, page + 1)),
     })
@@ -225,15 +231,15 @@ pub async fn language(
     let base = format!("/language/{code}");
     let page = parameters.p.min(MAX_PAGE);
     let Some(pager) = Pager::new(&base, page, popular.len()) else { return moved(base) };
-    let name = english_name(&code);
+    let texts = Texts::of(&code);
     let shown = popular[pager.shown.clone()].iter();
     render(List {
+        texts,
         link: pager.link,
-        kind: format!("popular {name} books"),
         name: native_name(&code),
-        note: format!("{} books in {name}, most read first", grouped(listed.len())),
+        note: texts.count("books_in_language", listed.len()),
         start: pager.shown.start,
-        rows: shown.map(|&number| row(&snapshot, number)).collect(),
+        rows: shown.map(|&number| row(&snapshot, number, texts)).collect(),
         previous: pager.previous,
         next: pager.next,
     })
@@ -241,7 +247,7 @@ pub async fn language(
 
 fn native_name(code: &str) -> &'static str {
     let found = NATIVE_NAMES.iter().find(|(known, _)| *known == code);
-    found.map_or_else(|| english_name(code), |(_, name)| name)
+    found.map_or_else(|| Texts::default().language(code), |(_, name)| name)
 }
 
 pub async fn series(
@@ -257,6 +263,7 @@ pub async fn series(
         return moved(base);
     }
     let total = view.works.len();
+    let texts = Texts::of(&view.language);
     let page = parameters.p.min(MAX_PAGE);
     let Some(pager) = Pager::new(&base, page, total) else { return moved(base) };
 
@@ -273,10 +280,14 @@ pub async fn series(
     let authors: Vec<Item> = authors.take(SERIES_AUTHORS).collect();
     let names: Vec<&str> = authors.iter().map(|author| author.text.as_str()).collect();
     let by = |names: &str| {
-        if names.is_empty() { String::new() } else { format!(" by {names}") }
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!(" {}", texts.with("by", names))
+        }
     };
-    let books = counted(total, "book");
-    let note = format!("{books} in reading order{}", by(&names.join(", ")));
+    let order = texts.count("series_order", total);
+    let note = format!("{order}{}", by(&names.join(", ")));
     let shown = &view.works[pager.shown.clone()];
     let titles =
         shown.iter().take(SUMMARY_TITLES).map(|volume| volume.book.title.as_str());
@@ -296,11 +307,12 @@ pub async fn series(
         "hasPart": parts.collect::<Vec<_>>(),
     }));
     let rows = shown.iter().map(|volume| {
-        let row = book_row(volume.book.clone());
+        let row = book_row(volume.book.clone(), texts);
         Row { detail: format!("#{} · {}", volume.position, row.detail), ..row }
     });
     let text = snapshot.edited(Kind::Series, view.id, "summary", &view.language);
     let page = SeriesPage {
+        texts,
         by: by(names.first().copied().unwrap_or_default()),
         text: text.unwrap_or_default().to_string(),
         alternates: series_languages(&snapshot, view.id),
@@ -309,7 +321,7 @@ pub async fn series(
         previous: pager.previous,
         next: pager.next,
         name: view.name,
-        books,
+        books: texts.count("books_count", total),
         note,
         summary,
         authors,
@@ -355,6 +367,7 @@ pub async fn new_book(
         Item { text: name, link: link.unwrap_or_default() }
     });
     let authors: Vec<Item> = authors.collect();
+    let texts = Texts::of(&first("language"));
     let details = NEW_FIELDS.into_iter().map(|(field, label)| {
         let edits = overlay.about(NEW, id).filter(|edit| edit.field == field);
         let items = edits.map(|edit| Item {
@@ -366,7 +379,7 @@ pub async fn new_book(
             },
             link: String::new(),
         });
-        Detail { label, items: items.collect() }
+        Detail { label: texts.get(label), items: items.collect() }
     });
     let cover = match first("cover").as_str() {
         "" => String::new(),
@@ -384,8 +397,12 @@ pub async fn new_book(
         "isbn": first("isbn"),
     }));
     let page = NewPage {
+        texts,
         id,
-        overview: joined(&[&first("first_published"), english_name(&first("language"))]),
+        overview: joined(&[
+            &first("first_published"),
+            texts.language(&first("language")),
+        ]),
         description: first("summary"),
         details: details.filter(|detail| !detail.items.is_empty()).collect(),
         title,

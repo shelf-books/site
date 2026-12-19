@@ -2,6 +2,7 @@ use super::{
     Edits, Outcome, Site, Submission, answer, check_origin, either, expired, guard,
     invalid, now, refused, saved,
 };
+use crate::texts;
 use axum::{
     Router,
     body::Bytes,
@@ -28,6 +29,7 @@ const PROJECTS: [(&str, &str); 1] = [(
     "android",
     "https://raw.githubusercontent.com/shelf-books/android/translations/texts.json",
 )];
+const SITE: &str = "site";
 const REFRESH: Duration = Duration::from_secs(600);
 const MAX_TEXTS: usize = 200;
 const MAX_WAITING: usize = 10_000;
@@ -196,6 +198,10 @@ pub async fn keep_projects(edits: Arc<Edits>) {
     let mut versions: HashMap<&str, String> = HashMap::new();
     let mut refresh = interval(REFRESH);
     refresh.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let site = serde_json::from_value(texts::project()).expect("own texts are valid");
+    if let Err(error) = edits.translations.replace(SITE, site) {
+        eprintln!("cannot write translations: {error}");
+    }
     loop {
         refresh.tick().await;
         for (name, address) in PROJECTS {

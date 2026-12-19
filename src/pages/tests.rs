@@ -84,6 +84,30 @@ async fn pages_show_the_catalogue() {
 }
 
 #[tokio::test]
+async fn pages_speak_the_language_of_their_address() {
+    for (address, texts) in [
+        ("/book/13/en", ["<html lang=en dir=ltr>", "Edit this book", "Search"]),
+        ("/author/100/de", ["<html lang=de dir=ltr>", "Autor bearbeiten", "Suchen"]),
+        ("/language/de", ["<html lang=de dir=ltr>", "meistgelesene zuerst", "Katalog"]),
+    ] {
+        let (_, _, page) = get(address).await;
+        for text in texts {
+            assert!(page.contains(text), "{address} {text}");
+        }
+        assert!(!page.contains("data-languages"), "{address} stays in its language");
+    }
+    assert!(get("/").await.2.contains("data-languages"));
+}
+
+#[tokio::test]
+async fn other_pages_get_texts_by_their_english() {
+    let (status, _, texts) = get("/texts/1/de").await;
+    let texts: Value = serde_json::from_str(&texts).unwrap();
+    assert_eq!((status, &texts["Search"]), (200, &json!("Suchen")));
+    assert_eq!(get("/texts/1/xx").await.0, 404);
+}
+
+#[tokio::test]
 async fn missing_pages_are_not_on_the_shelf() {
     for address in [
         "/book/999",
