@@ -5,8 +5,8 @@
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"WebAPI","description":"Free book API without API key: search books, authors, series, ISBNs, covers and similar books as JSON.","documentation":"https://shlf.bid/docs","isAccessibleForFree":true,"name":"Shelf Book API","provider":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/api"}</script>{% endblock %}
 {% block body %}<main><h1>{{ texts.get("api_free_book_api") }}</h1>
 <p>{{ texts.get("api_search_6_million_books_and") }}</p>
-<p><a href=/docs>{{ texts.get("api_api_reference") }}</a> · <a href=/openapi.json>{{ texts.get("api_openapi_spec") }}</a> · <a href=#clients>{{ texts.get("api_official_clients") }}</a></p>
-<h2>{{ texts.get("api_endpoints") }}</h2><p>{{ texts.get("api_every_request_is_a_plain") }}</p><div class=scroll><table><tr><th>{{ texts.get("api_request") }}<th>{{ texts.get("api_answer") }}</tr>
+<p><a href=/docs>{{ texts.get("api_api_reference") }}</a> · <a href=/openapi.json>{{ texts.get("api_openapi_spec") }}</a> · <a href=#clients>{{ texts.get("api_official_clients") }}</a> · <a href=#mcp>{{ texts.get("api_mcp_server") }}</a> · <a href=#downloads>{{ texts.get("api_downloads") }}</a></p>
+<h2>{{ texts.get("api_endpoints") }}</h2><p>{{ texts.get("api_every_request_is_a_plain") }}</p><div class=scroll><table class=stacked><tr><th>{{ texts.get("api_request") }}<th>{{ texts.get("api_answer") }}</tr>
 <tr><td><code>GET /api/v1/search?q=dune</code><td>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></tr>
 <tr><td><code>GET /api/v1/suggest?q=harry</code><td>{{ texts.get("api_autocomplete_for_books_and_authors") }}</tr>
 <tr><td><code>GET /api/v1/works/{id}</code><td>{{ texts.get("api_a_book_authors_year_description") }}</tr>
@@ -27,6 +27,9 @@
 <tr><td><code>GET /api/v1/languages</code><td>{{ texts.get("api_every_catalogue_language") }}</tr>
 <tr><td><code>GET /book/{id}/{language}/{160,320,640}.avif</code><td>{{ texts.get("api_book_cover") }}</tr>
 <tr><td><code>GET /author/{id}/{96,192}.avif</code><td>{{ texts.get("api_author_photo") }}</tr>
+<tr><td><code>GET /api/v1/facts/{works,authors,series}/{id}</code><td>{{ texts.get("api_tool_crawled_facts") }}</tr>
+<tr><td><code>GET /api/v1/facts/find?site=goodreads&amp;kind=work&amp;id={id}</code><td>{{ texts.get("api_facts_find") }}</tr>
+<tr><td><code>GET /api/v1/facts/suspects</code><td>{{ texts.get("api_tool_list_suspects") }}</tr>
 </table></div>
 <h2>{{ texts.get("api_example") }}</h2><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=5"
 curl "https://shlf.bid/api/v1/recommend?ids=82563,27482"
@@ -38,6 +41,36 @@ curl https://shlf.bid/api/v1/works/82563</code></pre>
  "series": {"id": 82563, "name": "Harry Potter", "position": 1, "next": 82537},
  "tags": [{"slug": "fantasy", "label": "Fantasy"}]}</code></pre>
 <p>{{ texts.get("api_links_follow_from_the_ids") }}</p><div class=scroll><table><tr><th scope=row>{{ texts.get("api_page_of_the_book") }}<td><code>https://shlf.bid/book/82563/en</code></tr><tr><th scope=row>{{ texts.get("api_page_of_the_author") }}<td><code>https://shlf.bid/author/23919</code></tr><tr><th scope=row>{{ texts.get("api_cover_if_the_book_has") }}<td><code>https://shlf.bid/book/82563/en/320.avif</code></tr></table></div>
+<h2>{{ texts.get("api_errors_and_caching") }}</h2>
+<p>{{ texts.get("api_errors") }}</p>
+<pre><code>{"error": {"code": "not_found", "message": "Work not found"}}</code></pre>
+<p>{{ texts.get("api_caching") }}</p>
+<h2 id=mcp>{{ texts.get("api_mcp_server") }}</h2>
+<p>{{ texts.get("api_mcp_intro") }}</p>
+<pre><code>https://shlf.bid/mcp</code></pre>
+<p>{{ texts.get("api_mcp_add") }}</p>
+<pre><code>claude mcp add --transport http shelf https://shlf.bid/mcp</code></pre>
+<p>{{ texts.get("api_mcp_config") }}</p>
+<pre><code>{"mcpServers": {"shelf": {"type": "http", "url": "https://shlf.bid/mcp"}}}</code></pre>
+<div class=scroll><table class=stacked>
+<tr><th scope=row><code>search</code><td>{{ texts.get("api_tool_search") }}</tr>
+<tr><th scope=row><code>get</code><td>{{ texts.get("api_tool_get") }}</tr>
+<tr><th scope=row><code>list_books</code><td>{{ texts.get("api_tool_list_books") }}</tr>
+<tr><th scope=row><code>catalogue_info</code><td>{{ texts.get("api_tool_catalogue_info") }}</tr>
+<tr><th scope=row><code>crawled_facts</code><td>{{ texts.get("api_tool_crawled_facts") }}</tr>
+<tr><th scope=row><code>list_suspects</code><td>{{ texts.get("api_tool_list_suspects") }}</tr>
+<tr><th scope=row><code>get_page</code><td>{{ texts.get("api_tool_get_page") }}</tr>
+<tr><th scope=row><code>suggest_edits</code><td>{{ texts.get("api_tool_suggest_edits") }}</tr>
+<tr><th scope=row><code>edit_status</code><td>{{ texts.get("api_tool_edit_status") }}</tr>
+<tr><th scope=row><code>upload_image</code><td>{{ texts.get("api_tool_upload_image") }}</tr>
+</table></div>
+<h2 id=downloads>{{ texts.get("api_downloads") }}</h2>
+<p>{{ texts.get("api_downloads_intro") }}</p>
+<div class=scroll><table class=stacked>
+<tr><th scope=row><a href=https://dl.shlf.bid/>dl.shlf.bid</a><td>{{ texts.get("api_download_files") }}</tr>
+<tr><th scope=row><a href=/llms.txt>llms.txt</a><td>{{ texts.get("api_file_overview") }}</tr>
+<tr><th scope=row><a href=/.well-known/agent-skills/book-lookup/SKILL.md>SKILL.md</a><td>{{ texts.get("api_file_skill") }}</tr>
+</table></div>
 <h2 id=clients>{{ texts.get("api_official_clients") }}</h2>
 <p>{{ texts.get("api_one_call_per_endpoint_typed") }} <a href=https://github.com/tn3w/bookinfo>tn3w/bookinfo</a></p>
 <div class=scroll><table><tr><th>{{ texts.get("detail_language") }}<th>{{ texts.get("api_install") }}<th>{{ texts.get("api_guide") }}</tr>

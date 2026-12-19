@@ -487,6 +487,10 @@ pre {
   overflow-x: auto;
 }
 
+pre {
+  direction: ltr;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -508,7 +512,8 @@ tr {
 
 td,
 th {
-  padding: 0.4rem 0.8rem 0.4rem 0;
+  padding: 0.4rem 0;
+  padding-inline-end: 0.8rem;
   vertical-align: top;
 }
 
@@ -710,6 +715,23 @@ footer {
 
   header .button {
     padding: 8px 14px;
+  }
+
+  .stacked :is(td, th) {
+    display: block;
+    padding-inline-end: 0;
+  }
+
+  .stacked tr:not(:has(td)) {
+    display: none;
+  }
+
+  .stacked td:last-child {
+    padding-top: 0;
+  }
+
+  .stacked code {
+    overflow-wrap: anywhere;
   }
 }
 
