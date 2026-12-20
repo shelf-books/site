@@ -107,7 +107,8 @@ body > header {
 .brand,
 h1,
 h2,
-.app h3 {
+.app h3,
+.cards h3 {
   font-family: var(--display);
   font-weight: var(--heavy);
   line-height: 1.1;
@@ -132,6 +133,9 @@ footer a {
 
 .picks a,
 .languages a,
+.subjects a,
+.cards a,
+.home h2 a,
 .suggest a {
   color: inherit;
 }
@@ -239,7 +243,7 @@ form button {
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(36px, min(5vw, 7.4vh), 92px);
+  font-size: clamp(40px, min(6.4vw, 9vh), 120px);
   line-height: 0.98;
   text-wrap: balance;
 }
@@ -248,13 +252,55 @@ form button {
   max-width: 56ch;
   margin: 12px 0 0;
   color: var(--muted);
-  font-size: clamp(15px, 1.15vw, 18px);
+  font-size: clamp(17px, 1.35vw, 22px);
   text-wrap: balance;
 }
 
 .copy form {
-  width: min(520px, 100%);
+  width: min(600px, 100%);
+  max-width: none;
   margin-top: 16px;
+}
+
+.copy input,
+.copy form button {
+  font-size: 17px;
+}
+
+.launch {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr;
+  gap: clamp(28px, 5vw, 88px);
+  align-items: center;
+  padding-block: clamp(16px, 4vw, 64px) clamp(32px, 5vw, 80px);
+}
+
+.launch h1 {
+  font-size: clamp(40px, 5.4vw, 88px);
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.launch .actions {
+  justify-content: start;
+}
+
+.phones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(10px, 1.6vw, 24px);
+}
+
+.phones picture:nth-child(2) {
+  margin-top: 12%;
+}
+
+.phones img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: clamp(3px, 0.45vw, 7px) solid #17151a;
+  border-radius: 11% / 5%;
 }
 
 .actions {
@@ -302,7 +348,8 @@ form button {
   border-radius: var(--card);
 }
 
-.app h3 {
+.app h3,
+.cards h3 {
   margin: 0;
   color: var(--text);
   font-size: 1.15rem;
@@ -346,6 +393,24 @@ form button {
   margin: 0.5rem 0 0;
 }
 
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: clamp(12px, 2vw, 28px);
+  margin-top: 3rem;
+}
+
+.cards a {
+  padding: 18px 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--card);
+  background: var(--tint);
+}
+
+.cards p {
+  margin: 0.4rem 0 0;
+}
+
 h1 {
   margin: 0 0 0.3rem;
   font-size: clamp(30px, 4vw, 42px);
@@ -360,6 +425,7 @@ h2 {
 .sub,
 .faq p,
 .app figcaption,
+.cards p,
 small,
 dt,
 th,
@@ -478,7 +544,8 @@ summary {
 
 body > .shelf,
 .home > .shelf,
-.languages {
+.languages,
+.subjects {
   content-visibility: auto;
   contain-intrinsic-size: auto 12rem;
 }
@@ -621,7 +688,8 @@ body > .missing {
   background: var(--tint);
 }
 
-.languages {
+.languages,
+.subjects {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem 2rem;
@@ -697,6 +765,10 @@ footer {
 }
 
 @media (max-width: 900px) {
+  .launch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .app {
     grid-template-columns: repeat(5, min(60vw, 240px));
     overflow-x: auto;
@@ -750,12 +822,20 @@ footer {
     justify-items: start;
   }
 
+  .hero h1 {
+    font-size: clamp(40px, 11vw, 150px);
+  }
+
+  .lede {
+    font-size: clamp(17px, 2.3vw, 32px);
+  }
+
   .actions {
     justify-content: start;
   }
 
   .copy form {
-    width: 100%;
+    width: min(760px, 100%);
   }
 
   .missing img {

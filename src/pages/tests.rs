@@ -79,7 +79,9 @@ async fn pages_show_the_catalogue() {
         ("/tag/fantasy/en", "popular English books"),
         ("/book/10/en", "<a href=/tag/fantasy/en>"),
         ("/search?q=harry+potter", "Harry Potter"),
-        ("/", "The free book app for Android"),
+        ("/", "Find any book"),
+        ("/", "<a href=/tag/fantasy/en><b>Fantasy</b>"),
+        ("/app", "The free book app for Android"),
     ] {
         let (status, _, page) = get(address).await;
         assert_eq!(status, 200, "{address}");
@@ -110,6 +112,18 @@ async fn other_pages_get_texts_by_their_english() {
     let texts: Value = serde_json::from_str(&texts).unwrap();
     assert_eq!((status, &texts["Search"]), (200, &json!("Suchen")));
     assert_eq!(get("/texts/1/xx").await.0, 404);
+}
+
+#[tokio::test]
+async fn catalogue_pages_link_the_app_without_its_download() {
+    for address in ["/book/10/en", "/language/en"] {
+        let (_, _, page) = get(address).await;
+        assert!(page.contains("https://app.shlf.bid/"), "{address}");
+        assert!(!page.contains("shelf.apk"), "{address}");
+    }
+    for address in ["/", "/app"] {
+        assert!(get(address).await.2.contains("shelf.apk"), "{address}");
+    }
 }
 
 #[tokio::test]

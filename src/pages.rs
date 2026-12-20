@@ -1,6 +1,7 @@
 mod assets;
 mod author;
 mod book;
+mod home;
 mod lists;
 #[cfg(test)]
 mod tests;
@@ -13,7 +14,6 @@ use crate::{
     purge::{self, CATALOGUE},
     sitemap,
     texts::{self, Texts},
-    views::LanguageView,
 };
 use askama::Template;
 use axum::{
@@ -65,18 +65,12 @@ macro_rules! fixed_pages {
 
 fixed_pages! {
     Api = "api.html",
+    App = "app.html",
     LostBooks = "lost-books.html",
     Edit = "edit.html",
     Review = "review.html",
     Translate = "translate.html",
     Missing = "404.html",
-}
-
-#[derive(Template)]
-#[template(path = "index.html")]
-struct Home {
-    texts: Texts,
-    languages: Vec<(LanguageView, String)>,
 }
 
 #[derive(Template)]
@@ -102,7 +96,8 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .layer(middleware::from_fn(prepare));
     Router::new()
         .merge(catalogue)
-        .route("/", get(home))
+        .route("/", get(home::home))
+        .route("/app", get(|| fixed(App::default())))
         .route("/api", get(|| fixed(Api::default())))
         .route("/docs", get(|| fixed(Docs)))
         .route("/lost-books", get(|| fixed(LostBooks::default())))
@@ -187,16 +182,6 @@ fn canonical(snapshot: &Snapshot, wanted: &str) -> Option<String> {
     Some(query.map_or_else(|| found.clone(), |query| format!("{found}?{query}")))
 }
 
-async fn home() -> Response {
-    let texts = Texts::default();
-    let languages = data::current().map(|data| data.languages()).unwrap_or_default();
-    let languages = languages.into_iter().map(|language| {
-        let count = texts.rounded(language.works as usize);
-        (language, count)
-    });
-    cached(render(Home { texts, languages: languages.collect() }))
-}
-
 async fn fixed(page: impl Template) -> Response {
     cached(render(page))
 }
@@ -224,8 +209,22 @@ pub fn texts_address() -> String {
 
 /// The version in the address changes with the pages, so browsers may keep the texts.
 async fn translated_texts(Path((_, code)): Path<(String, String)>) -> Response {
-    let Some(found) = texts::by_english(&code) else { return not_found() };
+    let Some(mut found) = texts::by_english(&code) else { return not_found() };
+    if let Some(snapshot) = data::current() {
+        add_subjects(&snapshot, &code, &mut found);
+    }
     ([(header::CACHE_CONTROL, assets::CACHE)], Json(found)).into_response()
+}
+
+fn add_subjects(snapshot: &Snapshot, code: &str, texts: &mut Map<String, Value>) {
+    let books = &snapshot.books;
+    let Some(language) = books.language(code) else { return };
+    let Some(english) = books.language("en") else { return };
+    for tag in &books.languages[usize::from(english)].tags {
+        if let Some(own) = snapshot.tag_of(language, &tag.slug) {
+            texts.entry(&tag.label).or_insert_with(|| json!(own.label));
+        }
+    }
 }
 
 async fn skills() -> Response {

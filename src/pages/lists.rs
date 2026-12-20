@@ -124,7 +124,7 @@ struct NewPage {
     data: String,
 }
 
-fn book_row(book: Book, texts: Texts) -> Row {
+pub fn book_row(book: Book, texts: Texts) -> Row {
     let names = book.authors.iter().take(2).map(|author| author.name.as_str());
     let names = names.collect::<Vec<_>>().join(", ");
     let year = book.year.map(|year| year.to_string()).unwrap_or_default();
