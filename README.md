@@ -152,7 +152,7 @@ existing log.
 
 Covers and author photos are fetched, trimmed and encoded to AVIF on the first request,
 kept on disk and served as immutable (`src/covers.rs`). At most two images are encoded and
-two decoded at once. A cover that takes longer than 150 ms is answered with 503 and
+two decoded at once. A cover that takes longer than 3 seconds is answered with 503 and
 `Retry-After`, finished in the background and asked for once more by the page
 (`static/covers.js`). The covers of the 20,000 most read books of every language are
 prepared ahead, about one per second. Sources without a cover are asked again after 30 days,
