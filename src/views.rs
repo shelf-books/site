@@ -640,13 +640,15 @@ fn is_pen_name(name: &str, legal_name: &str) -> bool {
 
 pub fn aliases(
     name: &str,
-    legal_names: &[&str],
+    legal_name: &str,
     names: &[String],
     pseudonyms: &[&str],
 ) -> Vec<String> {
     let mut seen = vec![name_key(name)];
     let names = names.iter().map(|name| (name.as_str(), ""));
-    let is_pen_name = legal_names.iter().any(|legal| is_pen_name(name, legal));
+    let real_names = pseudonyms.iter().filter_map(|name| name.strip_prefix("for "));
+    let is_pen_name =
+        real_names.chain([legal_name]).any(|real_name| is_pen_name(name, real_name));
     let mark = if is_pen_name { "" } else { " (pseudonym)" };
     let pseudonyms = pseudonyms.iter().map(|name| {
         let real_name = name.strip_prefix("for ");
@@ -1846,17 +1848,19 @@ impl Snapshot {
         let about = self.author_about(author.number);
         let code = language.map_or("en", |language| self.books.code(language));
         let (bio, translated) = self.bio(author.number, &person, code);
+        let legal_name =
+            about.value("legal_name").filter(|legal| name_key(legal) != name_key(name));
         Ok(AuthorView {
             id: author.number,
             name: name.to_string(),
             work_count: self.books.author_works(index).len() as u32,
             names: aliases(
                 name,
-                &about.values("legal_name"),
+                legal_name.unwrap_or_default(),
                 &person.names,
                 &about.values("pseudonym"),
             ),
-            legal_name: owned(about.value("legal_name")),
+            legal_name: owned(legal_name),
             born: known_number(author.born),
             died: known_number(author.died),
             birth_date: owned(about.value("born")),
@@ -2387,14 +2391,9 @@ mod tests {
     #[test]
     fn real_names_are_no_pseudonyms_and_broken_names_are_dropped() {
         let names = ["J\u{fffd}K".to_string()];
-        let known = aliases(
-            "O. Vell",
-            &["Vell, O.", "Mara Sund"],
-            &names,
-            &["for Mara Sund", "S. M."],
-        );
+        let known = aliases("O. Vell", "Vell, O.", &names, &["for Mara Sund", "S. M."]);
         assert_eq!(known, ["Mara Sund", "S. M."]);
-        let known = aliases("M. J. Sund", &["Mara Sund"], &[], &["O. Vell"]);
+        let known = aliases("M. J. Sund", "Mara Sund", &[], &["O. Vell"]);
         assert_eq!(known, ["O. Vell (pseudonym)"]);
     }
 
