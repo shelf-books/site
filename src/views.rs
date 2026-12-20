@@ -903,16 +903,30 @@ fn stated_format(text: &str) -> Option<&'static str> {
     found.map(|(format, _)| *format)
 }
 
-/// What book websites state about the listed editions and the catalogue does not know.
-fn complete(editions: &mut [Edition], rows: &[facts::Row]) {
+/// Adds what book websites state about the editions in a language, and the editions the
+/// catalogue does not know.
+fn complete(
+    editions: &mut Vec<Edition>,
+    rows: &[facts::Row],
+    code: &str,
+    is_own: impl Fn(&str) -> bool,
+) {
     let facts = rows.iter().flat_map(|row| &row.facts);
-    let stated = facts.filter(|fact| fact.field == "edition");
-    for fact in stated {
-        let known = editions.iter_mut();
-        let mut known =
-            known.filter(|edition| edition.isbn.as_deref() == Some(fact.value.as_str()));
-        let Some(edition) = known.next() else { continue };
+    for fact in facts.filter(|fact| fact.field == "edition") {
         let stated = facts::Edition::parse(&fact.value, &fact.detail);
+        let is_stated = |edition: &Edition| edition.isbn.as_ref() == Some(&fact.value);
+        let known = editions.iter().position(is_stated);
+        if known.is_none() && (stated.language != code || !is_own(&fact.value)) {
+            continue;
+        }
+        let place = known.unwrap_or_else(|| {
+            let (isbn, language) = (filled(&fact.value), filled(&stated.language));
+            editions.push(Edition { isbn, language, ..Edition::default() });
+            editions.len() - 1
+        });
+        let edition = &mut editions[place];
+        let year = stated.published.get(..4).and_then(|year| year.parse().ok());
+        edition.year = edition.year.or(year);
         if edition.formats.is_empty() {
             edition.formats =
                 stated_format(&stated.format).map(String::from).into_iter().collect();
@@ -2074,7 +2088,7 @@ impl Snapshot {
         let printings = details.printings().map(|known| printing(known, code));
         let rows = self.crawled(FactKind::Book, id);
         let mut printings: Vec<Edition> = printings.collect();
-        complete(&mut printings, &rows);
+        complete(&mut printings, &rows, code, |isbn| self.is_own_isbn(id, isbn));
         let editions = self.editions(id, printings);
         Ok(WorkView {
             book,
@@ -2134,6 +2148,14 @@ impl Snapshot {
             edit_edition(&mut editions[place], &edit.field, &edit.value);
         }
         editions
+    }
+
+    /// Whether a text is an ISBN that no other book of the catalogue has.
+    fn is_own_isbn(&self, id: u32, isbn: &str) -> bool {
+        let Some(key) = isbn_key(isbn).filter(|&key| isbn13(key) == isbn) else {
+            return false;
+        };
+        self.isbn_number(key).is_none_or(|number| self.book(number).id == id)
     }
 
     fn work_tags(&self, number: u32, about: &About) -> Vec<Tag> {
@@ -2394,6 +2416,9 @@ mod tests {
             facts: vec![
                 fact("1", "en|2001|Lund|Reprint, Paperback|210|Harbour"),
                 fact("2", "en|2001|Lund|tp?Trade paperback|210|Harbour"),
+                fact("4", "en|2004-05-01|Lund|ebook|190|Harbour"),
+                fact("5", "fr|2005|Lund|ebook|190|Le port"),
+                fact("6", "en|2006|Lund|ebook|190|Another book"),
             ],
         };
         let edition = |isbn: &str, format: &str| Edition {
@@ -2401,10 +2426,14 @@ mod tests {
             formats: filled(format).into_iter().collect(),
             ..Edition::default()
         };
-        let mut editions = [edition("1", ""), edition("2", "ebook"), edition("3", "")];
-        complete(&mut editions, &[row]);
-        let formats = editions.each_ref().map(|edition| edition.formats.concat());
-        assert_eq!(formats, ["paperback", "ebook", ""]);
+        let mut editions =
+            vec![edition("1", ""), edition("2", "ebook"), edition("3", "")];
+        complete(&mut editions, &[row], "en", |isbn| isbn != "6");
+        let isbns = editions.iter().filter_map(|edition| edition.isbn.as_deref());
+        assert_eq!(isbns.collect::<Vec<_>>(), ["1", "2", "3", "4"]);
+        let formats = editions.iter().map(|edition| edition.formats.concat());
+        assert_eq!(formats.collect::<Vec<_>>(), ["paperback", "ebook", "", "ebook"]);
+        assert_eq!((editions[0].year, editions[3].year), (Some(2001), Some(2004)));
         assert_eq!((editions[0].pages, editions[2].pages), (Some(210), None));
     }
 
