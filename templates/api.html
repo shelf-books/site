@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{{ texts.get("api_page_free_book_api_search_6") }}{% endblock %}
-{% block description %}{{ texts.get("api_about_free_book_api_with_no") }}{% endblock %}
+{% block title %}{{ texts.sized(texts.get("api_page_free_book_api_search_6")) }}{% endblock %}
+{% block description %}{{ texts.sized(texts.get("api_about_free_book_api_with_no")) }}{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/api><link rel=service-desc type=application/json href=/openapi.json><meta property=og:title content="Shelf Book API"><meta property=og:url content=https://shlf.bid/api>
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"WebAPI","description":"Free book API without API key: search books, authors, series, ISBNs, covers and similar books as JSON.","documentation":"https://shlf.bid/docs","isAccessibleForFree":true,"name":"Shelf Book API","provider":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/api"}</script>{% endblock %}
 {% block body %}<main><h1>{{ texts.get("api_free_book_api") }}</h1>
-<p>{{ texts.get("api_search_6_million_books_and") }}</p>
+<p>{{ texts.sized(texts.get("api_search_6_million_books_and")) }}</p>
 <p><a href=/docs>{{ texts.get("api_api_reference") }}</a> · <a href=/openapi.json>{{ texts.get("api_openapi_spec") }}</a> · <a href=#clients>{{ texts.get("api_official_clients") }}</a> · <a href=#mcp>{{ texts.get("api_mcp_server") }}</a> · <a href=#downloads>{{ texts.get("api_downloads") }}</a></p>
 <h2>{{ texts.get("api_endpoints") }}</h2><p>{{ texts.get("api_every_request_is_a_plain") }}</p><div class=scroll><table class=stacked><tr><th>{{ texts.get("api_request") }}<th>{{ texts.get("api_answer") }}</tr>
 <tr><td><code>GET /api/v1/search?q=dune</code><td>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></tr>

@@ -1,3 +1,4 @@
+use crate::data;
 use intl_pluralrules::{PluralCategory, PluralRuleType, PluralRules};
 use serde_json::{Map, Value, json};
 use std::{collections::BTreeMap, sync::LazyLock};
@@ -68,6 +69,17 @@ impl Texts {
         self.get(key).replace("%s", value)
     }
 
+    /// With the numbers of books and authors for `%b` and `%a`.
+    pub fn sized(&self, text: &str) -> String {
+        let [books, authors] = data::size().map(|count| self.rounded(count));
+        text.replace("%b", &books).replace("%a", &authors)
+    }
+
+    pub fn rounded(&self, count: usize) -> String {
+        let unit = 10usize.pow(count.max(1).ilog10().saturating_sub(2));
+        self.number(count / unit * unit)
+    }
+
     /// What stands before and after the value, for values that are links.
     pub fn around(&self, key: &str) -> (&'static str, &'static str) {
         self.get(key).split_once("%s").unwrap_or_default()
@@ -120,10 +132,12 @@ pub fn codes() -> String {
 /// Translations by their English text, which is what such a page has.
 pub fn by_english(code: &str) -> Option<Map<String, Value>> {
     let language = LANGUAGES.get(code)?;
+    let (own, default) = (Texts(language), Texts::default());
     let english = &LANGUAGES[ENGLISH].entries;
     let pairs = language.entries.iter().filter_map(|(key, text)| {
         let plain = !key.contains('#') && !key.starts_with("language_");
-        Some((english.get(key).filter(|_| plain)?.clone(), json!(text)))
+        let english = english.get(key).filter(|_| plain)?;
+        Some((default.sized(english), json!(own.sized(text))))
     });
     Some(pairs.collect())
 }
@@ -228,6 +242,13 @@ mod tests {
             ["1 książka", "22 książki", "25 książek"]
         );
         assert_eq!(count("ja", 2), "2冊");
+    }
+
+    #[test]
+    fn large_counts_are_rounded_down() {
+        let rounded = |count| Texts::of("de").rounded(count);
+        assert_eq!([0, 999, 4699].map(rounded), ["0", "999", "4.690"]);
+        assert_eq!(rounded(13_819_451), "13.800.000");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-<!doctype html><html lang={{ texts.code() }} dir={{ texts.direction() }} data-texts="/texts/{{ env!("PAGES_HASH") }}/"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<!doctype html><html lang={{ texts.code() }} dir={{ texts.direction() }} data-texts="{{ crate::pages::texts_address() }}"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>{% block title %}Shelf{% endblock %}</title>
 <meta name=description content="{% block description %}{{ texts.get("catalogue_description") }}{% endblock %}">
 <meta name=robots content="{% block robots %}index, follow, max-image-preview:large{% endblock %}"><meta name=color-scheme content="dark light"><meta name=theme-color content="#100a11" media="(prefers-color-scheme: dark)"><meta name=theme-color content="#e9dfd0" media="(prefers-color-scheme: light)"><meta property=og:site_name content=Shelf>{% if texts.code() == "en" %}<meta property=og:locale content=en_US>{% endif %}<link rel=alternate type=text/plain href=/llms.txt title="For agents">

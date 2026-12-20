@@ -1,4 +1,4 @@
-use crate::edits::Edits;
+use crate::{edits::Edits, texts::Texts};
 use axum::{Router, body::Body, body::to_bytes, http::header, response::Response};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use http::{Request, request::Parts};
@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use tower::ServiceExt;
 
-const INSTRUCTIONS: &str = "The Shelf book catalogue: 6 million books and 2.5 million \
+const INSTRUCTIONS: &str = "The Shelf book catalogue: %b books and %a \
     authors in 33 languages, with series in reading order, ISBNs, editions, covers, \
     similar books and the facts book websites state about them. Every tool answers what \
     the API at https://shlf.bid/api answers. Find ids with search, then use get. Pages \
@@ -412,7 +412,7 @@ impl ServerHandler for Tools {
         let tools = ServerCapabilities::builder().enable_tools().build();
         ServerConfig::new(tools)
             .with_server_info(Implementation::new("shlf.bid", "1.0.0"))
-            .with_instructions(INSTRUCTIONS)
+            .with_instructions(Texts::default().sized(INSTRUCTIONS))
     }
 }
 

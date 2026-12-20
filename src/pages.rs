@@ -10,9 +10,10 @@ use crate::{
     covers::Covers,
     data::{self, Snapshot},
     edits::Edits,
-    purge::CATALOGUE,
+    purge::{self, CATALOGUE},
     sitemap,
     texts::{self, Texts},
+    views::LanguageView,
 };
 use askama::Template;
 use axum::{
@@ -63,13 +64,19 @@ macro_rules! fixed_pages {
 }
 
 fixed_pages! {
-    Home = "index.html",
     Api = "api.html",
     LostBooks = "lost-books.html",
     Edit = "edit.html",
     Review = "review.html",
     Translate = "translate.html",
     Missing = "404.html",
+}
+
+#[derive(Template)]
+#[template(path = "index.html")]
+struct Home {
+    texts: Texts,
+    languages: Vec<(LanguageView, String)>,
 }
 
 #[derive(Template)]
@@ -95,7 +102,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .layer(middleware::from_fn(prepare));
     Router::new()
         .merge(catalogue)
-        .route("/", get(|| fixed(Home::default())))
+        .route("/", get(home))
         .route("/api", get(|| fixed(Api::default())))
         .route("/docs", get(|| fixed(Docs)))
         .route("/lost-books", get(|| fixed(LostBooks::default())))
@@ -103,12 +110,12 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/review", get(|| fixed(Review::default())))
         .route("/translate", get(|| fixed(Translate::default())))
         .route("/robots.txt", get(|| async { file(ROBOTS, TEXT) }))
-        .route("/llms.txt", get(|| async { file(LLMS, TEXT) }))
+        .route("/llms.txt", get(|| async { sized_file(LLMS, TEXT) }))
         .route("/.well-known/security.txt", get(|| async { file(SECURITY, TEXT) }))
-        .route("/.well-known/mcp.json", get(|| async { file(SERVER_CARD, JSON) }))
+        .route("/.well-known/mcp.json", get(|| async { sized_file(SERVER_CARD, JSON) }))
         .route(
             "/.well-known/mcp/server-card.json",
-            get(|| async { file(SERVER_CARD, JSON) }),
+            get(|| async { sized_file(SERVER_CARD, JSON) }),
         )
         .route(
             "/.well-known/api-catalog",
@@ -180,6 +187,16 @@ fn canonical(snapshot: &Snapshot, wanted: &str) -> Option<String> {
     Some(query.map_or_else(|| found.clone(), |query| format!("{found}?{query}")))
 }
 
+async fn home() -> Response {
+    let texts = Texts::default();
+    let languages = data::current().map(|data| data.languages()).unwrap_or_default();
+    let languages = languages.into_iter().map(|language| {
+        let count = texts.rounded(language.works as usize);
+        (language, count)
+    });
+    cached(render(Home { texts, languages: languages.collect() }))
+}
+
 async fn fixed(page: impl Template) -> Response {
     cached(render(page))
 }
@@ -191,8 +208,18 @@ fn render(page: impl Template) -> Response {
     }
 }
 
-fn file(content: &'static str, kind: &'static str) -> Response {
+fn sized_file(content: &str, kind: &'static str) -> Response {
+    file(Texts::default().sized(content), kind)
+}
+
+fn file(content: impl IntoResponse, kind: &'static str) -> Response {
     cached(([(header::CONTENT_TYPE, kind)], content).into_response())
+}
+
+pub fn texts_address() -> String {
+    let data = data::current();
+    let release = data.as_ref().map_or("", |data| &data.books.release);
+    format!("/texts/{}/", purge::served(release))
 }
 
 /// The version in the address changes with the pages, so browsers may keep the texts.

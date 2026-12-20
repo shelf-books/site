@@ -1,6 +1,6 @@
 # Shelf
 
-> Free book catalogue at shlf.bid: 6 million books and 2.5 million authors in 33 languages,
+> Free book catalogue at shlf.bid: %b books and %a authors in 33 languages,
 > with series in reading order, ISBNs, editions, covers and similar books. Free JSON API and
 > MCP server, no key. It is also the catalogue of Shelf, a free book app for Android.
 

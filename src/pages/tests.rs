@@ -113,6 +113,24 @@ async fn other_pages_get_texts_by_their_english() {
 }
 
 #[tokio::test]
+async fn counts_are_those_of_the_catalogue() {
+    let books = snapshot().books.group_count();
+    let (_, _, texts) = get("/texts/1/de").await;
+    for (address, text) in [
+        ("/", format!("catalogue of {books} books")),
+        ("/", "<a href=/language/de lang=de title=\"German\"><b>Deutsch</b>".into()),
+        ("/api", format!("Search {books} books and ")),
+        ("/llms.txt", format!("{books} books and ")),
+        ("/.well-known/mcp.json", format!("{books} books")),
+    ] {
+        let (_, _, page) = get(address).await;
+        assert!(page.contains(&text), "{address} {text}");
+        assert!(!page.contains("%b") && !page.contains("%a "), "{address}");
+    }
+    assert!(texts.contains(&format!("{books} Büchern")));
+}
+
+#[tokio::test]
 async fn missing_pages_are_not_on_the_shelf() {
     for address in [
         "/book/999",

@@ -292,7 +292,7 @@ pub async fn tagged_books(
     })
 }
 
-fn native_name(code: &str) -> &'static str {
+pub fn native_name(code: &str) -> &'static str {
     let found = NATIVE_NAMES.iter().find(|(known, _)| *known == code);
     found.map_or_else(|| Texts::default().language(code), |(_, name)| name)
 }

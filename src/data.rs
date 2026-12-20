@@ -1,8 +1,7 @@
 use arc_swap::ArcSwapOption;
 use books::{Books, Mapping};
 use serde::Deserialize;
-use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -10,7 +9,6 @@ use std::time::{Duration, SystemTime};
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(30);
 const MANIFEST: &str = "manifest.json";
-const READ_BYTES: usize = 1 << 20;
 const SUSPECTS: &str = "suspects.jsonl";
 
 pub use facts::Kind as FactKind;
@@ -174,6 +172,12 @@ pub fn current() -> Option<Arc<Snapshot>> {
     STORE.current.load_full()
 }
 
+/// How many books and authors the catalogue has.
+pub fn size() -> [usize; 2] {
+    let loaded = current();
+    loaded.map_or([0, 0], |data| [data.books.group_count(), data.books.author_count()])
+}
+
 pub fn set_edits(edits: Arc<dyn Overlay>) {
     *STORE.edits.lock().expect("edits") = edits.clone();
     if let Some(loaded) = current() {
@@ -220,9 +224,7 @@ fn reload() {
     let books = match (&seen.catalogue, &known.catalogue, &loaded) {
         (Some(new), Some(old), Some(loaded)) if new == old => Some(loaded.books.clone()),
         (Some((directory, _)), _, _) => {
-            let opened =
-                warm(directory, "books.bin").and_then(|()| Books::open(directory));
-            logged(directory, opened).map(Arc::new)
+            logged(directory, Books::open(directory)).map(Arc::new)
         }
         (None, _, _) => None,
     };
@@ -233,9 +235,7 @@ fn reload() {
     let crawl = match (&seen.crawl, &known.crawl, &loaded) {
         (Some(new), Some(old), Some(loaded)) if new == old => loaded.crawl.clone(),
         (Some((directory, _)), _, _) => {
-            let opened =
-                warm(directory, "facts.bin").and_then(|()| open_crawl(directory));
-            logged(directory, opened).map(Arc::new)
+            logged(directory, open_crawl(directory)).map(Arc::new)
         }
         (None, _, _) => None,
     };
@@ -244,20 +244,6 @@ fn reload() {
     store.current.store(Some(Arc::new(Snapshot::new(books, crawl, edits))));
     *known = seen;
     SWAPPED.notify_one();
-}
-
-/// Reads the files once, so that they are in memory before requests need them.
-fn warm(directory: &Path, prefix: &str) -> io::Result<()> {
-    let mut buffer = vec![0; READ_BYTES];
-    for entry in directory.read_dir()? {
-        let entry = entry?;
-        if !entry.file_name().to_string_lossy().starts_with(prefix) {
-            continue;
-        }
-        let mut file = File::open(entry.path())?;
-        while file.read(&mut buffer)? > 0 {}
-    }
-    Ok(())
 }
 
 pub fn open_crawl(directory: &Path) -> io::Result<Crawl> {

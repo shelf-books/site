@@ -8,7 +8,7 @@ use crate::{
 use books::isbn::isbn13;
 use std::time::Duration;
 
-const PREPARED_PER_LANGUAGE: usize = 20_000;
+const PREPARED_PER_LANGUAGE: usize = 2000;
 const PREPARE_DELAY: Duration = Duration::from_secs(60);
 const SHELF_BOOKS: usize = 12;
 const SIMILAR_BOOKS: usize = 8;
@@ -126,8 +126,15 @@ fn cover_sources(snapshot: &Snapshot, number: u32) -> Vec<Vec<String>> {
 
 /// Keeps the covers of the most read books of every language ready.
 pub async fn prepare_covers(covers: Arc<Covers>) {
+    let mut prepared = String::new();
     loop {
         tokio::time::sleep(PREPARE_DELAY).await;
+        let Some(snapshot) = data::current() else { continue };
+        if snapshot.books.release == prepared {
+            continue;
+        }
+        prepared.clone_from(&snapshot.books.release);
+        drop(snapshot);
         for place in 0..PREPARED_PER_LANGUAGE {
             let Some(snapshot) = data::current() else { break };
             for language in 0..snapshot.books.languages.len() as u8 {

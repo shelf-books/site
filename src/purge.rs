@@ -15,7 +15,7 @@ static CLIENT: LazyLock<Client> = LazyLock::new(|| {
 /// What the pages are made of: the code and templates that write them, see `build.rs`,
 /// and the catalogue.
 pub fn served(release: &str) -> String {
-    format!("{} {release}", env!("PAGES_HASH"))
+    format!("{}-{release}", env!("PAGES_HASH"))
 }
 
 pub async fn pages_of(release: &str) {
