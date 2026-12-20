@@ -124,6 +124,9 @@ async fn catalogue_pages_link_the_app_without_its_download() {
     for address in ["/", "/app"] {
         assert!(get(address).await.2.contains("shelf.apk"), "{address}");
     }
+    for address in ["/", "/api", "/book/10/en"] {
+        assert!(get(address).await.2.contains("<a class=to-app "), "{address}");
+    }
 }
 
 #[tokio::test]

@@ -330,8 +330,8 @@ form button {
 
 .app {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: clamp(12px, 2vw, 28px);
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(32px, 4vw, 64px) clamp(12px, 2vw, 28px);
   margin-bottom: 3rem;
 }
 
@@ -343,9 +343,26 @@ form button {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.app picture img {
   margin-bottom: 0.8rem;
   border: 1px solid var(--line);
   border-radius: var(--card);
+}
+
+.app .wide {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.wide div {
+  margin-top: 1rem;
+  overflow-x: auto;
+}
+
+.app .wide h3 {
+  font-size: clamp(24px, 2.6vw, 36px);
 }
 
 .app h3,
@@ -758,7 +775,7 @@ footer {
 }
 
 @media (max-width: 1100px) {
-  .links,
+  .links a:not(.to-app),
   .shelf a:nth-child(n + 9) {
     display: none;
   }
@@ -770,14 +787,19 @@ footer {
   }
 
   .app {
-    grid-template-columns: repeat(5, min(60vw, 240px));
-    overflow-x: auto;
+    grid-template-columns: repeat(2, 1fr);
+    grid-auto-flow: dense;
+  }
+
+  .wide img {
+    min-width: 820px;
   }
 }
 
 @media (max-width: 640px) {
   header {
     flex-wrap: wrap;
+    gap: 8px;
   }
 
   form {
@@ -787,7 +809,8 @@ footer {
   }
 
   header .button {
-    padding: 8px 14px;
+    padding: 8px 10px;
+    font-size: 13px;
   }
 
   .stacked :is(td, th) {
