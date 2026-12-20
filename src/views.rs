@@ -209,6 +209,8 @@ pub struct Price {
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Offer {
     pub store: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub country: Option<&'static str>,
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<Price>,
@@ -743,7 +745,8 @@ fn is_series_name(title: &str, series: Option<&SeriesPlace>) -> bool {
 /// The records of book websites the facts come from, then the websites they name.
 fn links(about: &About) -> Vec<Link> {
     let link = |(label, url): (&str, &str)| Link { label: label.into(), url: url.into() };
-    let sources = about.sources().map(|(site, url)| match site {
+    let sources = about.sources().filter(|(site, _)| !site.starts_with("shop-"));
+    let sources = sources.map(|(site, url)| match site {
         "awards" => link((host(url), url)),
         site => link((site_name(site), url)),
     });
@@ -752,6 +755,37 @@ fn links(about: &About) -> Vec<Link> {
         label => link((label, url)),
     });
     sources.chain(websites).collect()
+}
+
+/// The bookstores for a language, found by the latest printing in it, on paper if any.
+fn offers(rows: &[facts::Row], editions: &[Edition], code: &str) -> Vec<Offer> {
+    let printed = editions.iter().filter(|edition| {
+        edition.isbn.is_some() && edition.language.as_deref().unwrap_or(code) == code
+    });
+    let is_paper = |edition: &Edition| {
+        !edition.formats.iter().any(|format| ["audiobook", "ebook"].contains(&&**format))
+    };
+    let latest = printed.max_by_key(|edition| (is_paper(edition), edition.year));
+    let Some(isbn) = latest.and_then(|edition| edition.isbn.as_deref()) else {
+        return Vec::new();
+    };
+    let stores = facts::shops::links(isbn, code).into_iter().map(|(shop, link)| {
+        let seen = rows.iter().find(|row| row.site == shop.site);
+        Offer {
+            store: shop.label.to_string(),
+            country: Some(shop.country).filter(|country| !country.is_empty()),
+            url: seen.map_or(link, |row| row.url.clone()),
+            price: seen.and_then(offered_price),
+        }
+    });
+    stores.collect()
+}
+
+fn offered_price(row: &facts::Row) -> Option<Price> {
+    let price = row.facts.iter().find(|fact| fact.field == "price")?;
+    let date = crate::edits::date(row.fetched.try_into().ok()?);
+    let (amount, currency) = (price.value.clone(), price.detail.clone());
+    (currency.len() == 3).then_some(Price { amount, currency, date })
 }
 
 fn host(url: &str) -> &str {
@@ -807,22 +841,21 @@ fn texts(known: &[(String, String)], about: &About, field: &str) -> Vec<Text> {
     texts
 }
 
-fn list_price(price: &str) -> Option<ListPrice> {
-    let (currency, amount) = price.split_once(' ')?;
-    let is_price = currency.len() == 3 && amount.parse::<f64>().is_ok();
-    is_price
-        .then(|| ListPrice { amount: amount.to_string(), currency: currency.to_string() })
-}
-
-fn printing(printing: Printing) -> Edition {
+fn printing(printing: Printing, code: &str) -> Edition {
+    let language = filled(printing.language);
+    let spoken = language.as_deref().unwrap_or(code);
+    let price = books::price::Price::read(printing.price, spoken, printing.year);
     Edition {
         isbn: filled(printing.isbn),
         year: known_number(printing.year),
         publisher: filled(printing.publisher),
         formats: formats(printing.formats).map(str::to_string).collect(),
-        language: filled(printing.language),
-        price: filled(printing.price),
-        list_price: list_price(printing.price),
+        language,
+        price: price.as_ref().map(|price| price.to_string()),
+        list_price: price.map(|price| ListPrice {
+            amount: price.amount,
+            currency: price.currency.to_string(),
+        }),
         cover: (printing.cover > 0).then_some(printing.cover),
         identifier: filled(printing.identifier),
         ..Edition::default()
@@ -1973,6 +2006,8 @@ impl Snapshot {
             title: fact.value.clone(),
             relation: filled(&fact.detail),
         });
+        let printings = details.printings().map(|known| printing(known, code));
+        let editions = self.editions(id, printings.collect());
         Ok(WorkView {
             book,
             languages: members.collect(),
@@ -1990,7 +2025,8 @@ impl Snapshot {
             contributors: contributors(&details, &about),
             records: records(&details.identifiers),
             isbns: details.isbns.iter().map(|&key| isbn13(key)).collect(),
-            editions: self.editions(id, details.printings().map(printing).collect()),
+            buy: offers(&self.crawled(FactKind::Book, id), &editions, code),
+            editions,
             form: owned(about.value("form")),
             audience: owned(about.value("audience")),
             pages: count("page_count"),
@@ -2005,7 +2041,6 @@ impl Snapshot {
             related: related.collect(),
             awards: awards_since(&about, earliest),
             links: links(&about),
-            buy: Vec::new(),
             identifiers: details.identifiers,
         })
     }

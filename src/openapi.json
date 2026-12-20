@@ -2914,7 +2914,7 @@
           },
           "price": {
             "type": "string",
-            "description": "List price as printed, like `GBP 10.99`. Use `list_price`",
+            "description": "List price like `GBP 10.99`. Use `list_price`",
             "deprecated": true
           },
           "cover": {
@@ -2927,7 +2927,7 @@
           },
           "list_price": {
             "$ref": "#/components/schemas/Amount",
-            "description": "List price, if it has a currency"
+            "description": "List price when it was published, read from the library record"
           }
         },
         "description": "One printing, file or recording of the book"
@@ -2967,10 +2967,14 @@
             "type": "string",
             "description": "Name of the store"
           },
+          "country": {
+            "type": "string",
+            "description": "ISO 3166 code of the country it sells in, like `US`"
+          },
           "url": {
             "type": "string",
             "format": "uri",
-            "description": "Product page"
+            "description": "Product page, or a search for the ISBN"
           },
           "price": {
             "$ref": "#/components/schemas/Price",
@@ -3182,7 +3186,7 @@
                 "items": {
                   "$ref": "#/components/schemas/Offer"
                 },
-                "description": "Bookstores with a recent price"
+                "description": "Bookstores in the language of the book, found by its latest ISBN. Few have a price"
               },
               "records": {
                 "type": "array",

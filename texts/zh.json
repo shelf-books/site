@@ -104,6 +104,7 @@
   "books_in_language#other": "%d 本书（中文），按阅读量排序",
   "books_in_order": "按出版顺序排列的图书",
   "born_year": "生于 %s 年",
+  "buy": "购买",
   "by": "– %s",
   "by_line": "作者：%s",
   "catalogue": "目录",

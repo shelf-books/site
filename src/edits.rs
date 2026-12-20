@@ -484,7 +484,7 @@ fn publish_dump(directory: &Path, temporary: &Path) -> io::Result<()> {
     Ok(())
 }
 
-fn date(seconds: u64) -> String {
+pub fn date(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64 + 719_468;
     let era = days.div_euclid(146_097);
     let day_of_era = days.rem_euclid(146_097);

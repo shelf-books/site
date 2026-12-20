@@ -318,6 +318,17 @@ async fn books_are_merged_across_languages() {
 }
 
 #[tokio::test]
+async fn books_name_the_bookstores_of_their_language() {
+    let stores = |book: &serde_json::Value| {
+        let offers = book["buy"].as_array().expect("offers").iter();
+        offers.map(|offer| offer["url"].to_string()).collect::<Vec<_>>().join(" ")
+    };
+    let english = get("/api/v1/works/10").await.json();
+    assert!(stores(&english).contains("waterstones.com/books/search/term/9780747532699"));
+    assert!(!stores(&english).contains("thalia.de"));
+}
+
+#[tokio::test]
 async fn addresses_are_unique_and_moved_ids_redirect() {
     for (address, target) in [
         ("/api/v1/works/5?language=de", "/api/v1/works/10?language=de"),

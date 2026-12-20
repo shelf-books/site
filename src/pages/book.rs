@@ -3,7 +3,7 @@ use crate::{
     covers::{self, Covers},
     data::Kind,
     edits::{NEW, WORK, tag},
-    views::{Options, WorkView},
+    views::{Offer, Options, WorkView},
 };
 use books::isbn::isbn13;
 use std::time::Duration;
@@ -60,6 +60,7 @@ struct BookPage {
     overview: String,
     stats: String,
     links: Vec<Item>,
+    stores: Vec<Item>,
     free: String,
     description: String,
     is_translated: bool,
@@ -285,6 +286,7 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         rows: similar.into_iter().map(|number| row(snapshot, number, texts)).collect(),
         printings: printings(&work, texts),
         links,
+        stores: stores(&work.buy),
         code,
         data: String::new(),
         crumbs: String::new(),
@@ -333,6 +335,23 @@ pub fn record_links(
 
 fn links(work: &WorkView) -> Vec<Item> {
     record_links(&work.records, &work.links)
+}
+
+fn stores(offers: &[Offer]) -> Vec<Item> {
+    let items = offers.iter().map(|offer| {
+        let is_twice =
+            offers.iter().filter(|other| other.store == offer.store).count() > 1;
+        let country = offer.country.filter(|_| is_twice);
+        let price = offer.price.as_ref();
+        let parts = [
+            Some(offer.store.clone()),
+            country.map(|country| format!("({country})")),
+            price.map(|price| format!("{} {}", price.currency, price.amount)),
+        ];
+        let text = parts.into_iter().flatten().collect::<Vec<_>>().join(" ");
+        Item { text, link: offer.url.clone() }
+    });
+    items.collect()
 }
 
 fn details(work: &WorkView, texts: Texts) -> Vec<Detail> {
