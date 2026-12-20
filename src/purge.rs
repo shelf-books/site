@@ -3,6 +3,7 @@ use serde_json::json;
 use std::{env, fs, path::Path, sync::LazyLock, time::Duration};
 
 pub const CATALOGUE: &str = "shlf-catalogue";
+pub const API: &str = "api";
 const PURGED: &str = "purged";
 const SWITCH_DELAY: Duration = Duration::from_secs(30);
 const TAGS_PER_REQUEST: usize = 30;
@@ -24,7 +25,7 @@ pub async fn pages_of(release: &str) {
         return;
     }
     tokio::time::sleep(SWITCH_DELAY).await;
-    if !tags(&[CATALOGUE.into()]).await {
+    if !tags(&[CATALOGUE.into(), API.into()]).await {
         return;
     }
     if let Err(error) = fs::write(PURGED, served) {

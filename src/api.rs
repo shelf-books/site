@@ -1,6 +1,7 @@
 use crate::data::FactKind;
 use crate::data::{self, Snapshot};
 use crate::edits::hex;
+use crate::purge::API;
 use crate::views::{
     Answer as ViewAnswer, Error, MAX_BOOKS, Options, Sort, check_isbn, fact_kind,
 };
@@ -118,7 +119,7 @@ async fn prepare(mut request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     let headers = response.headers_mut();
     let tags = headers.get(CACHE_TAG).and_then(|tags| tags.to_str().ok());
-    let tags = tags.map_or("api".to_string(), |tags| format!("api,{tags}"));
+    let tags = tags.map_or(API.to_string(), |tags| format!("{API},{tags}"));
     headers.insert(CACHE_TAG, HeaderValue::from_str(&tags).expect("tags are a header"));
     if headers.contains_key(header::CACHE_CONTROL) {
         return response;
