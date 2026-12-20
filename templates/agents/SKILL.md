@@ -43,4 +43,6 @@ that fail come back by index with the current value; the rest wait for review, a
 1,000 requests in 10 seconds, then status 429 for 10 seconds. For whole lists download the
 catalogue from https://dl.shlf.bid/ and use it offline.
 
+If requests fail, https://status.shlf.bid/api/status says whether the service is down.
+
 Full schema: https://shlf.bid/openapi.json

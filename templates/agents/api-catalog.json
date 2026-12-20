@@ -11,6 +11,10 @@
       ],
       "service-meta": [
         { "href": "https://shlf.bid/.well-known/mcp/server-card.json", "type": "application/json" }
+      ],
+      "status": [
+        { "href": "https://status.shlf.bid/", "type": "text/html" },
+        { "href": "https://status.shlf.bid/api/status", "type": "application/json" }
       ]
     }
   ]
