@@ -640,13 +640,14 @@ fn is_pen_name(name: &str, legal_name: &str) -> bool {
 
 pub fn aliases(
     name: &str,
-    legal_name: &str,
+    legal_names: &[&str],
     names: &[String],
     pseudonyms: &[&str],
 ) -> Vec<String> {
     let mut seen = vec![name_key(name)];
     let names = names.iter().map(|name| (name.as_str(), ""));
-    let mark = if is_pen_name(name, legal_name) { "" } else { " (pseudonym)" };
+    let is_pen_name = legal_names.iter().any(|legal| is_pen_name(name, legal));
+    let mark = if is_pen_name { "" } else { " (pseudonym)" };
     let pseudonyms = pseudonyms.iter().map(|name| {
         let real_name = name.strip_prefix("for ");
         real_name.map_or((*name, mark), |name| (name, ""))
@@ -1837,7 +1838,7 @@ impl Snapshot {
             work_count: self.books.author_works(index).len() as u32,
             names: aliases(
                 name,
-                about.value("legal_name").unwrap_or_default(),
+                &about.values("legal_name"),
                 &person.names,
                 &about.values("pseudonym"),
             ),
@@ -2364,9 +2365,14 @@ mod tests {
     #[test]
     fn real_names_are_no_pseudonyms_and_broken_names_are_dropped() {
         let names = ["J\u{fffd}K".to_string()];
-        let known = aliases("O. Vell", "Mara Sund", &names, &["for Mara Sund", "S. M."]);
+        let known = aliases(
+            "O. Vell",
+            &["Vell, O.", "Mara Sund"],
+            &names,
+            &["for Mara Sund", "S. M."],
+        );
         assert_eq!(known, ["Mara Sund", "S. M."]);
-        let known = aliases("M. J. Sund", "Mara Sund", &[], &["O. Vell"]);
+        let known = aliases("M. J. Sund", &["Mara Sund"], &[], &["O. Vell"]);
         assert_eq!(known, ["O. Vell (pseudonym)"]);
     }
 
