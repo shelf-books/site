@@ -243,12 +243,12 @@
           "Works"
         ],
         "summary": "Several works at once",
-        "description": "Summaries of up to 50 works in the order asked; old ids follow their move, unknown ids are listed in `missing`.",
+        "description": "Summaries of up to 100 works in the order asked; old ids follow their move, unknown ids are listed in `missing`.",
         "parameters": [
           {
             "name": "ids",
             "in": "query",
-            "description": "Comma separated work ids, 1-50",
+            "description": "Comma separated work ids, 1-100",
             "schema": {
               "type": "string"
             },
@@ -1378,12 +1378,12 @@
           "ISBN"
         ],
         "summary": "Look up several ISBNs",
-        "description": "Up to 50 ISBN-10 or ISBN-13 (hyphens and spaces allowed).",
+        "description": "Up to 100 ISBN-10 or ISBN-13 (hyphens and spaces allowed).",
         "parameters": [
           {
             "name": "isbns",
             "in": "query",
-            "description": "Comma separated ISBNs, 1-50",
+            "description": "Comma separated ISBNs, 1-100",
             "schema": {
               "type": "string"
             },

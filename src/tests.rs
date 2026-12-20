@@ -272,7 +272,7 @@ async fn invalid_parameters_are_named() {
         ("search?year_from=x", "year_from must be a number"),
         ("similar/10?limit=51", "limit must be 1-50"),
         ("authors?q=x&limit=21", "limit must be 1-20"),
-        ("works?ids=", "ids needs 1-50 values"),
+        ("works?ids=", "ids needs 1-100 values"),
         ("works/x", "work id must be a number"),
         ("recommend?ids=1,2,3,4,5,6,7,8,9,10,11", "ids needs 1-10 values"),
         ("isbn/123", "not a valid ISBN"),

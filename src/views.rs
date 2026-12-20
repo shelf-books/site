@@ -630,14 +630,32 @@ fn name_key(name: &str) -> String {
     words.join(" ")
 }
 
-pub fn aliases(name: &str, names: &[String], pseudonyms: &[&str]) -> Vec<String> {
+/// Whether someone is known under another name than the legal one, like `Mark Twain`.
+fn is_pen_name(name: &str, legal_name: &str) -> bool {
+    let words = tokenize(name);
+    let longest = words.iter().max_by_key(|word| word.chars().count());
+    let legal_words = tokenize(legal_name);
+    !legal_words.is_empty() && longest.is_some_and(|word| !legal_words.contains(word))
+}
+
+pub fn aliases(
+    name: &str,
+    legal_name: &str,
+    names: &[String],
+    pseudonyms: &[&str],
+) -> Vec<String> {
     let mut seen = vec![name_key(name)];
     let names = names.iter().map(|name| (name.as_str(), ""));
-    let pseudonyms = pseudonyms.iter().map(|name| (*name, " (pseudonym)"));
+    let mark = if is_pen_name(name, legal_name) { "" } else { " (pseudonym)" };
+    let pseudonyms = pseudonyms.iter().map(|name| {
+        let real_name = name.strip_prefix("for ");
+        real_name.map_or((*name, mark), |name| (name, ""))
+    });
     let mut found = Vec::new();
     for (name, mark) in names.chain(pseudonyms) {
-        let is_odd =
-            |character: char| "/\\@".contains(character) || character.is_ascii_digit();
+        let is_odd = |character: char| {
+            "/\\@\u{fffd}".contains(character) || character.is_ascii_digit()
+        };
         let is_squeezed = name.contains(',') && !name.contains(", ");
         let key = name_key(name);
         if is_squeezed || name.contains(is_odd) || key.is_empty() || seen.contains(&key) {
@@ -703,7 +721,7 @@ fn awards(about: &About) -> Vec<Award> {
 }
 
 fn award_words(name: &str) -> Vec<String> {
-    let mut words = tokenize(name);
+    let mut words = tokenize(name.rsplit(" / ").next().unwrap_or_default());
     words.retain(|word| !["the", "award", "awards"].contains(&word.as_str()));
     words
 }
@@ -713,11 +731,13 @@ fn says_award(full: &Award, short: &Award) -> bool {
     let name = full.name.split(" (").next().unwrap_or_default();
     let name = name.split(" for ").next().unwrap_or_default();
     let (full_words, short_words) = (award_words(&full.name), award_words(&short.name));
-    let is_start = short_words.len() == 1 && full_words.first() == short_words.first();
+    let is_part = short_words.len() == 1 && full_words.contains(&short_words[0]);
+    let is_same = award_words(name) == short_words;
     let is_list = full.result.as_deref() == Some("listed");
-    (is_start || award_words(name) == short_words)
+    let is_win = full.result.as_deref() == Some("won") && full.name == short.name;
+    (is_part || is_same)
         && (short.year.is_none() || full.year == short.year)
-        && (is_list || full.result == short.result)
+        && (is_list || is_win || full.result == short.result)
 }
 
 fn without_repeated(awards: Vec<Award>) -> Vec<Award> {
@@ -829,8 +849,12 @@ pub fn site_name(site: &str) -> &str {
 }
 
 fn texts(known: &[(String, String)], about: &About, field: &str) -> Vec<Text> {
-    let mut texts: Vec<Text> =
-        known.iter().map(|(language, known)| text(language, known)).collect();
+    let mut texts: Vec<Text> = Vec::new();
+    for (language, known) in known {
+        if !texts.iter().any(|shown| shown.language == *language) {
+            texts.push(text(language, known));
+        }
+    }
     for fact in about.all(field) {
         let code =
             if field == "title_translation" { &fact.detail } else { &fact.language };
@@ -859,6 +883,41 @@ fn printing(printing: Printing, code: &str) -> Edition {
         cover: (printing.cover > 0).then_some(printing.cover),
         identifier: filled(printing.identifier),
         ..Edition::default()
+    }
+}
+
+const FORMAT_WORDS: [(&str, &[&str]); 5] = [
+    ("audiobook", &["audio", "audiobook", "audible"]),
+    ("ebook", &["ebook", "kindle", "epub"]),
+    ("mass market", &["mass", "pocket", "pb"]),
+    ("hardcover", &["hardcover", "hc", "library", "board"]),
+    ("paperback", &["paperback", "softcover", "tp"]),
+];
+
+/// `Reprint, Paperback` and the `tp` of ISFDB as `paperback`.
+fn stated_format(text: &str) -> Option<&'static str> {
+    let words = tokenize(text.split('?').next().unwrap_or_default());
+    let is_stated = |word: &&str| words.iter().any(|stated| stated == word);
+    let found = FORMAT_WORDS.iter().find(|(_, known)| known.iter().any(is_stated));
+    found.map(|(format, _)| *format)
+}
+
+/// What book websites state about the listed editions and the catalogue does not know.
+fn complete(editions: &mut [Edition], rows: &[facts::Row]) {
+    let facts = rows.iter().flat_map(|row| &row.facts);
+    let stated = facts.filter(|fact| fact.field == "edition");
+    for fact in stated {
+        let known = editions.iter_mut();
+        let mut known =
+            known.filter(|edition| edition.isbn.as_deref() == Some(fact.value.as_str()));
+        let Some(edition) = known.next() else { continue };
+        let stated = facts::Edition::parse(&fact.value, &fact.detail);
+        if edition.formats.is_empty() {
+            edition.formats =
+                stated_format(&stated.format).map(String::from).into_iter().collect();
+        }
+        edition.pages = edition.pages.or(stated.pages.parse().ok());
+        edition.publisher = edition.publisher.take().or(filled(&stated.publisher));
     }
 }
 
@@ -1776,7 +1835,12 @@ impl Snapshot {
             id: author.number,
             name: name.to_string(),
             work_count: self.books.author_works(index).len() as u32,
-            names: aliases(name, &person.names, &about.values("pseudonym")),
+            names: aliases(
+                name,
+                about.value("legal_name").unwrap_or_default(),
+                &person.names,
+                &about.values("pseudonym"),
+            ),
             legal_name: owned(about.value("legal_name")),
             born: known_number(author.born),
             died: known_number(author.died),
@@ -2007,7 +2071,10 @@ impl Snapshot {
             relation: filled(&fact.detail),
         });
         let printings = details.printings().map(|known| printing(known, code));
-        let editions = self.editions(id, printings.collect());
+        let rows = self.crawled(FactKind::Book, id);
+        let mut printings: Vec<Edition> = printings.collect();
+        complete(&mut printings, &rows);
+        let editions = self.editions(id, printings);
         Ok(WorkView {
             book,
             languages: members.collect(),
@@ -2025,7 +2092,7 @@ impl Snapshot {
             contributors: contributors(&details, &about),
             records: records(&details.identifiers),
             isbns: details.isbns.iter().map(|&key| isbn13(key)).collect(),
-            buy: offers(&self.crawled(FactKind::Book, id), &editions, code),
+            buy: offers(&rows, &editions, code),
             editions,
             form: owned(about.value("form")),
             audience: owned(about.value("audience")),
@@ -2272,6 +2339,12 @@ mod tests {
             award("Lantern Award for Best First Novel", "nominated", 1999),
             award("Lantern Award for Best Novel", "nominated", 1999),
             award("Lantern", "won", 1999),
+            award("Harbour Prize", "won", 2000),
+            award("Harbour Prize", "nominated", 2000),
+            award("פרס / Vell Award", "won", 2008),
+            award("Vell Award", "won", 2008),
+            award("Keeper", "won", 2003),
+            award("Old Keeper Awards", "won", 2003),
         ]);
         let names: Vec<&str> = awards.iter().map(|award| award.name.as_str()).collect();
         let expected = [
@@ -2281,8 +2354,52 @@ mod tests {
             "Lantern Award for Best First Novel",
             "Lantern Award for Best Novel",
             "Lantern",
+            "Harbour Prize",
+            "פרס / Vell Award",
+            "Old Keeper Awards",
         ];
         assert_eq!(names, expected);
+    }
+
+    #[test]
+    fn real_names_are_no_pseudonyms_and_broken_names_are_dropped() {
+        let names = ["J\u{fffd}K".to_string()];
+        let known = aliases("O. Vell", "Mara Sund", &names, &["for Mara Sund", "S. M."]);
+        assert_eq!(known, ["Mara Sund", "S. M."]);
+        let known = aliases("M. J. Sund", "Mara Sund", &[], &["O. Vell"]);
+        assert_eq!(known, ["O. Vell (pseudonym)"]);
+    }
+
+    #[test]
+    fn websites_fill_in_what_the_catalogue_lacks_of_an_edition() {
+        let fact = |value: &str, detail: &str| facts::Fact {
+            field: "edition".into(),
+            value: value.into(),
+            detail: detail.into(),
+            sites: 1,
+        };
+        let row = facts::Row {
+            site: "goodreads-editions".into(),
+            kind: FactKind::Book,
+            id: "1".into(),
+            url: String::new(),
+            target: (FactKind::Book, 1),
+            fetched: 0,
+            facts: vec![
+                fact("1", "en|2001|Lund|Reprint, Paperback|210|Harbour"),
+                fact("2", "en|2001|Lund|tp?Trade paperback|210|Harbour"),
+            ],
+        };
+        let edition = |isbn: &str, format: &str| Edition {
+            isbn: Some(isbn.into()),
+            formats: filled(format).into_iter().collect(),
+            ..Edition::default()
+        };
+        let mut editions = [edition("1", ""), edition("2", "ebook"), edition("3", "")];
+        complete(&mut editions, &[row]);
+        let formats = editions.each_ref().map(|edition| edition.formats.concat());
+        assert_eq!(formats, ["paperback", "ebook", ""]);
+        assert_eq!((editions[0].pages, editions[2].pages), (Some(210), None));
     }
 
     #[test]

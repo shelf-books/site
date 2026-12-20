@@ -75,7 +75,7 @@ struct Get {
     #[schemars(description = "book, author, series or isbn")]
     kind: String,
     #[schemars(
-        description = "Ids, or ISBNs for kind isbn; several only for books and isbns"
+        description = "Ids, or ISBNs for kind isbn; up to 100, several only for books and isbns"
     )]
     ids: Vec<String>,
     #[schemars(description = "Language code for titles and descriptions, like 'en'")]

@@ -25,7 +25,7 @@ const MAX_LIMIT: u32 = 250;
 const MAX_SIMILAR: u32 = 50;
 const MAX_NAMES: u32 = 20;
 const DEFAULT_LIMIT: u32 = 20;
-const MAX_IDS: usize = 50;
+const MAX_IDS: usize = 100;
 const MAX_SEEDS: usize = 10;
 const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";

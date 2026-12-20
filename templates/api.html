@@ -10,9 +10,9 @@
 <tr><td><code>GET /api/v1/search?q=dune</code><td>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></tr>
 <tr><td><code>GET /api/v1/suggest?q=harry</code><td>{{ texts.get("api_autocomplete_for_books_and_authors") }}</tr>
 <tr><td><code>GET /api/v1/works/{id}</code><td>{{ texts.get("api_a_book_authors_year_description") }}</tr>
-<tr><td><code>GET /api/v1/works?ids=1,2,3</code><td>{{ texts.get("api_up_to_50_books_in") }}</tr>
+<tr><td><code>GET /api/v1/works?ids=1,2,3</code><td>{{ texts.get("api_books_in_one_request") }}</tr>
 <tr><td><code>GET /api/v1/isbn/{isbn}</code><td>{{ texts.get("api_the_book_behind_an_isbn") }}</tr>
-<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>{{ texts.get("api_up_to_50_isbns_in") }}</tr>
+<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>{{ texts.get("api_isbns_in_one_request") }}</tr>
 <tr><td><code>GET /api/v1/isbn/{isbn}/check</code><td>{{ texts.get("api_validate_any_isbn_and_convert") }}</tr>
 <tr><td><code>GET /api/v1/series?q=dune</code><td>{{ texts.get("api_find_a_series") }}</tr>
 <tr><td><code>GET /api/v1/series/{id}</code><td>{{ texts.get("api_every_book_of_a_series") }}</tr>
