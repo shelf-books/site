@@ -446,7 +446,7 @@ fn printings(work: &WorkView, texts: Texts) -> Vec<Printing> {
     let mut editions: Vec<_> = work.editions.iter().collect();
     editions.sort_by_key(|edition| {
         let code = edition.language.as_deref();
-        (code != Some(work.book.language.as_str()), language(code))
+        (code != Some(work.book.language.as_str()), code.is_none(), language(code))
     });
     let printings = editions.into_iter().map(|edition| Printing {
         year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
@@ -550,10 +550,11 @@ mod tests {
                 edition("en", 2002),
                 edition("de", 2003),
                 edition("en", 1999),
+                Edition { language: None, ..edition("", 1998) },
             ],
             ..WorkView::default()
         };
         let years = printings(&work, Texts::of("de")).into_iter().map(|known| known.year);
-        assert_eq!(years.collect::<Vec<_>>(), ["2003", "2002", "1999", "2001"]);
+        assert_eq!(years.collect::<Vec<_>>(), ["2003", "2002", "1999", "2001", "1998"]);
     }
 }
