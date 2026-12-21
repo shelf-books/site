@@ -1,0 +1,24 @@
+{
+  "name": "shelf-books",
+  "version": "1.0.0",
+  "description": "Search millions of books, authors and series in 33 languages: ISBNs, editions, reading order, covers and similar books",
+  "author": {
+    "name": "Shelf"
+  },
+  "homepage": "https://shlf.bid/",
+  "repository": "https://github.com/shelf-books/site",
+  "license": "MIT",
+  "keywords": [
+    "books",
+    "isbn",
+    "library",
+    "reading"
+  ],
+  "logo": "static/favicon.svg",
+  "skills": "templates",
+  "mcpServers": {
+    "shelf": {
+      "url": "https://shlf.bid/mcp"
+    }
+  }
+}
