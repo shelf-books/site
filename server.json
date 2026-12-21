@@ -3,8 +3,24 @@
   "name": "bid.shlf/books",
   "title": "Shelf book catalogue",
   "description": "Search 13,800,000 books, authors and series in 33 languages: ISBNs, editions, reading order",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "websiteUrl": "https://shlf.bid/",
+  "icons": [
+    {
+      "src": "https://shlf.bid/favicon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    },
+    {
+      "src": "https://shlf.bid/apple-touch-icon.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "180x180"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/shelf-books/site",
     "source": "github"

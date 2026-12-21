@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
   "name": "bid.shlf/books",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "title": "Shelf book catalogue",
   "description": "Search %b books, authors and series in 33 languages: ISBNs, editions, reading order, descriptions and similar books",
   "websiteUrl": "https://shlf.bid/",
