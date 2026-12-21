@@ -702,8 +702,7 @@ pub mod tests {
     use super::*;
 
     pub fn scratch(name: &str) -> PathBuf {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-        let directory = Path::new(&home).join(".cache/shelf-site/tests");
+        let directory = std::env::temp_dir().join("shelf-site-tests");
         directory.join(format!(
             "{name}-{}-{}",
             std::process::id(),
