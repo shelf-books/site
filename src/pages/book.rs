@@ -175,6 +175,7 @@ fn book(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Response {
     let number = books.member(group, language).expect("canonical editions are known");
     let options = Options { language: Some(code), ..Options::default() };
     let Ok(work) = snapshot.work(id, options) else { return not_found() };
+    let work = WorkView { editions: snapshot.all_editions(id, number), ..work };
     tagged(page(snapshot, number, work), tag(WORK, id))
 }
 
@@ -303,9 +304,10 @@ fn stats(work: &WorkView, texts: Texts) -> String {
     let readers =
         (stats.readers > 0).then(|| texts.count("readers_count", stats.readers as usize));
     let listed = work.editions.len();
-    let editions = (stats.editions > 1).then(|| {
-        let known = texts.count("editions_count", stats.editions as usize);
-        match listed < stats.editions as usize {
+    let count = listed.max(stats.editions as usize);
+    let editions = (count > 1).then(|| {
+        let known = texts.count("editions_count", count);
+        match listed < count {
             true => {
                 format!("{known}, {}", texts.with("listed", &listed.to_string()))
             }
@@ -438,9 +440,15 @@ fn others(work: &WorkView, texts: Texts) -> Vec<Other> {
     others.collect()
 }
 
+/// The editions in the language of the page come first, then the others by language.
 fn printings(work: &WorkView, texts: Texts) -> Vec<Printing> {
     let language = |code: Option<&str>| code.map(|code| texts.language(code));
-    let printings = work.editions.iter().map(|edition| Printing {
+    let mut editions: Vec<_> = work.editions.iter().collect();
+    editions.sort_by_key(|edition| {
+        let code = edition.language.as_deref();
+        (code != Some(work.book.language.as_str()), language(code))
+    });
+    let printings = editions.into_iter().map(|edition| Printing {
         year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
         publisher: edition.publisher.clone().unwrap_or_default(),
         format: formats(&edition.formats, texts),
@@ -521,4 +529,31 @@ fn data(page: &BookPage, work: &WorkView) -> String {
             .map(|name| json!({ "@type": "Place", "name": name })).collect::<Vec<_>>(),
         "numberOfPages": work.pages,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::views::{Book, Edition};
+
+    #[test]
+    fn editions_in_the_language_of_the_page_come_first() {
+        let edition = |code: &str, year| Edition {
+            language: Some(code.into()),
+            year: Some(year),
+            ..Edition::default()
+        };
+        let work = WorkView {
+            book: Book { language: "de".into(), ..Book::default() },
+            editions: vec![
+                edition("sv", 2001),
+                edition("en", 2002),
+                edition("de", 2003),
+                edition("en", 1999),
+            ],
+            ..WorkView::default()
+        };
+        let years = printings(&work, Texts::of("de")).into_iter().map(|known| known.year);
+        assert_eq!(years.collect::<Vec<_>>(), ["2003", "2002", "1999", "2001"]);
+    }
 }

@@ -22,4 +22,14 @@ const translate = () => {
   document.documentElement.dir = ['ar', 'he'].includes(language) ? 'rtl' : 'ltr';
 };
 
-if (language !== 'en') translate();
+/** The server moves a book or subject that has no page in the language to an existing one. */
+const linkOwnEditions = () => {
+  for (const link of document.querySelectorAll('.shelf a, .subjects a')) {
+    link.href = link.href.replace(/\/en$/, `/${language}`);
+  }
+};
+
+if (language !== 'en') {
+  translate();
+  linkOwnEditions();
+}

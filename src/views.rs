@@ -905,12 +905,12 @@ fn stated_format(text: &str) -> Option<&'static str> {
     found.map(|(format, _)| *format)
 }
 
-/// Adds what book websites state about the editions in a language, and the editions the
-/// catalogue does not know.
+/// Adds what book websites state about the editions, and the editions the catalogue does
+/// not know, only those in the given language if there is one.
 fn complete(
     editions: &mut Vec<Edition>,
     rows: &[facts::Row],
-    code: &str,
+    code: Option<&str>,
     is_own: impl Fn(&str) -> bool,
 ) {
     let facts = rows.iter().flat_map(|row| &row.facts);
@@ -918,7 +918,8 @@ fn complete(
         let stated = facts::Edition::parse(&fact.value, &fact.detail);
         let is_stated = |edition: &Edition| edition.isbn.as_ref() == Some(&fact.value);
         let known = editions.iter().position(is_stated);
-        if known.is_none() && (stated.language != code || !is_own(&fact.value)) {
+        let is_wanted = code.is_none_or(|code| stated.language == code);
+        if known.is_none() && !(is_wanted && is_own(&fact.value)) {
             continue;
         }
         let place = known.unwrap_or_else(|| {
@@ -2092,7 +2093,7 @@ impl Snapshot {
         let printings = details.printings().map(|known| printing(known, code));
         let rows = self.crawled(FactKind::Book, id);
         let mut printings: Vec<Edition> = printings.collect();
-        complete(&mut printings, &rows, code, |isbn| self.is_own_isbn(id, isbn));
+        complete(&mut printings, &rows, Some(code), |isbn| self.is_own_isbn(id, isbn));
         let editions = self.editions(id, printings);
         Ok(WorkView {
             book,
@@ -2129,6 +2130,30 @@ impl Snapshot {
             links: links(&about),
             identifiers: details.identifiers,
         })
+    }
+
+    /// The editions in every language, while a work has only those in its own. Languages
+    /// can claim the same ISBN, then the one of the given book counts.
+    pub fn all_editions(&self, id: u32, number: u32) -> Vec<Edition> {
+        let members = self.books.members(self.books.edition(number).group);
+        let others = members.iter().copied().filter(|&member| member != number);
+        let mut editions = Vec::new();
+        for member in std::iter::once(number).chain(others) {
+            let code = self.code(self.books.edition(member));
+            let details = self.details(member);
+            editions.extend(details.printings().map(|known| {
+                let edition = printing(known, code);
+                let language = edition.language.or_else(|| filled(code));
+                Edition { language, ..edition }
+            }));
+        }
+        let mut seen = HashSet::new();
+        editions.retain(|edition| {
+            edition.isbn.as_ref().is_none_or(|isbn| seen.insert(isbn.clone()))
+        });
+        let rows = self.crawled(FactKind::Book, id);
+        complete(&mut editions, &rows, None, |isbn| self.is_own_isbn(id, isbn));
+        self.editions(id, editions)
     }
 
     fn editions(&self, id: u32, mut editions: Vec<Edition>) -> Vec<Edition> {
@@ -2427,7 +2452,7 @@ mod tests {
         };
         let mut editions =
             vec![edition("1", ""), edition("2", "ebook"), edition("3", "")];
-        complete(&mut editions, &[row], "en", |isbn| isbn != "6");
+        complete(&mut editions, &[row], Some("en"), |isbn| isbn != "6");
         let isbns = editions.iter().filter_map(|edition| edition.isbn.as_deref());
         assert_eq!(isbns.collect::<Vec<_>>(), ["1", "2", "3", "4"]);
         let formats = editions.iter().map(|edition| edition.formats.concat());

@@ -6,11 +6,18 @@ use tower::ServiceExt;
 const SCRATCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/target/page-tests");
 
 async fn get(address: &str) -> (u16, String, String) {
+    get_in("", address).await
+}
+
+async fn get_in(languages: &str, address: &str) -> (u16, String, String) {
     install(snapshot());
     let settings =
         Settings { directory: format!("{SCRATCH}/edits").into(), export: None };
     let edits = Edits::open(settings).expect("edits");
-    let request = axum::http::Request::get(address).body(Body::empty()).unwrap();
+    let request = axum::http::Request::get(address)
+        .header(header::ACCEPT_LANGUAGE, languages)
+        .body(Body::empty())
+        .unwrap();
     let response = router(edits).oneshot(request).await.expect("answer");
     let location = response.headers().get(header::LOCATION);
     let location = location.and_then(|value| value.to_str().ok()).unwrap_or_default();
@@ -183,6 +190,28 @@ fn sitemaps_list_books_authors_and_series() {
     ] {
         assert!(english.contains(entry), "{entry}");
     }
+}
+
+#[tokio::test]
+async fn random_books_are_in_the_language_of_the_visitor() {
+    for (languages, code) in [
+        ("de-DE,de;q=0.9,en;q=0.8", "/de"),
+        ("xx,sv;q=0.5", "/sv"),
+        ("xx", "/en"),
+        ("", "/en"),
+    ] {
+        for _ in 0..10 {
+            let (status, location, _) = get_in(languages, "/random").await;
+            assert_eq!(status, 303);
+            assert!(location.ends_with(code), "{languages}: {location}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn subjects_a_language_lacks_move_to_english() {
+    let (status, location, _) = get("/tag/science-fiction/de").await;
+    assert_eq!((status, location.as_str()), (301, "/tag/science-fiction/en"));
 }
 
 #[tokio::test]

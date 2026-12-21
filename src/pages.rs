@@ -19,7 +19,7 @@ use askama::Template;
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, Request},
-    http::{HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{Html, IntoResponse, Redirect, Response},
     routing::get,

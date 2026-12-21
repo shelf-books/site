@@ -214,11 +214,25 @@ pub async fn isbn(Extension(snapshot): Loaded, Path(isbn): Path<String>) -> Resp
     }
 }
 
-pub async fn random(Extension(snapshot): Loaded) -> Response {
+pub async fn random(Extension(snapshot): Loaded, headers: HeaderMap) -> Response {
     let seed = RandomState::new().hash_one(0);
-    let Ok(book) = snapshot.random(Options::default(), seed) else { return not_found() };
+    let accepted = headers.get(header::ACCEPT_LANGUAGE);
+    let accepted = accepted.and_then(|value| value.to_str().ok()).unwrap_or_default();
+    let language = accepted_language(&snapshot, accepted).unwrap_or("en");
+    let options = Options { language: Some(language), ..Options::default() };
+    let Ok(book) = snapshot.random(options, seed) else { return not_found() };
     let target = Redirect::to(&book_link(book.id, &book.language));
     ([(header::CACHE_CONTROL, "no-store")], target).into_response()
+}
+
+fn accepted_language<'a>(snapshot: &Snapshot, accepted: &'a str) -> Option<&'a str> {
+    let mut codes = accepted.split(',').map(|language| {
+        match language.trim().split(['-', ';']).next().unwrap_or_default() {
+            "nb" | "nn" => "no",
+            code => code,
+        }
+    });
+    codes.find(|code| snapshot.books.language(code).is_some())
 }
 
 pub async fn language(
@@ -270,7 +284,9 @@ pub async fn tagged_books(
     Query(parameters): Query<Parameters>,
 ) -> Response {
     let Some(language) = snapshot.books.language(&code) else { return not_found() };
-    let Some(tag) = snapshot.tag_of(language, &slug) else { return not_found() };
+    let Some(tag) = snapshot.tag_of(language, &slug) else {
+        return tag_in_english(Extension(snapshot), Path(slug)).await;
+    };
     let listed = snapshot.books.listed(language);
     let tagged = snapshot.books.tagged(tag);
     let popular = &tagged[..tagged.len().min(POPULAR)];
