@@ -13,6 +13,8 @@ https://shlf.bid/edit; accepted edits show at once.
 - [OpenAPI](https://shlf.bid/openapi.json): every request and the full schema of the answers
 - [Documentation](https://shlf.bid/api): the same for people, with clients for Python,
   JavaScript, Go, Rust and Ruby
+- [Postman collection](https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551):
+  every request, ready to run
 - [MCP server](https://shlf.bid/mcp): streamable HTTP, no login. `search`, `get`,
   `list_books`, `catalogue_info`, `crawled_facts` and `list_suspects` answer everything the
   API answers;
