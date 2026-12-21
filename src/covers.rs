@@ -12,13 +12,14 @@ use reqwest::{Client, redirect};
 use rgb::FromSlice;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashMap,
-    fs,
+    collections::{BTreeMap, HashMap},
+    fs::{self, File, FileTimes, Metadata},
     hash::{BuildHasher, RandomState},
-    io::{self, Cursor},
+    io::{self, Cursor, Read},
+    os::unix::fs::MetadataExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 use tokio::{
     sync::{
@@ -48,6 +49,9 @@ const MAX_WAIT: Duration = Duration::from_secs(10);
 const MAX_DECODED_BYTES: u64 = 64 << 20;
 const MAX_RATIO: u32 = 4;
 const MIN_FREE_SHARE: u64 = 10;
+const CLEAN_INTERVAL: Duration = Duration::from_secs(3600);
+const CLEAN_BELOW_PERCENT: u64 = 17;
+const CLEAN_UNTIL_PERCENT: u64 = 20;
 const MAX_WAITING_SIZES: usize = 128;
 const MAX_REDIRECTS: usize = 5;
 const DOWNLOAD_BYTES: std::ops::RangeInclusive<usize> = 1000..=8 << 20;
@@ -138,6 +142,21 @@ impl Covers {
         }
         sleep(PREPARE_INTERVAL).await;
         let _ = self.image(sources, Shape::Book, 160).await;
+    }
+
+    /// Removes the least recently requested images whenever the disk gets full.
+    pub async fn keep_space(self: Arc<Self>) {
+        loop {
+            let covers = self.clone();
+            let cleaning = spawn_blocking(move || {
+                let bytes = missing_space(&covers.directory)?;
+                remove_least_recently_requested(&covers.directory, bytes)
+            });
+            if let Ok(Err(error)) = cleaning.await {
+                eprintln!("cannot clean up covers: {error}");
+            }
+            sleep(CLEAN_INTERVAL).await;
+        }
     }
 
     pub async fn author(self: &Arc<Self>, number: u32, file: &str) -> Response {
@@ -306,7 +325,8 @@ impl Covers {
     ) -> Result<Bytes, Failure> {
         let first = sources.iter().flatten().next().ok_or(Failure::Missing)?;
         let file = self.file(first, &format!("{width}.avif"));
-        if let Ok(image) = tokio::fs::read(&file).await {
+        let stored = file.clone();
+        if let Ok(Ok(image)) = spawn_blocking(move || read_requested(&stored)).await {
             return Ok(image.into());
         }
         let waiting = {
@@ -623,6 +643,55 @@ fn require_free_space(directory: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// The access time notes the last request, as tn1 mounts its disk with `noatime`.
+fn read_requested(file: &Path) -> io::Result<Vec<u8>> {
+    let mut file = File::open(file)?;
+    let mut image = Vec::new();
+    file.read_to_end(&mut image)?;
+    let _ = file.set_times(FileTimes::new().set_accessed(SystemTime::now()));
+    Ok(image)
+}
+
+fn missing_space(directory: &Path) -> io::Result<u64> {
+    let disk = rustix::fs::statvfs(directory)?;
+    let blocks = |percent| disk.f_blocks * percent / 100;
+    if disk.f_bavail >= blocks(CLEAN_BELOW_PERCENT) {
+        return Ok(0);
+    }
+    Ok((blocks(CLEAN_UNTIL_PERCENT) - disk.f_bavail) * disk.f_frsize)
+}
+
+fn remove_least_recently_requested(directory: &Path, bytes: u64) -> io::Result<()> {
+    if bytes == 0 {
+        return Ok(());
+    }
+    let requested_hour = |metadata: &Metadata| metadata.atime() / 3600;
+    let mut sizes: BTreeMap<i64, u64> = BTreeMap::new();
+    for (_, metadata) in stored_files(directory) {
+        *sizes.entry(requested_hour(&metadata)).or_default() += metadata.blocks() * 512;
+    }
+
+    let mut freed = 0;
+    let last_removed = sizes.into_iter().find(|(_, size)| {
+        freed += size;
+        freed >= bytes
+    });
+    let (last_hour, _) = last_removed
+        .ok_or_else(|| io::Error::other("they are not what fills the disk"))?;
+    stored_files(directory)
+        .filter(|(_, metadata)| requested_hour(metadata) <= last_hour)
+        .for_each(|(file, _)| drop(fs::remove_file(file)));
+    Ok(())
+}
+
+fn stored_files(directory: &Path) -> impl Iterator<Item = (PathBuf, Metadata)> {
+    let entries =
+        |directory: &Path| fs::read_dir(directory).into_iter().flatten().flatten();
+    entries(directory)
+        .flat_map(move |folder| entries(&folder.path()))
+        .filter_map(|file| Some((file.path(), file.metadata().ok()?)))
+}
+
 fn is_recent(file: &Path, lifetime: Duration) -> bool {
     let modified = fs::metadata(file).and_then(|metadata| metadata.modified());
     modified.is_ok_and(|time| time.elapsed().is_ok_and(|age| age < lifetime))
@@ -813,6 +882,30 @@ pub mod tests {
         let later = covers.image(sources(), Shape::Book, 160).await;
         assert!(matches!(later, Err(Failure::Unavailable)));
         let _ = fs::remove_dir_all(directory);
+    }
+
+    #[tokio::test]
+    async fn least_recently_requested_images_are_removed_first() {
+        let directory = scratch("cleaned-covers");
+        let covers = Arc::new(Covers::new(directory.clone()));
+        let source = |day: u64| format!("https://unreachable.invalid/{day}.jpg");
+        let files = [4, 3, 2, 1].map(|day| covers.file(&source(day), "160.avif"));
+        for (file, day) in files.iter().zip([4, 3, 2, 1]) {
+            store(file, &[7; 8192]);
+            let accessed = FileTimes::new().set_accessed(SystemTime::now() - DAY * day);
+            File::open(file).unwrap().set_times(accessed).unwrap();
+        }
+        let kept = || files.each_ref().map(|file| file.exists());
+
+        let oldest = vec![vec![source(4)]];
+        assert!(covers.image(oldest, Shape::Book, 160).await.is_ok());
+        remove_least_recently_requested(&directory, 0).unwrap();
+        assert_eq!(kept(), [true; 4]);
+        remove_least_recently_requested(&directory, 10_000).unwrap();
+        assert_eq!(kept(), [true, false, false, true]);
+        assert!(remove_least_recently_requested(&directory, 1 << 30).is_err());
+        assert_eq!(kept(), [true, false, false, true]);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

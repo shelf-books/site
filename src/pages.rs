@@ -81,6 +81,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
     let covers = env::var("COVERS_DIR").unwrap_or_else(|_| "covers".into());
     let covers = Arc::new(Covers::new(covers.into()));
     tokio::spawn(book::prepare_covers(covers.clone()));
+    tokio::spawn(covers.clone().keep_space());
     let site = Arc::new(Site { covers, edits });
     let catalogue = Router::new()
         .route("/search", get(lists::search))

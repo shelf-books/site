@@ -156,7 +156,9 @@ two decoded at once. A cover that takes longer than 3 seconds is answered with 5
 `Retry-After`, finished in the background and asked for once more by the page
 (`static/covers.js`). The covers of the 20,000 most read books of every language are
 prepared ahead, about one per second. Sources without a cover are asked again after 30 days,
-failing ones after 15 minutes. Accepted images replace those of the catalogue for an hour at the browser
+failing ones after 15 minutes. Each hour the site checks the disk: once less than 17% is free, it
+removes the least recently requested images until 20% is. The access time of a file is its last
+request, set by the site itself, so the disk should be mounted with `noatime`. Accepted images replace those of the catalogue for an hour at the browser
 and a week at Cloudflare.
 
 `src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` when a new
