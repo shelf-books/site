@@ -30,9 +30,9 @@ if (!shown && (!file || file.startsWith('--'))) {
   process.exit(2);
 }
 
-const solver = new URL('../static/pow.js', import.meta.url);
 const page = { postMessage: (counter) => (page.counter = counter) };
-new Function('self', readFileSync(solver, 'utf8'))(page);
+globalThis.self = page;
+await import('../static/pow.js');
 
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 

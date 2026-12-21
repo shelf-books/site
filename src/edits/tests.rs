@@ -5,6 +5,7 @@ use crate::{
 };
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
+use base64::{Engine, engine::general_purpose::STANDARD};
 use tower::ServiceExt;
 
 const EDIT_KEY: &str = "a key only for this test";
@@ -470,6 +471,14 @@ async fn agents_read_pages_and_suggest_edits_over_mcp() {
 
     let wrong = json!({ "edits": [{ "kind": "work", "id": 12, "field": "colour" }] });
     assert_eq!(call("suggest_edits", wrong).await["isError"], true);
+
+    let cover = include_bytes!("../../static/thumbnail.jpg");
+    let image = json!({ "base64": STANDARD.encode(cover) });
+    let first = call("upload_image", image.clone()).await;
+    let name = first["structuredContent"]["image"].as_str().expect("an image name");
+    assert!(test.edits.uploads().join(format!("{name}.jpg")).exists());
+    let second = call("upload_image", image).await;
+    assert_eq!(second["structuredContent"], first["structuredContent"]);
 }
 
 #[tokio::test]

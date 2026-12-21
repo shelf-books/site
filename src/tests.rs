@@ -616,12 +616,17 @@ fn edited_facts_and_editions_reach_the_work() {
 }
 
 pub async fn call_tool(router: axum::Router, tool: &str, arguments: Value) -> Value {
+    let parameters = serde_json::json!({ "name": tool, "arguments": arguments });
+    ask_mcp(router, "tools/call", parameters).await
+}
+
+async fn ask_mcp(router: axum::Router, method: &str, parameters: Value) -> Value {
     use tower::ServiceExt;
     let call = serde_json::json!({
         "jsonrpc": "2.0",
         "id": 1,
-        "method": "tools/call",
-        "params": { "name": tool, "arguments": arguments },
+        "method": method,
+        "params": parameters,
     });
     let request = axum::http::Request::post("/mcp")
         .header("content-type", "application/json")
@@ -651,12 +656,34 @@ async fn agents_search_books_over_mcp() {
     let found = call_tool(router.clone(), "search", query).await;
     let id = found["structuredContent"]["results"][0]["id"].as_u64().expect("a book");
     let book = call_tool(
-        router,
+        router.clone(),
         "get",
         serde_json::json!({ "kind": "book", "ids": [id.to_string()] }),
     )
     .await;
     assert_eq!(book["structuredContent"]["id"], id, "{book}");
+
+    let similar = serde_json::json!({ "list": "similar", "ids": [10] });
+    let listed = call_tool(router.clone(), "list_books", similar).await;
+    assert!(listed["structuredContent"]["results"].is_array(), "{listed}");
+
+    let wanted = serde_json::json!({ "kind": "work", "id": 11 });
+    let facts = call_tool(router.clone(), "crawled_facts", wanted).await;
+    assert_eq!(facts["structuredContent"]["records"][0]["site"], "goodreads", "{facts}");
+
+    let wanted = serde_json::json!({ "kind": "author" });
+    let suspects = call_tool(router.clone(), "list_suspects", wanted).await;
+    assert_eq!(suspects["structuredContent"]["results"][0]["id"], 3, "{suspects}");
+
+    let answer = ask_mcp(router, "tools/list", serde_json::json!({})).await;
+    let tools = answer["tools"].as_array().expect("tools");
+    assert_eq!(tools.len(), 10);
+    for tool in tools {
+        for hint in ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"]
+        {
+            assert!(tool["annotations"][hint].is_boolean(), "{hint} of {}", tool["name"]);
+        }
+    }
     std::fs::remove_dir_all(directory).ok();
 }
 

@@ -188,7 +188,13 @@ impl Tools {
     #[tool(
         description = "Search books, authors or series by words, with filters for \
             books. Answers ids, titles, authors, years and how widely read",
-        annotations(title = "Search", read_only_hint = true)
+        annotations(
+            title = "Search",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn search(&self, Parameters(search): Parameters<Search>) -> CallToolResult {
         let path = match search.kind.as_deref() {
@@ -204,7 +210,13 @@ impl Tools {
     #[tool(
         description = "Everything about books, an author, a series or the books with \
             ISBNs: descriptions, series, subjects, awards, editions, links and more",
-        annotations(title = "Get", read_only_hint = true)
+        annotations(
+            title = "Get",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get(&self, Parameters(get): Parameters<Get>) -> CallToolResult {
         let parameters = json!({ "language": get.language });
@@ -229,7 +241,13 @@ impl Tools {
     #[tool(
         description = "Lists of books: all of an author, similar ones, recommendations \
             for readers of some books, a random one, or a whole language catalogue",
-        annotations(title = "List books", read_only_hint = true)
+        annotations(
+            title = "List books",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_books(&self, Parameters(list): Parameters<List>) -> CallToolResult {
         let ids = list.ids.unwrap_or_default();
@@ -261,7 +279,13 @@ impl Tools {
     #[tool(
         description = "The languages of the catalogue, the tags of a language, or a \
             check of an ISBN",
-        annotations(title = "Catalogue information", read_only_hint = true)
+        annotations(
+            title = "Catalogue information",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn catalogue_info(&self, Parameters(info): Parameters<Info>) -> CallToolResult {
         let isbn = segment(info.isbn.as_deref().unwrap_or_default());
@@ -281,7 +305,13 @@ impl Tools {
             site and site_id instead of id it finds every catalogue entry that record is \
             attached to, like all authors linked to wikidata Q313649: more than one \
             usually means a wrong merge",
-        annotations(title = "Facts from book websites", read_only_hint = true)
+        annotations(
+            title = "Facts from book websites",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn crawled_facts(
         &self,
@@ -308,7 +338,13 @@ impl Tools {
             death years, awards before the book, a series name as original title, one \
             record on several entries, broken letters. A hint, not proof: check with \
             get_page and a source, then use suggest_edits",
-        annotations(title = "List suspects", read_only_hint = true)
+        annotations(
+            title = "List suspects",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn list_suspects(
         &self,
@@ -322,7 +358,13 @@ impl Tools {
             values suggest_edits changes. A value from a book website has the address of \
             that record as source; without one it is from the catalogue or an edit. \
             catalogue_release names the catalogue the page was built from",
-        annotations(title = "Read a page for editing", read_only_hint = true)
+        annotations(
+            title = "Read a page for editing",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn get_page(&self, Parameters(page): Parameters<Page>) -> CallToolResult {
         let Ok(id) = page.id.parse() else {
@@ -342,7 +384,9 @@ impl Tools {
         annotations(
             title = "Suggest edits",
             read_only_hint = false,
-            destructive_hint = false
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = true
         )
     )]
     async fn suggest_edits(
@@ -359,7 +403,13 @@ impl Tools {
         description = "What became of a batch sent with suggest_edits: which of its kept \
             edits are still waiting, taken, or taken and undone later. Indices count the \
             kept edits from 0 in their order. Dropped edits are in none of them",
-        annotations(title = "Edit status", read_only_hint = true)
+        annotations(
+            title = "Edit status",
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
     )]
     async fn edit_status(
         &self,
@@ -374,7 +424,9 @@ impl Tools {
         annotations(
             title = "Upload an image",
             read_only_hint = false,
-            destructive_hint = false
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
         )
     )]
     async fn upload_image(
