@@ -1,5 +1,7 @@
 # site
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/shelf-books-site-wn7njc?v=294df43389a79c28c942d39c3746cd02)](https://m8ven.ai/mcp/shelf-books-site-wn7njc?s=readme)
+
 shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/android), in one Rust binary.
 
 ## Run
