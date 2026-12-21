@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Privacy – Shelf{% endblock %}
+{% block description %}What happens to your data at Shelf: no accounts, ads or tracking, what is kept, for how long, and your rights.{% endblock %}
+{% block head %}<link rel=canonical href=https://shlf.bid/privacy><meta property=og:type content=website><meta property=og:title content="Privacy – Shelf"><meta property=og:url content=https://shlf.bid/privacy>{% endblock %}
+{% block body %}<main lang=en dir=ltr><h1>Privacy</h1>
+<p>No accounts, no ads, no cookies of ours, no tracking. What still happens to data on
+shlf.bid, app.shlf.bid and dl.shlf.bid:</p>
+<h2 id=who-runs-this>Who runs this</h2>
+<p>Shelf is run from Germany, on servers in Germany. For anything about your
+data, in English or German: <a href="mailto:hi@tn3w.dev">hi@tn3w.dev</a>.</p>
+<h2 id=when-you-open-it>When you open it</h2>
+<p><a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> passes every request
+on to us, keeps copies of pages and stops attacks. It sees your address, your browser's
+details and what you open, and hears from some browsers when a connection fails. We use
+its statistics, which go back 31 days, for totals like those on the <a
+href="https://status.shlf.bid/">status page</a>, not to follow anybody.</p>
+<p>Our server keeps no log of normal visits, searches or downloads, only daily totals of app
+downloads. Some large files are sent by <a
+href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement">GitHub</a>,
+which then sees your address.</p>
+<p>Requests for pages, not for the API or downloads, are checked in memory for attacks and
+crawlers and then forgotten. Only if one looks like an attack or comes from a crawler or
+another program do we keep its address, the days, the number and kind of requests and the
+program's name, until 30 days after its last request, and publish them in lists of <a
+href="https://ip.tn3w.dev/downloads/abuse.json">attackers</a> and <a
+href="https://ip.tn3w.dev/downloads/crawlers.json">crawlers</a>. If one of these is yours,
+you can object by email.</p>
+<p>Over our onion address in Tor, nothing passes through Cloudflare and we never see your
+address.</p>
+<h2 id=what-stays-in-your-browser>What stays in your browser</h2>
+<p>Your choice of light or dark, the changes you sent and translations you began. It never
+leaves your browser by itself, and you can delete it there.</p>
+<h2 id=when-you-change-a-page>When you change a page</h2>
+<p>We store the change, its source, your note to the reviewer and the time. With it goes a
+code made from the first part of your address and a random secret that is thrown away
+every day, so nobody can later turn it back into an address. It groups the changes of one
+day, against abuse. The first part of the address itself stays in memory for a day at
+most, to count.</p>
+<p>Accepted changes are public for good, on the pages and as a <a
+href="https://dl.shlf.bid/edits/">download</a>, without note and code. Changes not
+accepted stay in our log. Pictures are saved anew without hidden details like the place,
+and uploads are deleted after 60 days unless accepted.</p>
+<h2 id=when-you-report-from-the-app>When you report from the app</h2>
+<p>Your email becomes a public report on <a
+href="https://github.com/shelf-books/android/issues">GitHub</a>: its text and the log, not
+your email address. So write nothing private in it. If that fails, the email goes to our
+mailbox. A code made from your email address is kept for a day, to stop floods.</p>
+<h2 id=people-in-the-data>People in the data</h2>
+<p>The catalogue names authors, translators and others who made books, with facts like
+dates, places, nationality, a biography, awards and a photo. They come from <a
+href="/#credits">libraries, Wikidata</a> and public book websites, and from changes by
+visitors. They are there so that readers can find books, for as long as the catalogue
+exists.</p>
+<p>Is it about you? <a href="/edit">Correct the page</a> or write to us, also to have a
+fact or photo removed.</p>
+<h2 id=why-we-may-do-this>Why we may do this</h2>
+<p>The law calls it legitimate interests (Art. 6(1)(f) GDPR): running and protecting the
+site, improving the catalogue, warning others of attacks and crawlers, and public
+information about books and those who make them. We make no profiles and let no program
+decide anything with legal effect for you.</p>
+<p>You do not have to give us anything, but without your address no answer could reach
+you.</p>
+<h2 id=outside-the-eu>Outside the EU</h2>
+<p>Cloudflare answers from the place nearest to you and also works in the USA. It is
+certified under the EU-US Data Privacy Framework, which the EU recognises, and bound by
+the EU's standard contract clauses in its <a
+href="https://www.cloudflare.com/cloudflare-customer-dpa/">data processing terms</a>.
+GitHub is certified as well.</p>
+<h2 id=email>Email</h2>
+<p>What you send us is forwarded by Cloudflare to our mailbox. We use it only to answer
+and delete it once it is no longer needed.</p>
+<h2 id=your-rights>Your rights</h2>
+<p>Wherever you live, you can ask for a copy of your data, have it corrected, deleted,
+restricted or handed over, and <strong>object to its use at any time</strong>. An email is
+enough. As we have no accounts, tell us what to look for, such as the address and the
+day.</p>
+<p>You can also complain to the data protection <a
+href="https://www.edpb.europa.eu/about-edpb/about-edpb/members_en">authority</a> where you
+live or work, in the UK to the ICO, in Switzerland to the FDPIC. We never sell data or
+share it for advertising, so there is nothing to opt out of.</p>
+<h2 id=changes>Changes</h2>
+<p>This text is of 21 December 2026. Older versions are in the <a
+href="https://github.com/shelf-books/site">public repository</a>.</p>
+</main>{% endblock %}

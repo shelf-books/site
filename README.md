@@ -30,6 +30,13 @@ through the same checks, limits and review queue as the editor, without its brow
 `/.well-known/api-catalog`, `/.well-known/agent-skills/` and `/.well-known/security.txt` come
 from `templates/agents/`. `robots.txt` lets everyone in, AI included, except endless pages.
 
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=shelf&config=eyJ1cmwiOiJodHRwczovL3NobGYuYmlkL21jcCJ9)
+[![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_MCP_server-0098FF)](https://vscode.dev/redirect/mcp/install?name=shelf&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fshlf.bid%2Fmcp%22%7D)
+
+```sh
+claude mcp add --transport http shelf https://shlf.bid/mcp
+```
+
 ## Edits
 
 `/edit` changes books, authors and series and adds new books without an account; `/review`

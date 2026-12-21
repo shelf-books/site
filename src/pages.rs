@@ -70,6 +70,8 @@ fixed_pages! {
     Edit = "edit.html",
     Review = "review.html",
     Translate = "translate.html",
+    Privacy = "privacy.html",
+    Terms = "terms.html",
     Missing = "404.html",
 }
 
@@ -101,6 +103,8 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/app", get(|| fixed(App::default())))
         .route("/api", get(|| fixed(Api::default())))
         .route("/docs", get(|| fixed(Docs)))
+        .route("/privacy", get(|| fixed(Privacy::default())))
+        .route("/terms", get(|| fixed(Terms::default())))
         .route("/lost-books", get(|| fixed(LostBooks::default())))
         .route("/edit", get(|| fixed(Edit::default())))
         .route("/review", get(|| fixed(Review::default())))
