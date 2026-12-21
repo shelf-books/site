@@ -1299,3 +1299,11 @@ footer {
 #translate .field.changed {
   border-color: var(--go);
 }
+
+.more {
+  display: inline;
+}
+
+.more[open] summary {
+  display: none;
+}
