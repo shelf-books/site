@@ -161,8 +161,11 @@ existing log.
 ### Covers and purging
 
 Covers and author photos are fetched, trimmed and encoded to AVIF on the first request,
-kept on disk and served as immutable (`src/covers.rs`). At most two images are encoded and
-two decoded at once. A cover that takes longer than 3 seconds is answered with 503 and
+kept on disk and served as immutable (`src/covers.rs`). The cover the
+catalogue chose always wins. Covers of other editions are only asked for if it does not
+exist, not if its source is down. Every size is made at once from the same picture, and
+sizes that would hardly differ share one file. At most two images are encoded and
+two decoded at once. A cover that takes longer than 8 seconds is answered with 503 and
 `Retry-After`, finished in the background and asked for once more by the page
 (`static/covers.js`). The covers of the 20,000 most read books of every language are
 prepared ahead, about one per second. Sources without a cover are asked again after 30 days,

@@ -23,11 +23,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tokio::{
-    sync::{
-        OnceCell, Semaphore,
-        mpsc::{Receiver, Sender, channel},
-    },
-    task::{JoinSet, spawn_blocking},
+    sync::{OnceCell, Semaphore},
+    task::spawn_blocking,
     time::{sleep, timeout},
 };
 
@@ -52,10 +49,10 @@ const MIN_FREE_SHARE: u64 = 10;
 const CLEAN_INTERVAL: Duration = Duration::from_secs(3600);
 const CLEAN_BELOW_PERCENT: u64 = 17;
 const CLEAN_UNTIL_PERCENT: u64 = 20;
-const MAX_WAITING_SIZES: usize = 128;
 const MAX_REDIRECTS: usize = 5;
 const DOWNLOAD_BYTES: std::ops::RangeInclusive<usize> = 1000..=8 << 20;
 const HEADER_BYTES: usize = 1800;
+const MIN_GROWTH: f64 = 1.3;
 const MIN_SIDE: u32 = 60;
 const MIN_CONTRAST: f32 = 6.0;
 const OPEN_LIBRARY_AUTHORS: u32 = 1_000_000_000;
@@ -81,17 +78,14 @@ const PLACEHOLDERS: [&str; 9] = [
     "064f59cc5c082ad3c25499d4428076fa0ebb38810015ecacd6135b99573e96c7",
 ];
 
-type Found = (String, Result<DynamicImage, Failure>);
-type Turns = Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
-type Waiting = Arc<OnceCell<Result<Bytes, Failure>>>;
+type Sizes = Vec<(u32, Bytes)>;
+type Waiting = Arc<OnceCell<Result<Sizes, Failure>>>;
 
 pub struct Covers {
     directory: PathBuf,
     client: Client,
-    running: Mutex<HashMap<PathBuf, Waiting>>,
-    turns: Turns,
+    running: Mutex<HashMap<String, Waiting>>,
     places: Semaphore,
-    others: Sender<(PathBuf, DynamicImage)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -125,14 +119,18 @@ enum Failure {
 }
 
 impl Covers {
-    pub async fn book(self: &Arc<Self>, sources: Vec<String>, file: &str) -> Response {
+    pub async fn book(
+        self: &Arc<Self>,
+        sources: Vec<Vec<String>>,
+        file: &str,
+    ) -> Response {
         let Some(width) = Shape::Book.width(file) else { return missing() };
         self.answer(sources, Shape::Book, width).await
     }
 
     /// Fetches and encodes a cover nobody asked for yet, at most one per interval.
-    pub async fn prepare(self: &Arc<Self>, sources: Vec<String>) {
-        let Some(first) = sources.first() else { return };
+    pub async fn prepare(self: &Arc<Self>, sources: Vec<Vec<String>>) {
+        let Some(first) = sources.iter().flatten().next() else { return };
         let is_stored = self.file(first, "160.avif").exists();
         if is_stored || self.known_failure(first).is_some() {
             return sleep(KNOWN_INTERVAL).await;
@@ -164,7 +162,7 @@ impl Covers {
         let photo = format!(
             "https://covers.openlibrary.org/a/olid/OL{number}A-L.jpg?default=false"
         );
-        self.answer(vec![photo], Shape::Author, width).await
+        self.answer(vec![vec![photo]], Shape::Author, width).await
     }
 }
 
@@ -187,7 +185,8 @@ fn missing() -> Response {
     (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, MISSING)]).into_response()
 }
 
-pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<String> {
+/// The cover the catalogue chose, then those of other editions in the same language.
+pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
     let key = isbn13(cover);
     let open_library = "https://covers.openlibrary.org/b";
     let catalogue = match source {
@@ -203,7 +202,8 @@ pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<String> {
         }
         _ => Vec::new(),
     };
-    catalogue.into_iter().chain(isbns.iter().flat_map(|isbn| by_isbn(isbn))).collect()
+    let others = isbns.iter().flat_map(|isbn| by_isbn(isbn)).collect();
+    vec![catalogue, others]
 }
 
 fn archived(id: u32) -> String {
@@ -261,15 +261,11 @@ impl Covers {
             }))
             .build()
             .expect("HTTP client can be built");
-        let (others, waiting) = channel(MAX_WAITING_SIZES);
-        tokio::spawn(encode_in_background(waiting));
         Covers {
             directory,
             client,
             running: Mutex::default(),
-            turns: Mutex::default(),
             places: Semaphore::new(COVERS_AT_ONCE),
-            others,
         }
     }
 
@@ -291,7 +287,7 @@ impl Covers {
 
     async fn answer(
         self: &Arc<Self>,
-        sources: Vec<String>,
+        sources: Vec<Vec<String>>,
         shape: Shape,
         width: u32,
     ) -> Response {
@@ -310,169 +306,119 @@ impl Covers {
 
     async fn image(
         self: &Arc<Self>,
-        sources: Vec<String>,
+        sources: Vec<Vec<String>>,
         shape: Shape,
         width: u32,
     ) -> Result<Bytes, Failure> {
-        let first = sources.first().ok_or(Failure::Missing)?;
-        let file = self.file(first, &format!("{width}.avif"));
-        let stored = file.clone();
+        let first = sources.iter().flatten().next().ok_or(Failure::Missing)?.clone();
+        let stored = self.file(&first, &format!("{width}.avif"));
         if let Ok(Ok(image)) = spawn_blocking(move || read_requested(&stored)).await {
             return Ok(image.into());
         }
         let waiting = {
             let mut running = self.running.lock().unwrap();
             running.retain(|_, waiting| Arc::strong_count(waiting) > 1);
-            running.entry(file).or_default().clone()
+            running.entry(first.clone()).or_default().clone()
         };
         let covers = self.clone();
         let creating = tokio::spawn(async move {
-            let create = || covers.create(sources, shape, width);
+            let create = || covers.create(&first, sources, shape);
             waiting.get_or_init(create).await.clone()
         });
-        creating.await.unwrap_or(Err(Failure::Unavailable))
+        let sizes = creating.await.unwrap_or(Err(Failure::Unavailable))?;
+        let wanted = sizes.into_iter().find(|(size, _)| *size == width);
+        wanted.map(|(_, image)| image).ok_or(Failure::Missing)
     }
 
+    /// Creates every size at once, so all show the same picture.
     async fn create(
         &self,
-        sources: Vec<String>,
+        first: &str,
+        sources: Vec<Vec<String>>,
         shape: Shape,
-        width: u32,
-    ) -> Result<Bytes, Failure> {
-        let first = sources.first().ok_or(Failure::Missing)?.clone();
-        let file = |width: u32| self.file(&first, &format!("{width}.avif"));
-        let turn = self.turn(&first);
-        let _turn = turn.lock().await;
-        if let Some(failure) = self.known_failure(&first) {
+    ) -> Result<Sizes, Failure> {
+        if let Some(failure) = self.known_failure(first) {
             return Err(failure);
         }
-
         let place = timeout(MAX_WAIT, self.places.acquire()).await;
         let _place = place.map_err(|_| Failure::Unavailable)?;
-        if let Ok(image) = tokio::fs::read(file(width)).await {
-            return Ok(image.into());
-        }
-        let others = shape.widths().iter().copied();
-        let others = others.filter(|&other| other != width && other != RARE_WIDTH);
-        let files = [width].into_iter().chain(others).map(|width| (width, file(width)));
-        let image = match self.chosen(&first, sources, shape).await {
-            Ok(image) => self.encoded(image, shape, files.collect()).await,
+
+        let sizes = match self.download(sources, shape).await {
+            Ok(image) => encoded(image, shape, self.file(first, "avif")).await,
             Err(failure) => Err(failure),
         };
-        let name = match image {
-            Ok(_) => return image,
+        let name = match sizes {
+            Ok(_) => return sizes,
             Err(Failure::Missing) => "absent",
             Err(Failure::Unavailable) => "unavailable",
         };
-        let marker = self.file(&first, name);
+        let marker = self.file(first, name);
         let _ = spawn_blocking(move || store(&marker, b"")).await;
-        image
+        sizes
     }
 
-    /// The sizes of a cover are created one after another, from the same picture.
-    fn turn(&self, first: &str) -> Arc<tokio::sync::Mutex<()>> {
-        let mut turns = self.turns.lock().unwrap();
-        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
-        turns.entry(first.to_string()).or_default().clone()
-    }
-
-    /// The picture an earlier size was made of, otherwise the first found, which is noted
-    /// and replaces sizes made of another.
-    async fn chosen(
-        &self,
-        first: &str,
-        sources: Vec<String>,
-        shape: Shape,
-    ) -> Result<DynamicImage, Failure> {
-        let note = self.file(first, "source");
-        let noted = tokio::fs::read_to_string(&note).await.ok();
-        let known = noted.filter(|address| sources.contains(address));
-        if let Some(address) = known
-            && let Ok((_, image)) = self.download(vec![address], shape).await
-        {
-            return Ok(image);
-        }
-        let (address, image) = self.download(sources, shape).await?;
-        for width in shape.widths() {
-            let _ =
-                tokio::fs::remove_file(self.file(first, &format!("{width}.avif"))).await;
-        }
-        let _ = spawn_blocking(move || store(&note, address.as_bytes())).await;
-        Ok(image)
-    }
-
+    /// Asks one source after another. Other editions only count if the chosen cover does
+    /// not exist, not if its source is down.
     async fn download(
         &self,
-        sources: Vec<String>,
+        sources: Vec<Vec<String>>,
         shape: Shape,
-    ) -> Result<(String, DynamicImage), Failure> {
-        let mut running = JoinSet::new();
-        for address in sources {
-            let client = self.client.clone();
-            running.spawn(async move {
-                let found = fetch_twice(&client, &address, shape).await;
-                (address, found)
-            });
-        }
-        first_found(running).await
-    }
-
-    async fn encoded(
-        &self,
-        image: DynamicImage,
-        shape: Shape,
-        files: Vec<(u32, PathBuf)>,
-    ) -> Result<Bytes, Failure> {
-        let permit = ENCODERS.acquire().await;
-        let others = self.others.clone();
-        let encoded = spawn_blocking(move || {
-            let _permit = permit;
-            let mut sizes = files
-                .into_iter()
-                .map(|(width, file)| (file, scaled(&image, shape, width)));
-            let (file, wanted) = sizes.next()?;
-            let encoded = avif(&wanted)?;
-            store(&file, &encoded);
-            for (file, other) in sizes {
-                if (other.width(), other.height()) == (wanted.width(), wanted.height()) {
-                    store(&file, &encoded);
-                } else {
-                    let _ = others.try_send((file, other));
+    ) -> Result<DynamicImage, Failure> {
+        for group in sources {
+            let mut failure = Failure::Missing;
+            for address in group {
+                match fetch_twice(&self.client, &address, shape).await {
+                    Err(Failure::Missing) => {}
+                    Err(Failure::Unavailable) => failure = Failure::Unavailable,
+                    found => return found,
                 }
             }
-            Some(encoded)
-        });
-        encoded.await.ok().flatten().map(Bytes::from).ok_or(Failure::Missing)
-    }
-}
-
-async fn first_found(
-    mut running: JoinSet<Found>,
-) -> Result<(String, DynamicImage), Failure> {
-    let mut failure = Failure::Missing;
-    while let Some(Ok((address, found))) = running.join_next().await {
-        match found {
-            Ok(image) => return Ok((address, image)),
-            Err(Failure::Unavailable) => failure = Failure::Unavailable,
-            Err(Failure::Missing) => {}
-        }
-    }
-    Err(failure)
-}
-
-async fn encode_in_background(mut waiting: Receiver<(PathBuf, DynamicImage)>) {
-    while let Some((file, image)) = waiting.recv().await {
-        let permit = ENCODERS.acquire().await;
-        let encoding = spawn_blocking(move || {
-            let _permit = permit;
-            if !file.exists()
-                && let Some(encoded) = avif(&image)
-            {
-                store(&file, &encoded);
+            if matches!(failure, Failure::Unavailable) {
+                return Err(failure);
             }
-        });
-        let _ = encoding.await;
+        }
+        Err(Failure::Missing)
     }
+}
+
+async fn encoded(
+    image: DynamicImage,
+    shape: Shape,
+    file: PathBuf,
+) -> Result<Sizes, Failure> {
+    let permit = ENCODERS.acquire().await;
+    let encoding = spawn_blocking(move || {
+        let _permit = permit;
+        write_sizes_of(&image, shape, shape.widths(), &file)
+    });
+    encoding.await.ok().flatten().ok_or(Failure::Missing)
+}
+
+/// A size hardly smaller than the one before is not made, both names share the larger.
+fn write_sizes_of(
+    image: &DynamicImage,
+    shape: Shape,
+    widths: &[u32],
+    file: &Path,
+) -> Option<Sizes> {
+    let mut sizes = Sizes::new();
+    let mut last: Option<(DynamicImage, PathBuf)> = None;
+    for &width in widths.iter().rev() {
+        let size = scaled(image, shape, width);
+        let file = file.with_extension(format!("{width}.avif"));
+        if let Some((known, stored)) = &last
+            && f64::from(known.width()) < f64::from(size.width()) * MIN_GROWTH
+        {
+            link(stored, &file);
+            sizes.push((width, sizes.last()?.1.clone()));
+            continue;
+        }
+        let encoded = avif(&size)?;
+        store(&file, &encoded);
+        sizes.push((width, encoded.into()));
+        last = Some((size, file));
+    }
+    Some(sizes)
 }
 
 async fn fetch_twice(
@@ -587,8 +533,8 @@ fn avif(image: &DynamicImage) -> Option<Vec<u8>> {
     let image = image.to_rgb8();
     let (width, height) = (image.width() as usize, image.height() as usize);
     let encoder = Encoder::new()
-        .with_quality(if width <= 200 { 62.0 } else { 56.0 })
-        .with_speed(9)
+        .with_quality(if width <= 200 { 56.0 } else { 50.0 })
+        .with_speed(7)
         .with_bit_depth(BitDepth::Eight)
         .with_num_threads(Some(1));
     let pixels = Img::new(image.as_raw().as_rgb(), width, height);
@@ -596,8 +542,7 @@ fn avif(image: &DynamicImage) -> Option<Vec<u8>> {
 }
 
 const KEPT_WIDTH: u32 = 1280;
-const RARE_WIDTH: u32 = 640;
-pub const BOOK_WIDTHS: [u32; 3] = [160, 320, RARE_WIDTH];
+pub const BOOK_WIDTHS: [u32; 3] = [160, 320, 640];
 pub const PHOTO_WIDTHS: [u32; 3] = [96, 192, 384];
 
 pub async fn cleaned(bytes: Bytes) -> Option<Vec<u8>> {
@@ -622,13 +567,9 @@ pub async fn write_sizes(jpeg: Vec<u8>, is_photo: bool, file: PathBuf) -> io::Re
             true => (Shape::Author, &PHOTO_WIDTHS[..]),
             false => (Shape::Book, Shape::Book.widths()),
         };
-        for &width in widths {
-            let encoded = avif(&scaled(&image, shape, width));
-            let encoded =
-                encoded.ok_or_else(|| io::Error::other("image is not encoded"))?;
-            store(&file.with_extension(format!("{width}.avif")), &encoded);
-        }
-        Ok(())
+        write_sizes_of(&image, shape, widths, &file)
+            .map(drop)
+            .ok_or_else(|| io::Error::other("image is not encoded"))
     });
     written.await.map_err(io::Error::other)?
 }
@@ -648,6 +589,13 @@ fn store(file: &Path, content: &[u8]) {
     if let Err(error) = stored {
         let _ = fs::remove_file(partial);
         eprintln!("cannot store {}: {error}", file.display());
+    }
+}
+
+fn link(stored: &Path, file: &Path) {
+    let _ = fs::remove_file(file);
+    if let Err(error) = fs::hard_link(stored, file) {
+        eprintln!("cannot link {}: {error}", file.display());
     }
 }
 
@@ -684,7 +632,8 @@ fn remove_least_recently_requested(directory: &Path, bytes: u64) -> io::Result<(
     let requested_hour = |metadata: &Metadata| metadata.atime() / 3600;
     let mut sizes: BTreeMap<i64, u64> = BTreeMap::new();
     for (_, metadata) in stored_files(directory) {
-        *sizes.entry(requested_hour(&metadata)).or_default() += metadata.blocks() * 512;
+        *sizes.entry(requested_hour(&metadata)).or_default() +=
+            metadata.blocks() * 512 / metadata.nlink();
     }
 
     let mut freed = 0;
@@ -808,82 +757,65 @@ pub mod tests {
         assert!(found[1].ends_with("/0747532699.01.L.jpg"));
     }
 
-    #[tokio::test]
-    async fn images_are_encoded_once_and_failures_remembered() {
-        let directory = scratch("covers");
-        let covers = Arc::new(Covers::new(directory.clone()));
-        let source = "https://unreachable.invalid/cover.jpg";
-        let wanted = || vec![source.to_string()];
-        let failed = covers.image(wanted(), Shape::Book, 160).await;
-        assert!(matches!(failed, Err(Failure::Unavailable)));
-        assert!(covers.file(source, "unavailable").exists());
-
-        let image = DynamicImage::ImageRgb8(gradient(200, 300));
-        let files =
-            [160, 96].map(|width| (width, covers.file(source, &format!("{width}.avif"))));
-        let encoded = covers.encoded(image, Shape::Book, files.to_vec());
-        let encoded = encoded.await.ok().unwrap();
-        assert_eq!(&encoded[4..12], b"ftypavif");
-        let kept = covers.image(wanted(), Shape::Book, 160).await;
-        assert_eq!(kept.ok().unwrap(), encoded);
-        for _ in 0..100 {
-            if files[1].1.exists() {
-                break;
-            }
-            sleep(Duration::from_millis(100)).await;
-        }
-        assert_ne!(fs::read(&files[1].1).unwrap(), encoded);
-        fs::remove_dir_all(directory).unwrap();
-    }
-
-    #[tokio::test]
-    async fn the_first_image_found_is_taken() {
-        let mut running: JoinSet<Found> = JoinSet::new();
-        for (name, delay, is_found) in
-            [("slow", 20_000, true), ("quick", 20, true), ("missing", 0, false)]
-        {
-            let image = DynamicImage::ImageRgb8(gradient(100, 150));
-            running.spawn(async move {
-                sleep(Duration::from_millis(delay)).await;
-                (name.to_string(), is_found.then_some(image).ok_or(Failure::Missing))
-            });
-        }
-        let started = std::time::Instant::now();
-        assert_eq!(first_found(running).await.ok().unwrap().0, "quick");
-        assert!(started.elapsed() < Duration::from_secs(10));
-    }
-
-    #[tokio::test]
-    async fn every_size_is_made_of_the_picture_of_the_first() {
-        use axum::{Router, routing::get};
-        use std::sync::atomic::{AtomicBool, Ordering};
-        let was_asked = Arc::new(AtomicBool::new(false));
-        let slow_at_first = move || async move {
-            if !was_asked.swap(true, Ordering::Relaxed) {
-                sleep(Duration::from_secs(5)).await;
-            }
-            png(&gradient(200, 300))
-        };
-        let other = || async { png(&gradient(150, 300)) };
-        let site = Router::new()
-            .route("/better", get(slow_at_first))
-            .route("/other", get(other));
+    async fn serve(site: axum::Router) -> String {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(listener, site).await });
+        address
+    }
 
-        let directory = scratch("one-picture");
-        let covers = Covers::new(directory.clone());
-        let [better, other] = ["better", "other"].map(|name| format!("{address}/{name}"));
-        let sources = || vec![better.clone(), other.clone()];
-        let size = covers.file(&better, "160.avif");
-        for is_kept in [false, true] {
-            store(&size, b"made before");
-            assert!(covers.chosen(&better, sources(), Shape::Book).await.is_ok());
-            let note = fs::read_to_string(covers.file(&better, "source")).unwrap();
-            assert_eq!((note, size.exists()), (other.clone(), is_kept));
+    #[tokio::test]
+    async fn one_request_stores_every_size_and_failures_are_remembered() {
+        use axum::{Router, routing::get};
+        let large = || async { png(&gradient(900, 1350)) };
+        let small = || async { png(&gradient(330, 500)) };
+        let site = Router::new().route("/large", get(large)).route("/small", get(small));
+        let address = serve(site).await;
+        let directory = scratch("covers");
+        let covers = Arc::new(Covers::new(directory.clone()));
+
+        for (name, files_of_both) in [("large", 2), ("small", 1)] {
+            let source = format!("{address}/{name}");
+            let wanted = vec![vec![source.clone()]];
+            let image = covers.image(wanted, Shape::Book, 320).await.ok().unwrap();
+            assert_eq!(&image[4..12], b"ftypavif");
+            let [_, middle, largest] =
+                BOOK_WIDTHS.map(|width| covers.file(&source, &format!("{width}.avif")));
+            assert_eq!(fs::read(&middle).unwrap(), image);
+            let inodes = [middle, largest].map(|file| fs::metadata(file).unwrap().ino());
+            assert_eq!(1 + usize::from(inodes[0] != inodes[1]), files_of_both);
         }
+
+        let source = "https://unreachable.invalid/cover.jpg";
+        let failed = covers.image(vec![vec![source.into()]], Shape::Book, 160).await;
+        assert!(matches!(failed, Err(Failure::Unavailable)));
+        assert!(covers.file(source, "unavailable").exists());
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_cover_of_the_catalogue_is_never_replaced_by_a_faster_one() {
+        use axum::{Router, routing::get};
+        let chosen = || async {
+            sleep(Duration::from_millis(500)).await;
+            png(&gradient(200, 300))
+        };
+        let site = Router::new()
+            .route("/chosen", get(chosen))
+            .route("/other", get(|| async { png(&gradient(150, 300)) }))
+            .route("/down", get(|| async { StatusCode::SERVICE_UNAVAILABLE }));
+        let address = serve(site).await;
+        let directory = scratch("chosen");
+        let covers = Covers::new(directory);
+        let width = async |chosen: [&str; 2]| {
+            let chosen = chosen.map(|name| format!("{address}/{name}")).to_vec();
+            let sources = vec![chosen, vec![format!("{address}/other")]];
+            covers.download(sources, Shape::Book).await.map(|image| image.width())
+        };
+        assert!(matches!(width(["chosen", "missing"]).await, Ok(200)));
+        assert!(matches!(width(["down", "chosen"]).await, Ok(200)));
+        assert!(matches!(width(["missing", "missing"]).await, Ok(150)));
+        assert!(matches!(width(["down", "missing"]).await, Err(Failure::Unavailable)));
     }
 
     #[tokio::test]
@@ -898,9 +830,7 @@ pub mod tests {
             }
         };
         let site = Router::new().route("/cover", get(fails_at_first));
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = format!("http://{}/cover", listener.local_addr().unwrap());
-        tokio::spawn(async move { axum::serve(listener, site).await });
+        let address = format!("{}/cover", serve(site).await);
 
         let found = fetch_twice(&Client::new(), &address, Shape::Book).await;
         assert!(found.is_ok());
@@ -911,7 +841,7 @@ pub mod tests {
         let directory = scratch("slow-covers");
         let covers = Arc::new(Covers::new(directory.clone()));
         let source = "https://unreachable.invalid/slow.jpg";
-        let wanted = || vec![source.to_string()];
+        let wanted = || vec![vec![source.to_string()]];
         let places = covers.places.acquire_many(COVERS_AT_ONCE as u32).await.unwrap();
         let answer = covers.book(wanted(), "160.avif").await;
         assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -929,14 +859,13 @@ pub mod tests {
     async fn requests_for_the_same_image_share_one_result() {
         let directory = scratch("shared-covers");
         let covers = Arc::new(Covers::new(directory.clone()));
-        let sources = || vec!["https://unreachable.invalid/shared.jpg".to_string()];
-        let file = covers.file(&sources()[0], "160.avif");
+        let sources = || vec![vec!["https://unreachable.invalid/shared.jpg".to_string()]];
         let running = Waiting::default();
-        covers.running.lock().unwrap().insert(file, running.clone());
+        covers.running.lock().unwrap().insert(sources()[0][0].clone(), running.clone());
 
         let first = running.get_or_init(async || {
             sleep(Duration::from_millis(50)).await;
-            Ok(Bytes::from_static(b"shared"))
+            Ok(vec![(160, Bytes::from_static(b"shared"))])
         });
         let second = covers.image(sources(), Shape::Book, 160);
         let (_, second) = tokio::join!(first, second);
@@ -961,7 +890,7 @@ pub mod tests {
         }
         let kept = || files.each_ref().map(|file| file.exists());
 
-        let oldest = vec![source(4)];
+        let oldest = vec![vec![source(4)]];
         assert!(covers.image(oldest, Shape::Book, 160).await.is_ok());
         remove_least_recently_requested(&directory, 0).unwrap();
         assert_eq!(kept(), [true; 4]);
