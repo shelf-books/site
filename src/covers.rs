@@ -39,8 +39,7 @@ const DAY: Duration = Duration::from_secs(86_400);
 const MISSING_FOR: Duration = DAY.saturating_mul(30);
 const UNAVAILABLE_FOR: Duration = Duration::from_secs(900);
 const TIMEOUT: Duration = Duration::from_secs(6);
-const HEAD_START: Duration = Duration::from_millis(400);
-const BETTER_WAIT: Duration = Duration::from_millis(300);
+const BETTER_WAIT: Duration = Duration::from_millis(200);
 const ANSWER_WAIT: Duration = Duration::from_secs(3);
 const PREPARE_INTERVAL: Duration = Duration::from_secs(1);
 const KNOWN_INTERVAL: Duration = Duration::from_millis(1);
@@ -419,7 +418,6 @@ impl Covers {
             for address in addresses {
                 let client = self.client.clone();
                 running.spawn(async move {
-                    sleep(HEAD_START * group as u32).await;
                     let found = fetch(&client, &address, shape).await;
                     (group, address, found)
                 });
