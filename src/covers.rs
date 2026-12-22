@@ -364,7 +364,8 @@ impl Covers {
         if let Ok(image) = tokio::fs::read(file(width)).await {
             return Ok(image.into());
         }
-        let others = shape.widths().iter().copied().filter(|&other| other != width);
+        let others = shape.widths().iter().copied();
+        let others = others.filter(|&other| other != width && other != RARE_WIDTH);
         let files = [width].into_iter().chain(others).map(|width| (width, file(width)));
         let image = match self.chosen(&first, sources, shape).await {
             Ok(image) => self.encoded(image, shape, files.collect()).await,
@@ -619,7 +620,7 @@ fn avif(image: &DynamicImage) -> Option<Vec<u8>> {
     let (width, height) = (image.width() as usize, image.height() as usize);
     let encoder = Encoder::new()
         .with_quality(if width <= 200 { 62.0 } else { 56.0 })
-        .with_speed(7)
+        .with_speed(9)
         .with_bit_depth(BitDepth::Eight)
         .with_num_threads(Some(1));
     let pixels = Img::new(image.as_raw().as_rgb(), width, height);
@@ -627,7 +628,8 @@ fn avif(image: &DynamicImage) -> Option<Vec<u8>> {
 }
 
 const KEPT_WIDTH: u32 = 1280;
-pub const BOOK_WIDTHS: [u32; 3] = [160, 320, 640];
+const RARE_WIDTH: u32 = 640;
+pub const BOOK_WIDTHS: [u32; 3] = [160, 320, RARE_WIDTH];
 pub const PHOTO_WIDTHS: [u32; 3] = [96, 192, 384];
 
 pub async fn cleaned(bytes: Bytes) -> Option<Vec<u8>> {
