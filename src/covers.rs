@@ -40,7 +40,8 @@ const MISSING_FOR: Duration = DAY.saturating_mul(30);
 const UNAVAILABLE_FOR: Duration = Duration::from_secs(900);
 const TIMEOUT: Duration = Duration::from_secs(6);
 const BETTER_WAIT: Duration = Duration::from_millis(200);
-const ANSWER_WAIT: Duration = Duration::from_secs(3);
+const ANSWER_WAIT: Duration = Duration::from_secs(8);
+const SECOND_TRY_WAIT: Duration = Duration::from_secs(1);
 const PREPARE_INTERVAL: Duration = Duration::from_secs(1);
 const KNOWN_INTERVAL: Duration = Duration::from_millis(1);
 const COVERS_AT_ONCE: usize = 128;
@@ -418,7 +419,7 @@ impl Covers {
             for address in addresses {
                 let client = self.client.clone();
                 running.spawn(async move {
-                    let found = fetch(&client, &address, shape).await;
+                    let found = fetch_twice(&client, &address, shape).await;
                     (group, address, found)
                 });
             }
@@ -502,6 +503,19 @@ async fn encode_in_background(mut waiting: Receiver<(PathBuf, DynamicImage)>) {
         });
         let _ = encoding.await;
     }
+}
+
+async fn fetch_twice(
+    client: &Client,
+    address: &str,
+    shape: Shape,
+) -> Result<DynamicImage, Failure> {
+    let found = fetch(client, address, shape).await;
+    if !matches!(found, Err(Failure::Unavailable)) {
+        return found;
+    }
+    sleep(SECOND_TRY_WAIT).await;
+    fetch(client, address, shape).await
 }
 
 async fn fetch(
@@ -904,6 +918,26 @@ pub mod tests {
             assert_eq!(note, other);
         }
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_source_that_fails_once_is_asked_again() {
+        use axum::{Router, routing::get};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let was_asked = Arc::new(AtomicBool::new(false));
+        let fails_at_first = move || async move {
+            match was_asked.swap(true, Ordering::Relaxed) {
+                true => Ok(png(&gradient(200, 300))),
+                false => Err(StatusCode::SERVICE_UNAVAILABLE),
+            }
+        };
+        let site = Router::new().route("/cover", get(fails_at_first));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/cover", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, site).await });
+
+        let found = fetch_twice(&Client::new(), &address, Shape::Book).await;
+        assert!(found.is_ok());
     }
 
     #[tokio::test]
