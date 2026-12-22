@@ -82,13 +82,15 @@ const PLACEHOLDERS: [&str; 9] = [
     "064f59cc5c082ad3c25499d4428076fa0ebb38810015ecacd6135b99573e96c7",
 ];
 
-type Found = (usize, Result<DynamicImage, Failure>);
+type Found = (usize, String, Result<DynamicImage, Failure>);
+type Turns = Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
 type Waiting = Arc<OnceCell<Result<Bytes, Failure>>>;
 
 pub struct Covers {
     directory: PathBuf,
     client: Client,
     running: Mutex<HashMap<PathBuf, Waiting>>,
+    turns: Turns,
     places: Semaphore,
     others: Sender<(PathBuf, DynamicImage)>,
 }
@@ -277,6 +279,7 @@ impl Covers {
             directory,
             client,
             running: Mutex::default(),
+            turns: Mutex::default(),
             places: Semaphore::new(COVERS_AT_ONCE),
             others,
         }
@@ -350,6 +353,8 @@ impl Covers {
     ) -> Result<Bytes, Failure> {
         let first = sources.iter().flatten().next().ok_or(Failure::Missing)?.clone();
         let file = |width: u32| self.file(&first, &format!("{width}.avif"));
+        let turn = self.turn(&first);
+        let _turn = turn.lock().await;
         if let Some(failure) = self.known_failure(&first) {
             return Err(failure);
         }
@@ -361,7 +366,7 @@ impl Covers {
         }
         let others = shape.widths().iter().copied().filter(|&other| other != width);
         let files = [width].into_iter().chain(others).map(|width| (width, file(width)));
-        let image = match self.download(sources, shape).await {
+        let image = match self.chosen(&first, sources, shape).await {
             Ok(image) => self.encoded(image, shape, files.collect()).await,
             Err(failure) => Err(failure),
         };
@@ -375,11 +380,39 @@ impl Covers {
         image
     }
 
+    /// The sizes of a cover are created one after another, from the same picture.
+    fn turn(&self, first: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut turns = self.turns.lock().unwrap();
+        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+        turns.entry(first.to_string()).or_default().clone()
+    }
+
+    /// The picture an earlier size was made of, otherwise the best one, which is noted.
+    async fn chosen(
+        &self,
+        first: &str,
+        sources: Vec<Vec<String>>,
+        shape: Shape,
+    ) -> Result<DynamicImage, Failure> {
+        let note = self.file(first, "source");
+        let noted = tokio::fs::read_to_string(&note).await.ok();
+        let known =
+            noted.filter(|address| sources.iter().flatten().any(|a| a == address));
+        if let Some(address) = known
+            && let Ok((_, image)) = self.download(vec![vec![address]], shape).await
+        {
+            return Ok(image);
+        }
+        let (address, image) = self.download(sources, shape).await?;
+        let _ = spawn_blocking(move || store(&note, address.as_bytes())).await;
+        Ok(image)
+    }
+
     async fn download(
         &self,
         sources: Vec<Vec<String>>,
         shape: Shape,
-    ) -> Result<DynamicImage, Failure> {
+    ) -> Result<(String, DynamicImage), Failure> {
         let pending: Vec<usize> = sources.iter().map(Vec::len).collect();
         let mut running = JoinSet::new();
         for (group, addresses) in sources.into_iter().enumerate() {
@@ -387,7 +420,8 @@ impl Covers {
                 let client = self.client.clone();
                 running.spawn(async move {
                     sleep(HEAD_START * group as u32).await;
-                    (group, fetch(&client, &address, shape).await)
+                    let found = fetch(&client, &address, shape).await;
+                    (group, address, found)
                 });
             }
         }
@@ -428,9 +462,9 @@ impl Covers {
 async fn best_of(
     mut pending: Vec<usize>,
     mut running: JoinSet<Found>,
-) -> Result<DynamicImage, Failure> {
+) -> Result<(String, DynamicImage), Failure> {
     let mut failure = Failure::Missing;
-    let mut best: Option<(usize, DynamicImage)> = None;
+    let mut best: Option<(usize, String, DynamicImage)> = None;
     let mut deadline = None;
     loop {
         let next = match deadline {
@@ -439,22 +473,22 @@ async fn best_of(
             }
             None => running.join_next().await,
         };
-        let Some(Ok((group, found))) = next else { break };
+        let Some(Ok((group, address, found))) = next else { break };
         pending[group] -= 1;
         match found {
-            Ok(image) if best.as_ref().is_none_or(|(known, _)| group < *known) => {
-                best = Some((group, image));
+            Ok(image) if best.as_ref().is_none_or(|(known, ..)| group < *known) => {
+                best = Some((group, address, image));
             }
             Err(Failure::Unavailable) => failure = Failure::Unavailable,
             _ => {}
         }
-        let Some((group, _)) = &best else { continue };
+        let Some((group, ..)) = &best else { continue };
         if pending[..*group].iter().all(|&count| count == 0) {
             break;
         }
         deadline.get_or_insert_with(|| Instant::now() + BETTER_WAIT);
     }
-    best.map(|(_, image)| image).ok_or(failure)
+    best.map(|(_, address, image)| (address, image)).ok_or(failure)
 }
 
 async fn encode_in_background(mut waiting: Receiver<(PathBuf, DynamicImage)>) {
@@ -829,16 +863,49 @@ pub mod tests {
                 let image = image(side);
                 running.spawn(async move {
                     sleep(Duration::from_millis(delay)).await;
-                    (group, Ok(image))
+                    (group, String::new(), Ok(image))
                 });
             }
             best_of(vec![1, 1], running)
         };
-        let width = |found: Result<DynamicImage, Failure>| found.ok().unwrap().width();
+        let width = |found: Result<(String, DynamicImage), Failure>| {
+            found.ok().unwrap().1.width()
+        };
         assert_eq!(width(race(20).await), 100, "a better one soon after is taken");
         let started = Instant::now();
         assert_eq!(width(race(20_000).await), 200);
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[tokio::test]
+    async fn every_size_is_made_of_the_picture_of_the_first() {
+        use axum::{Router, routing::get};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let was_asked = Arc::new(AtomicBool::new(false));
+        let slow_at_first = move || async move {
+            if !was_asked.swap(true, Ordering::Relaxed) {
+                sleep(Duration::from_secs(5)).await;
+            }
+            png(&gradient(200, 300))
+        };
+        let other = || async { png(&gradient(150, 300)) };
+        let site = Router::new()
+            .route("/better", get(slow_at_first))
+            .route("/other", get(other));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, site).await });
+
+        let directory = scratch("one-picture");
+        let covers = Covers::new(directory.clone());
+        let [better, other] = ["better", "other"].map(|name| format!("{address}/{name}"));
+        let sources = || vec![vec![better.clone()], vec![other.clone()]];
+        for _ in 0..2 {
+            assert!(covers.chosen(&better, sources(), Shape::Book).await.is_ok());
+            let note = fs::read_to_string(covers.file(&better, "source")).unwrap();
+            assert_eq!(note, other);
+        }
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
