@@ -376,7 +376,8 @@ impl Covers {
         turns.entry(first.to_string()).or_default().clone()
     }
 
-    /// The picture an earlier size was made of, otherwise the first found, which is noted.
+    /// The picture an earlier size was made of, otherwise the first found, which is noted
+    /// and replaces sizes made of another.
     async fn chosen(
         &self,
         first: &str,
@@ -392,6 +393,10 @@ impl Covers {
             return Ok(image);
         }
         let (address, image) = self.download(sources, shape).await?;
+        for width in shape.widths() {
+            let _ =
+                tokio::fs::remove_file(self.file(first, &format!("{width}.avif"))).await;
+        }
         let _ = spawn_blocking(move || store(&note, address.as_bytes())).await;
         Ok(image)
     }
@@ -871,10 +876,12 @@ pub mod tests {
         let covers = Covers::new(directory.clone());
         let [better, other] = ["better", "other"].map(|name| format!("{address}/{name}"));
         let sources = || vec![better.clone(), other.clone()];
-        for _ in 0..2 {
+        let size = covers.file(&better, "160.avif");
+        for is_kept in [false, true] {
+            store(&size, b"made before");
             assert!(covers.chosen(&better, sources(), Shape::Book).await.is_ok());
             let note = fs::read_to_string(covers.file(&better, "source")).unwrap();
-            assert_eq!(note, other);
+            assert_eq!((note, size.exists()), (other.clone(), is_kept));
         }
         fs::remove_dir_all(directory).unwrap();
     }
