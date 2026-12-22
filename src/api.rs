@@ -8,7 +8,7 @@ use crate::views::{
 use axum::{
     Extension, Json, Router,
     body::{Body, to_bytes},
-    extract::{Path, Query, RawQuery, Request},
+    extract::{MatchedPath, Path, Query, RawQuery, Request},
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -18,7 +18,11 @@ use books::isbn::{isbn_key, isbn13};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{fmt::Display, str::FromStr, sync::Arc};
+use std::{
+    fmt::Display,
+    str::FromStr,
+    sync::{Arc, LazyLock},
+};
 
 const MAX_PAGE: u32 = 50;
 const MAX_LIMIT: u32 = 250;
@@ -32,6 +36,8 @@ const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
 const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
     stale-while-revalidate=86400, stale-if-error=2592000";
 pub const OPENAPI: &str = include_str!("openapi.json");
+static SPECIFICATION: LazyLock<Value> =
+    LazyLock::new(|| serde_json::from_str(OPENAPI).expect("the description is JSON"));
 pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
 
 type Answer = Result<Response, Error>;
@@ -98,11 +104,16 @@ async fn prepare(mut request: Request, next: Next) -> Response {
         return unavailable();
     };
     let known = request.headers().get(header::IF_NONE_MATCH).cloned();
+    let route = request.extensions().get::<MatchedPath>().cloned();
     request.extensions_mut().insert(snapshot);
     let mut response = next.run(request).await;
     if let Some(fields) = given.fields.filter(|fields| !fields.is_empty())
         && response.status() == StatusCode::OK
     {
+        let route = route.as_ref().map(MatchedPath::as_str).unwrap_or_default();
+        if let Err(error) = check_fields(route, &fields) {
+            return error.into_response();
+        }
         let headers = response.headers().clone();
         response = only(&fields, response).await;
         response.headers_mut().extend(headers);
@@ -161,6 +172,34 @@ fn address(path: &str) -> String {
         }
     });
     segments.collect::<Vec<_>>().join("/")
+}
+
+fn inner<'a>(schema: &'a Value, name: &str) -> Option<&'a Value> {
+    if let Some(reference) = schema["$ref"].as_str() {
+        let schema = SPECIFICATION.pointer(reference.trim_start_matches('#'))?;
+        return inner(schema, name);
+    }
+    if schema["items"].is_object() {
+        return inner(&schema["items"], name);
+    }
+    let parts = schema["allOf"].as_array().into_iter().flatten();
+    let mut parts = parts.filter_map(|part| inner(part, name));
+    schema["properties"].get(name).or_else(|| parts.next())
+}
+
+fn check_fields(route: &str, fields: &str) -> Result<(), Error> {
+    let answer = &SPECIFICATION["paths"][route]["get"]["responses"]["200"];
+    let answer = &answer["content"]["application/json"];
+    let schema = &answer["schema"];
+    let schema = inner(schema, "results").unwrap_or(schema);
+    let is_known =
+        |field: &str| field.trim().split('.').try_fold(schema, inner).is_some();
+    if schema.is_null() || fields.split(',').any(is_known) {
+        return Ok(());
+    }
+    let message = "fields names nothing this answer has. A dot leads to inner fields, \
+        like book.title. All are in https://shlf.bid/openapi.json";
+    Err(Error::invalid(message))
 }
 
 async fn only(fields: &str, response: Response) -> Response {

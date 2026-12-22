@@ -364,6 +364,28 @@ async fn answers_can_be_cut_to_the_wanted_fields() {
     let found = get("/api/v1/search?q=dune&limit=1&fields=id").await.json();
     assert_eq!(found["results"], json!([{ "id": 12 }]));
     assert!(found["more"].is_boolean(), "{found}");
+    let known = get("/api/v1/isbn/9780747532699?fields=book.title").await.json();
+    assert_eq!(known, json!({ "book": { "title": title } }));
+    assert_eq!(get("/api/v1/works/12?fields=series.name").await.text, "{}");
+    for address in [
+        "isbn/9780747532699?fields=title",
+        "suggest?q=dune&fields=label",
+        "languages?fields=code",
+        "search?q=dune&fields=results.title",
+    ] {
+        let answer = get(&format!("/api/v1/{address}")).await;
+        assert_eq!(answer.status, 400, "{address}");
+        assert_eq!(answer.header("cache-control"), "", "{address}");
+    }
+    for address in [
+        "suggest?q=dune&fields=suggestions.label",
+        "languages?fields=languages.code",
+        "tags?fields=tags.slug",
+        "works/10?fields=nothing,title",
+    ] {
+        assert_eq!(get(&format!("/api/v1/{address}")).await.status, 200, "{address}");
+    }
+    assert_eq!(get("/suggest?q=dune&fields=suggestions").await.status, 200);
     let random = get("/api/v1/random?fields=id").await;
     assert_eq!(random.header("cache-control"), "no-store");
     assert_eq!(random.json().as_object().unwrap().len(), 1);

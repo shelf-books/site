@@ -32,7 +32,8 @@ that fail come back by index with the current value; the rest wait for review, a
 ## Reading the answer
 
 - A whole book can have 50 KB. `fields=title,year,authors.name` answers only with those
-  fields, in lists with those of each result. It works on every request.
+  fields, where there are `results` with those of each. Elsewhere name the way from the top:
+  `book.title` for an ISBN, `suggestions.label`, `languages.code`, `tags.slug`.
 - An error says which values are allowed. Unknown parameters are ignored.
 - Ids are stable. A moved id answers with a redirect to the current one; follow it.
 - A book is one work in every language. `language` picks the titles and descriptions shown.
