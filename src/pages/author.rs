@@ -96,7 +96,7 @@ fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> 
     let series = series(snapshot, &shown, language, texts);
     shown.sort_by_key(|&number| {
         let edition = books.edition(number);
-        (edition.year.wrapping_sub(1), edition.language != language)
+        (snapshot.year(edition).wrapping_sub(1), edition.language != language)
     });
     let rows =
         shown[pager.shown.clone()].iter().map(|&number| row(snapshot, number, texts));

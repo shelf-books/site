@@ -316,7 +316,7 @@ fn row(snapshot: &Snapshot, number: u32, texts: Texts) -> Row {
     let (edition, card) = snapshot.card(number);
     let authors = snapshot.authors(edition, &card);
     let names = authors.iter().take(2).map(|(_, name)| *name).collect::<Vec<_>>();
-    let year = year(edition.year);
+    let year = year(snapshot.year(edition));
     let language = texts.language(snapshot.code(edition));
     let series = snapshot.series_of(edition);
     let series = series.map(|series| format!("{} #{}", series.name, series.position));

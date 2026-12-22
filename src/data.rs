@@ -70,6 +70,10 @@ pub trait Overlay: Send + Sync {
     fn volumes(&self) -> Vec<(u32, &Edit)> {
         Vec::new()
     }
+
+    fn works_with(&self, _field: &str) -> Vec<u32> {
+        Vec::new()
+    }
 }
 
 pub struct NoEdits;

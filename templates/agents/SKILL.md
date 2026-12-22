@@ -19,7 +19,7 @@ https://shlf.bid/mcp instead.
 | All books of an author | `GET /api/v1/authors/{id}/works` |
 | A series in reading order | `GET /api/v1/series?q={name}`, then `GET /api/v1/series/{id}` |
 | What book websites state | `GET /api/v1/facts/works/{id}`, optional `site=goodreads` |
-| The entry of a site's id | `GET /api/v1/facts/find?site=goodreads&kind=work&id={site id}` |
+| The entry of a site's id | `GET /api/v1/facts/find?site=goodreads&id={site id}`, optional `kind=work` |
 | Entries whose facts look wrong | `GET /api/v1/facts/suspects`, optional `check=birth_dates` |
 
 ## Improving the catalogue
@@ -31,6 +31,9 @@ that fail come back by index with the current value; the rest wait for review, a
 
 ## Reading the answer
 
+- A whole book can have 50 KB. `fields=title,year,authors.name` answers only with those
+  fields, in lists with those of each result. It works on every request.
+- An error says which values are allowed. Unknown parameters are ignored.
 - Ids are stable. A moved id answers with a redirect to the current one; follow it.
 - A book is one work in every language. `language` picks the titles and descriptions shown.
 - A field that is left out is unknown. Do not present it as "none".

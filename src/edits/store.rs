@@ -368,6 +368,13 @@ impl data::Overlay for Overlay {
             works.flat_map(|((_, id), edits)| edits.iter().map(move |edit| (*id, edit)));
         edits.filter(|(_, edit)| edit.field == SERIES && !edit.removed).collect()
     }
+
+    fn works_with(&self, field: &str) -> Vec<u32> {
+        let is_wanted = |edit: &data::Edit| edit.field == field && !edit.removed;
+        let works = self.shown.iter().filter(|((kind, _), _)| *kind == Kind::Work);
+        let works = works.filter(|(_, edits)| edits.iter().any(is_wanted));
+        works.map(|((_, id), _)| *id).collect()
+    }
 }
 
 pub fn migrate(old: &Path, new: &Path) -> io::Result<usize> {

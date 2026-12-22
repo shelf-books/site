@@ -267,9 +267,10 @@ async fn invalid_parameters_are_named() {
         ("search?page=50&limit=250", "page * limit must be 1-2500"),
         ("search?cursor=-1", "cursor must be a number"),
         ("search?q=x&cursor=2490", "cursor + limit must be 1-2500"),
-        ("search?language=xx", "language must be a catalogue code like en or de"),
+        ("search?language=xx", "language must be one of en, de, sv"),
         ("search?cover=maybe", "cover must be true or false"),
         ("search?year_from=x", "year_from must be a number"),
+        ("search?year_from=2000&year_to=1990", "year_from must not be after year_to"),
         ("similar/10?limit=51", "limit must be 1-50"),
         ("authors?q=x&limit=21", "limit must be 1-20"),
         ("works?ids=", "ids needs 1-100 values"),
@@ -333,7 +334,7 @@ async fn addresses_are_unique_and_moved_ids_redirect() {
     for (address, target) in [
         ("/api/v1/works/5?language=de", "/api/v1/works/10?language=de"),
         ("/api/v1/search/?q=dune", "/api/v1/search?q=dune"),
-        ("/api/v1/works/010?utm=x", "/api/v1/works/10"),
+        ("/api/v1/works/010?utm=x", "/api/v1/works/10?utm=x"),
     ] {
         let answer = get(address).await;
         assert_eq!(
@@ -342,6 +343,32 @@ async fn addresses_are_unique_and_moved_ids_redirect() {
             "{address}"
         );
     }
+}
+
+#[tokio::test]
+async fn unknown_parameters_are_ignored() {
+    let answer = get("/api/v1/works/10?utm=x&p=0").await;
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.json(), get("/api/v1/works/10").await.json());
+}
+
+#[tokio::test]
+async fn answers_can_be_cut_to_the_wanted_fields() {
+    use serde_json::json;
+    let answer = get("/api/v1/works/10?fields=title,series.name,nothing").await;
+    let series = json!({ "name": "Harry Potter" });
+    let title = "Harry Potter and the Philosopher's Stone";
+    assert_eq!(answer.json(), json!({ "title": title, "series": series }));
+    assert_eq!(answer.header("cache-tag"), "api,w10");
+    assert_ne!(answer.header("etag"), get("/api/v1/works/10").await.header("etag"));
+    let found = get("/api/v1/search?q=dune&limit=1&fields=id").await.json();
+    assert_eq!(found["results"], json!([{ "id": 12 }]));
+    assert!(found["more"].is_boolean(), "{found}");
+    let random = get("/api/v1/random?fields=id").await;
+    assert_eq!(random.header("cache-control"), "no-store");
+    assert_eq!(random.json().as_object().unwrap().len(), 1);
+    let missing = get("/api/v1/works/999?fields=id").await.json();
+    assert_eq!(missing["error"]["code"], "not_found");
 }
 
 #[tokio::test]
@@ -456,6 +483,7 @@ async fn answers_match_the_published_specification() {
         ("/api/v1/facts/{kind}/{id}", "facts/works/11"),
         ("/api/v1/facts/{kind}/{id}", "facts/works/11?site=hardcover"),
         ("/api/v1/facts/find", "facts/find?site=goodreads&kind=work&id=777"),
+        ("/api/v1/facts/find", "facts/find?site=goodreads&id=777"),
         ("/api/v1/facts/suspects", "facts/suspects?limit=1"),
     ] {
         let answer = get(&format!("/api/v1/{address}")).await;
@@ -579,6 +607,53 @@ fn reader_edits_reach_search_isbn_and_series() {
 }
 
 #[test]
+fn an_isbn_finds_only_its_book() {
+    let data = snapshot();
+    let number = (0..data.books.editions().len() as u32)
+        .find(|&number| !data.books.details(number).isbns.is_empty())
+        .expect("a book with an ISBN");
+    let isbn = books::isbn::isbn13(data.books.details(number).isbns[0]);
+    let wanted = data.isbn(&isbn).expect("book").id;
+    let hyphenated = format!("{}-{}-{}", &isbn[..3], &isbn[3..12], &isbn[12..]);
+    let ids = |query: &str, options| -> Vec<u32> {
+        let found = data.search(query, options).expect("search").results;
+        found.iter().map(|book| book.id).collect()
+    };
+    let by_title = Options { sort: Some(Sort::Title), ..Options::default() };
+    assert_eq!(ids(&isbn, Options::default()), [wanted]);
+    assert_eq!(ids(&hyphenated, by_title), [wanted]);
+    let before_print = Options { year_to: Some(1), ..Options::default() };
+    assert!(ids(&isbn, before_print).is_empty());
+    assert!(ids("978-9-999-99999-1", Options::default()).is_empty());
+}
+
+#[test]
+fn year_filters_follow_edited_years() {
+    use crate::edits::{Edit, Overlay, WORK};
+    let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
+    let edit = Edit {
+        kind: WORK.into(),
+        id: 10,
+        field: "first_published".into(),
+        value: "1723".into(),
+        ..Edit::default()
+    };
+    let edits = Arc::new(Overlay::of([edit].into_iter()));
+    let data = Snapshot::new(books.clone(), None, edits);
+    let number = books.shown(books.group(10).expect("work"), None);
+    let edition = books.edition(number);
+    let language = books.code(edition.language);
+    let listed = |year: u16| {
+        let year = Some(u32::from(year));
+        let options = Options { year_from: year, year_to: year, ..Options::default() };
+        let page = data.catalogue(language, options).expect("catalogue");
+        assert_eq!(page.total, Some(page.results.len()));
+        page.results.iter().any(|book| book.id == 10)
+    };
+    assert!(edition.year > 0 && listed(1723) && !listed(edition.year));
+}
+
+#[test]
 fn edited_facts_and_editions_reach_the_work() {
     use crate::edits::{EDITION, Edit, Overlay, WORK};
     let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));
@@ -694,6 +769,9 @@ async fn facts_are_listed_per_site_and_found_by_site_ids() {
     assert_eq!(facts["records"][0]["facts"][1]["value"], "Harbour Lane");
     let found = get("/api/v1/facts/find?site=goodreads&kind=work&id=777").await.json();
     assert_eq!(found["results"][0]["id"], 11, "{found}");
+    assert_eq!(found["results"][0]["records"][0]["kind"], "work");
+    let any_kind = get("/api/v1/facts/find?site=goodreads&id=777").await.json();
+    assert_eq!(any_kind, found);
     let missing = get("/api/v1/facts/find?site=goodreads&kind=work").await;
     assert_eq!(missing.status, 400);
     assert_eq!(missing.json()["error"]["message"], "id is required");

@@ -22,8 +22,9 @@ https://shlf.bid/edit; accepted edits show at once.
   `catalogue_info` with about `editing` lists every editable field and the rules
 - Facts from book websites: `GET /api/v1/facts/{works|authors|series}/{id}?site=goodreads`
   lists what each site states, with its id, address and how many sites agree;
-  `GET /api/v1/facts/find?site=goodreads&kind=work&id={site id}` finds the catalogue entry;
+  `GET /api/v1/facts/find?site=goodreads&id={site id}` finds the catalogue entry;
   `GET /api/v1/facts/suspects` lists entries whose facts look wrong
+- Every request takes `fields=title,authors.name` to answer only with those fields
 - [Instructions for agents](https://shlf.bid/.well-known/agent-skills/book-lookup/SKILL.md):
   which request answers which question, and how to read the answer
 

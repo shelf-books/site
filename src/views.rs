@@ -162,6 +162,7 @@ pub struct Edition {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct SiteRecord {
+    pub kind: &'static str,
     pub site: String,
     pub id: String,
     pub url: String,
@@ -455,6 +456,8 @@ const WELL_RATED: u32 = 50;
 const MOST_READ: usize = 25_000;
 const COUNTED: usize = 1 << 15;
 const LAST_YEAR: u16 = COVERED - 1;
+const ALL_YEARS: RangeInclusive<u16> = 0..=LAST_YEAR;
+const FIRST_PUBLISHED: &str = "first_published";
 const SIMILARITY: f32 = 0.85;
 const NON_LATIN: [&str; 14] =
     ["ru", "uk", "bg", "be", "sr", "el", "zh", "ja", "ko", "hi", "te", "ar", "he", "fa"];
@@ -941,6 +944,7 @@ fn complete(
 
 fn site_record(row: facts::Row) -> SiteRecord {
     SiteRecord {
+        kind: fact_kind_name(row.kind),
         site: row.site,
         id: row.id,
         url: row.url,
@@ -1020,6 +1024,8 @@ pub struct Filter {
     tags: Option<Vec<Option<u8>>>,
     years: RangeInclusive<u16>,
     cover: Option<bool>,
+    included: Vec<u32>,
+    excluded: Vec<u32>,
 }
 
 type Numbers<'a> = Box<dyn Iterator<Item = u32> + 'a>;
@@ -1029,8 +1035,11 @@ impl Snapshot {
         let Some(code) = options.language.filter(|code| !code.is_empty()) else {
             return Ok(None);
         };
-        let message = "language must be a catalogue code like en or de";
-        self.books.language(code).map(Some).ok_or_else(|| Error::invalid(message))
+        self.books.language(code).map(Some).ok_or_else(|| {
+            let known = self.books.languages.iter().map(|known| known.code.as_str());
+            let known = known.collect::<Vec<_>>().join(", ");
+            Error::invalid(format!("language must be one of {known}"))
+        })
     }
 
     pub fn filter(&self, options: &Options) -> Answer<Filter> {
@@ -1042,15 +1051,21 @@ impl Snapshot {
             });
             numbers.collect()
         };
+        if let (Some(from), Some(to)) = (options.year_from, options.year_to)
+            && from > to
+        {
+            return Err(Error::invalid("year_from must not be after year_to"));
+        }
         let year = |year: u32| year.min(LAST_YEAR.into()) as u16;
         let years = match (options.year_from, options.year_to) {
-            (None, None) => 0..=LAST_YEAR,
+            (None, None) => ALL_YEARS,
             (from, to) => year(from.unwrap_or(0).max(1))..=to.map_or(LAST_YEAR, year),
         };
         let author = options.author.map(|id| books.author_of_number(id));
         let groups = author.flatten().map(|author| books.author_works(author));
         let mut author_groups = groups.unwrap_or_default().to_vec();
         author_groups.sort_unstable();
+        let (included, excluded) = self.moved_by_edits(&years, options.cover);
         Ok(Filter {
             language: self.wanted_language(options)?,
             author,
@@ -1058,14 +1073,42 @@ impl Snapshot {
             tags: options.tag.filter(|tag| !tag.is_empty()).map(tag_numbers),
             years,
             cover: options.cover,
+            included,
+            excluded,
         })
+    }
+
+    /// Editions whose edited year is in the range while the catalogue's is not, and
+    /// the other way round.
+    fn moved_by_edits(
+        &self,
+        years: &RangeInclusive<u16>,
+        cover: Option<bool>,
+    ) -> (Vec<u32>, Vec<u32>) {
+        if *years == ALL_YEARS {
+            return Default::default();
+        }
+        let works = self.edits.works_with(FIRST_PUBLISHED).into_iter();
+        let groups = works.filter_map(|id| self.books.group(id));
+        let editions = groups.flat_map(|group| self.books.members(group)).copied();
+        let moved = editions.filter(|&number| {
+            let edition = self.books.edition(number);
+            cover.is_none_or(|wanted| edition.has_cover() == wanted)
+                && years.contains(&edition.year) != years.contains(&self.year(edition))
+        });
+        moved.partition(|&number| !years.contains(&self.books.edition(number).year))
+    }
+
+    pub fn year(&self, edition: &BookEdition) -> u16 {
+        let edited = self.edited(Kind::Work, self.id(edition), FIRST_PUBLISHED, "");
+        edited.map_or(edition.year, |year| year.parse().unwrap_or(0))
     }
 
     pub fn accepts(&self, filter: &Filter, edition: &BookEdition) -> bool {
         let tag = filter.tags.as_ref().map(|tags| tags[usize::from(edition.language)]);
         let is_possible = filter.language.is_none_or(|wanted| edition.language == wanted)
             && filter.cover.is_none_or(|wanted| edition.has_cover() == wanted)
-            && filter.years.contains(&edition.year)
+            && (filter.years == ALL_YEARS || filter.years.contains(&self.year(edition)))
             && tag != Some(None)
             && filter.author.is_none_or(|_| {
                 filter.author_groups.binary_search(&edition.group).is_ok()
@@ -1107,16 +1150,21 @@ impl Snapshot {
         depth: usize,
     ) -> Numbers<'a> {
         let (listed, years) = (self.books.listed(language), self.books.years(language));
-        let is_accepted = Snapshot::year_check(filter);
+        let has_year = Snapshot::year_check(filter);
+        let is_accepted = move |number: u32, year: u16| {
+            let is_listed = has_year(year) && !filter.excluded.contains(&number);
+            is_listed || filter.included.contains(&number)
+        };
         let Some(tags) = &filter.tags else {
             let all = listed.iter().zip(years).take(depth);
-            let all = all.filter(move |&(_, &year)| is_accepted(year));
+            let all = all.filter(move |&(&number, &year)| is_accepted(number, year));
             return Box::new(all.map(|(&number, _)| number));
         };
         let tagged = self.tagged(language, tags);
         let end = tagged.partition_point(|&place| (place as usize) < depth);
         let tagged = tagged[..end].iter().map(|&place| place as usize);
-        let tagged = tagged.filter(move |&place| is_accepted(years[place]));
+        let tagged =
+            tagged.filter(move |&place| is_accepted(listed[place], years[place]));
         Box::new(tagged.map(|place| listed[place]))
     }
 
@@ -1124,9 +1172,12 @@ impl Snapshot {
         if filter.author.is_some() {
             return self.browse(filter).count();
         }
+        if !filter.included.is_empty() || !filter.excluded.is_empty() {
+            return self.listed(filter, language, usize::MAX).count();
+        }
         let years = self.books.years(language);
         let tagged = filter.tags.as_ref().map(|tags| self.tagged(language, tags));
-        if filter.cover.is_none() && filter.years == (0..=LAST_YEAR) {
+        if filter.cover.is_none() && filter.years == ALL_YEARS {
             return tagged.map_or(years.len(), <[u32]>::len);
         }
         let is_accepted = Snapshot::year_check(filter);
@@ -1335,11 +1386,10 @@ impl Snapshot {
         let title = |number: &u32| self.card(*number).1.title.to_lowercase();
         match sort {
             None | Some(Sort::Popular) => {}
-            Some(Sort::Year) => {
-                numbers.sort_by_key(|number| edition(number).year.wrapping_sub(1))
-            }
+            Some(Sort::Year) => numbers
+                .sort_by_cached_key(|number| self.year(edition(number)).wrapping_sub(1)),
             Some(Sort::Newest) => {
-                numbers.sort_by_key(|number| Reverse(edition(number).year))
+                numbers.sort_by_cached_key(|number| Reverse(self.year(edition(number))))
             }
             Some(Sort::Rating) => numbers.sort_by_key(|number| Reverse(rating(number))),
             Some(Sort::Title) => numbers.sort_by_cached_key(title),
@@ -1651,6 +1701,13 @@ impl Snapshot {
         accepts: impl Fn(&BookEdition) -> bool,
         accepts_added: impl Fn(&Book) -> bool,
     ) -> Vec<u32> {
+        if let Some(key) = isbn_key(query) {
+            let is_accepted = |number: &u32| match number.checked_sub(ADDED) {
+                Some(added) => accepts_added(&self.added_book(added)),
+                None => accepts(self.books.edition(*number)),
+            };
+            return self.isbn_number(key).filter(is_accepted).into_iter().collect();
+        }
         let [mut found, partial] = self.found_added(query, accepts_added);
         found.extend(self.found(query, wanted, accepts));
         found.extend(partial);
@@ -1684,7 +1741,8 @@ impl Snapshot {
         if query.is_empty() {
             return Ok(self.page(self.browse(&filter), paging));
         }
-        if !matches!(options.sort, None | Some(Sort::Popular)) {
+        let is_popular = matches!(options.sort, None | Some(Sort::Popular));
+        if !is_popular && isbn_key(query).is_none() {
             let mut found =
                 self.found(query, MAX_BOOKS, |edition| self.accepts(&filter, edition));
             self.sort(&mut found, options.sort);
@@ -2018,12 +2076,21 @@ impl Snapshot {
     pub fn find_facts(
         &self,
         site: &str,
-        kind: FactKind,
+        kind: Option<FactKind>,
         id: &str,
     ) -> Answer<Vec<FactsView>> {
         let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
-        let found = crawl.find(site, kind, id).into_iter();
-        let views = found.map(|(kind, number)| self.facts(kind, number, Some(site)));
+        let kinds = [FactKind::Book, FactKind::Author, FactKind::Series];
+        let kinds =
+            kinds.into_iter().filter(|&known| kind.is_none_or(|kind| kind == known));
+        let mut found = Vec::new();
+        for entry in kinds.flat_map(|kind| crawl.find(site, kind, id)) {
+            if !found.contains(&entry) {
+                found.push(entry);
+            }
+        }
+        let views =
+            found.into_iter().map(|(kind, number)| self.facts(kind, number, Some(site)));
         views.collect()
     }
 

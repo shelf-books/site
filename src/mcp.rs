@@ -110,8 +110,9 @@ struct Info {
 
 #[derive(Deserialize, JsonSchema)]
 struct Crawled {
-    #[schemars(description = "work, author or series")]
-    kind: String,
+    #[schemars(description = "work, author or series; work if left out with id, all \
+        three with site_id")]
+    kind: Option<String>,
     #[schemars(description = "Catalogue id, to get what every site states about it")]
     id: Option<u32>,
     #[schemars(description = "Only this site, like goodreads, hardcover, wikidata, \
@@ -322,9 +323,9 @@ impl Tools {
                 json!({ "site": wanted.site, "kind": wanted.kind, "id": site_id });
             return self.call("/api/v1/facts/find", &parameters).await;
         }
-        let kinds = match wanted.kind.as_str() {
-            "series" => "series",
-            "author" => "authors",
+        let kinds = match wanted.kind.as_deref() {
+            Some("series") => "series",
+            Some("author") => "authors",
             _ => "works",
         };
         let id = wanted.id.unwrap_or_default();

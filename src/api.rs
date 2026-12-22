@@ -16,7 +16,7 @@ use axum::{
 };
 use books::isbn::{isbn_key, isbn13};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{fmt::Display, str::FromStr, sync::Arc};
 
@@ -31,25 +31,6 @@ const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
 const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
     stale-while-revalidate=86400, stale-if-error=2592000";
-const PARAMETERS: [&str; 17] = [
-    "q",
-    "page",
-    "cursor",
-    "limit",
-    "language",
-    "ids",
-    "isbns",
-    "author",
-    "tag",
-    "year_from",
-    "year_to",
-    "cover",
-    "sort",
-    "site",
-    "kind",
-    "id",
-    "check",
-];
 pub const OPENAPI: &str = include_str!("openapi.json");
 pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
 
@@ -107,16 +88,25 @@ fn unavailable() -> Response {
 
 async fn prepare(mut request: Request, next: Next) -> Response {
     let uri = request.uri();
-    let wanted = address(uri.path(), uri.query().unwrap_or_default());
-    if uri.path_and_query().is_none_or(|given| given.as_str() != wanted) {
-        return cached(moved(wanted), PAGE_CACHE);
+    let path = address(uri.path());
+    if uri.path() != path {
+        let query = uri.query().map(|query| format!("?{query}")).unwrap_or_default();
+        return cached(moved(path + &query), PAGE_CACHE);
     }
+    let given = Given::try_from_uri(uri).map(|Query(given)| given).unwrap_or_default();
     let Some(snapshot) = data::current() else {
         return unavailable();
     };
     let known = request.headers().get(header::IF_NONE_MATCH).cloned();
     request.extensions_mut().insert(snapshot);
     let mut response = next.run(request).await;
+    if let Some(fields) = given.fields.filter(|fields| !fields.is_empty())
+        && response.status() == StatusCode::OK
+    {
+        let headers = response.headers().clone();
+        response = only(&fields, response).await;
+        response.headers_mut().extend(headers);
+    }
     let headers = response.headers_mut();
     let tags = headers.get(CACHE_TAG).and_then(|tags| tags.to_str().ok());
     let tags = tags.map_or(API.to_string(), |tags| format!("{API},{tags}"));
@@ -160,10 +150,9 @@ fn moved(target: String) -> Response {
     (StatusCode::MOVED_PERMANENTLY, [(header::LOCATION, target)]).into_response()
 }
 
-pub fn address(path: &str, query: &str) -> String {
+fn address(path: &str) -> String {
     let is_isbn = path.starts_with("/api/v1/isbn/");
-    let path = path.trim_end_matches('/');
-    let segments = path.split('/').map(|segment| {
+    let segments = path.trim_end_matches('/').split('/').map(|segment| {
         let is_number = segment.bytes().all(|byte| byte.is_ascii_digit());
         match segment.trim_start_matches('0') {
             "" if is_number && !segment.is_empty() => "0",
@@ -171,13 +160,43 @@ pub fn address(path: &str, query: &str) -> String {
             _ => segment,
         }
     });
-    let path = segments.collect::<Vec<_>>().join("/");
-    let parameters = query.split('&').filter(|parameter| {
-        let name = parameter.split('=').next().unwrap_or_default();
-        PARAMETERS.contains(&name) && *parameter != "p=0"
-    });
-    let query = parameters.collect::<Vec<_>>().join("&");
-    if query.is_empty() { path } else { format!("{path}?{query}") }
+    segments.collect::<Vec<_>>().join("/")
+}
+
+async fn only(fields: &str, response: Response) -> Response {
+    let (_, body) = response.into_parts();
+    let content = to_bytes(body, usize::MAX).await.expect("answers are in memory");
+    let mut answer: Value = serde_json::from_slice(&content).expect("answers are JSON");
+    let fields = fields.split(',').map(|field| field.trim().split('.').collect());
+    let fields: Vec<Vec<&str>> = fields.collect();
+    let fields: Vec<&[&str]> = fields.iter().map(Vec::as_slice).collect();
+    match answer.get_mut("results") {
+        Some(results) => *results = pick(results.take(), &fields),
+        None => answer = pick(answer, &fields),
+    }
+    Json(answer).into_response()
+}
+
+fn pick(value: Value, fields: &[&[&str]]) -> Value {
+    match value {
+        Value::Array(items) => items.into_iter().map(|item| pick(item, fields)).collect(),
+        Value::Object(object) => {
+            let picked = object.into_iter().filter_map(|(name, value)| {
+                let inside = fields.iter().filter_map(|field| {
+                    let (first, rest) = field.split_first()?;
+                    (*first == name).then_some(rest)
+                });
+                let inside: Vec<&[&str]> = inside.collect();
+                if inside.is_empty() {
+                    return None;
+                }
+                let is_whole = inside.iter().any(|rest| rest.is_empty());
+                Some((name, if is_whole { value } else { pick(value, &inside) }))
+            });
+            Value::Object(picked.collect())
+        }
+        value => value,
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -200,6 +219,7 @@ pub struct Parameters {
     kind: Option<String>,
     id: Option<String>,
     check: Option<String>,
+    fields: Option<String>,
 }
 
 fn number<T: FromStr + Display>(name: &str, text: &str) -> Result<T, Error> {
@@ -447,7 +467,7 @@ async fn facts(
 
 async fn find_facts(Extension(data): Loaded, Query(given): Given) -> Answer {
     let site = required("site", &given.site)?;
-    let kind = entry_kind(required("kind", &given.kind)?)?;
+    let kind = given.kind.as_deref().map(entry_kind).transpose()?;
     results(data.find_facts(site, kind, required("id", &given.id)?)?)
 }
 

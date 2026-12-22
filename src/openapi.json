@@ -4,7 +4,7 @@
     "title": "Shelf Book API",
     "termsOfService": "https://shlf.bid/terms",
     "version": "1",
-    "description": "Free JSON book API behind shlf.bid: millions of works in 30+ languages, authors, series, ISBNs, tags, covers, similar books and recommendations.\n\n**No API key, no sign-up.** Requests need no `Authorization` header; one that is sent is ignored.\n\n## Official clients\n\n| Language | Install | Package |\n| --- | --- | --- |\n| Python | `pip install bookinfo` | [PyPI](https://pypi.org/project/bookinfo/) |\n| JavaScript, TypeScript | `npm install bookinfo-client` | [npm](https://www.npmjs.com/package/bookinfo-client) |\n| Go | `go get github.com/shelf-books/bookinfo/packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go) |\n| Rust | `cargo add bookinfo` | [crates.io](https://crates.io/crates/bookinfo) |\n| Ruby | `gem install bookinfo` | [RubyGems](https://rubygems.org/gems/bookinfo) |\n\n```python\nimport bookinfo\n\nbook = bookinfo.isbn(\"978-0-7475-3269-9\")\nprint(book.title, book.year)\n\nfor book in bookinfo.search(\"dune\", year_to=1970):\n    print(book.title, bookinfo.cover_url(book, width=640))\n```\n\nThey have one call per operation below, typed results and automatic retries. Examples for every language: [shlf.bid/api](https://shlf.bid/api#clients), source: [shelf-books/bookinfo](https://github.com/shelf-books/bookinfo).\n\n**Postman:** [every request, ready to run](https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551).\n\n**Wrote a client for another language?** [Open an issue on shelf-books/bookinfo](https://github.com/shelf-books/bookinfo/issues/new?title=New%20client) with a link to it, so it can be added as an official client and documented here.\n\n## Conventions\n\n**Rate limit:** up to 1,000 requests every 10 seconds per IP address. Clients that exceed it get HTTP 429 (`rate_limited`); wait and retry, honouring `Retry-After` when present.\n\n**CORS:** `/api/v1/*`, `/openapi.json` and the images send `Access-Control-Allow-Origin: *`, so browser apps can call them directly.\n\n**Caching:** successful answers are public for an hour (`max-age=3600, s-maxage=3600`) with an `ETag` that changes with the data; send it as `If-None-Match` to get an empty 304 while nothing changed. Errors and `/api/v1/random` are `no-store`.\n\n**Shape:** fields without a value are left out. Ids are stable: works have one id for all language editions, series the work id of their first volume. Ids of merged works and authors answer 301 to the current one.\n\n**Corrections** that readers send and Shelf accepts are in every answer within about an hour. Books that readers added have ids from 4000000000 on until the next catalogue gives them a lasting one, and their page is the one `/book/{id}/{language}` leads to.\n\n**Links** follow from the ids: a book's page is `https://shlf.bid/book/{id}/{language}`, an author's `https://shlf.bid/author/{id}`, a series' `https://shlf.bid/series/{id}/{language}`. Images add `/{width}.avif` to the page of a book with `cover` or an author with `photo`.\n\n**Lists:** `limit` sets the size of a page and has its own range per endpoint, named in its description and in the error. `more` says whether another page follows and `next` is its `cursor`. Catalogues in the default order and the works of an author can be walked to the end with `cursor`; `page` (numbers 1-50), searches and other orders reach the first 2500 books.\n\n**Errors** look like `{\"error\":{\"code\":\"…\",\"message\":\"…\"}}`: `invalid_parameter` 400, `not_found` 404, `rate_limited` 429, `unavailable` 503 (catalogue loading).\n\n**Status:** [uptime, response times and traffic](https://status.shlf.bid/)."
+    "description": "Free JSON book API behind shlf.bid: millions of works in 30+ languages, authors, series, ISBNs, tags, covers, similar books and recommendations.\n\n**No API key, no sign-up.** Requests need no `Authorization` header; one that is sent is ignored.\n\n## Official clients\n\n| Language | Install | Package |\n| --- | --- | --- |\n| Python | `pip install bookinfo` | [PyPI](https://pypi.org/project/bookinfo/) |\n| JavaScript, TypeScript | `npm install bookinfo-client` | [npm](https://www.npmjs.com/package/bookinfo-client) |\n| Go | `go get github.com/shelf-books/bookinfo/packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go) |\n| Rust | `cargo add bookinfo` | [crates.io](https://crates.io/crates/bookinfo) |\n| Ruby | `gem install bookinfo` | [RubyGems](https://rubygems.org/gems/bookinfo) |\n\n```python\nimport bookinfo\n\nbook = bookinfo.isbn(\"978-0-7475-3269-9\")\nprint(book.title, book.year)\n\nfor book in bookinfo.search(\"dune\", year_to=1970):\n    print(book.title, bookinfo.cover_url(book, width=640))\n```\n\nThey have one call per operation below, typed results and automatic retries. Examples for every language: [shlf.bid/api](https://shlf.bid/api#clients), source: [shelf-books/bookinfo](https://github.com/shelf-books/bookinfo).\n\n**Postman:** [every request, ready to run](https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551).\n\n**Wrote a client for another language?** [Open an issue on shelf-books/bookinfo](https://github.com/shelf-books/bookinfo/issues/new?title=New%20client) with a link to it, so it can be added as an official client and documented here.\n\n## Conventions\n\n**Rate limit:** up to 1,000 requests every 10 seconds per IP address. Clients that exceed it get HTTP 429 (`rate_limited`); wait and retry, honouring `Retry-After` when present.\n\n**CORS:** `/api/v1/*`, `/openapi.json` and the images send `Access-Control-Allow-Origin: *`, so browser apps can call them directly, also with their own headers like `If-None-Match`.\n\n**Caching:** successful answers are public for an hour (`max-age=3600, s-maxage=3600`) with an `ETag` that changes with the data; send it as `If-None-Match` to get an empty 304 while nothing changed. Errors and `/api/v1/random` are `no-store`.\n\n**Shape:** fields without a value are left out. Ids are stable: works have one id for all language editions, series the work id of their first volume. Ids of merged works and authors answer 301 to the current one.\n\n**Corrections** that readers send and Shelf accepts are in every answer within about an hour. Books that readers added have ids from 4000000000 on until the next catalogue gives them a lasting one, and their page is the one `/book/{id}/{language}` leads to.\n\n**Links** follow from the ids: a book's page is `https://shlf.bid/book/{id}/{language}`, an author's `https://shlf.bid/author/{id}`, a series' `https://shlf.bid/series/{id}/{language}`. Images add `/{width}.avif` to the page of a book with `cover` or an author with `photo`.\n\n**Fields:** every request takes `fields`, a list like `title,authors.name`, and then answers only with those. A dot leads to an inner field. In lists it applies to each of the `results`.\n\n**Parameters** that do not exist are ignored. One with a wrong value answers 400 and says what is allowed.\n\n**Lists:** `limit` sets the size of a page and has its own range per endpoint, named in its description and in the error. `more` says whether another page follows and `next` is its `cursor`. Catalogues in the default order and the works of an author can be walked to the end with `cursor`; `page` (numbers 1-50), searches and other orders reach the first 2500 books.\n\n**Errors** look like `{\"error\":{\"code\":\"…\",\"message\":\"…\"}}`: `invalid_parameter` 400, `not_found` 404, `rate_limited` 429, `unavailable` 503 (catalogue loading).\n\n**Status:** [uptime, response times and traffic](https://status.shlf.bid/)."
   },
   "servers": [
     {
@@ -55,7 +55,7 @@
           {
             "name": "q",
             "in": "query",
-            "description": "Title, author or ISBN",
+            "description": "Title, author or ISBN, with or without hyphens. A valid ISBN finds only its book",
             "schema": {
               "type": "string"
             },
@@ -87,6 +87,9 @@
           },
           {
             "$ref": "#/components/parameters/cover"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -187,6 +190,9 @@
           },
           {
             "$ref": "#/components/parameters/language"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -258,6 +264,9 @@
           },
           {
             "$ref": "#/components/parameters/language"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -353,6 +362,9 @@
           },
           {
             "$ref": "#/components/parameters/language"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -587,6 +599,9 @@
           },
           {
             "$ref": "#/components/parameters/similar_limit"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -699,6 +714,9 @@
           },
           {
             "$ref": "#/components/parameters/similar_limit"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -803,6 +821,9 @@
           },
           {
             "$ref": "#/components/parameters/cover"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -879,6 +900,9 @@
           },
           {
             "$ref": "#/components/parameters/name_limit"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -947,6 +971,9 @@
           },
           {
             "$ref": "#/components/parameters/language"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1110,6 +1137,9 @@
           },
           {
             "$ref": "#/components/parameters/cover"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1217,6 +1247,9 @@
           },
           {
             "$ref": "#/components/parameters/language"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1283,6 +1316,9 @@
           },
           {
             "$ref": "#/components/parameters/language"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1390,6 +1426,9 @@
             },
             "example": "9780747532699,9780441172719",
             "required": true
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1476,6 +1515,9 @@
               "type": "string"
             },
             "example": "9780747532699"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1555,6 +1597,9 @@
               "type": "string"
             },
             "example": "0-306-40615-2"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1643,7 +1688,12 @@
           "503": {
             "$ref": "#/components/responses/unavailable"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/fields"
+          }
+        ]
       }
     },
     "/api/v1/tags": {
@@ -1658,6 +1708,9 @@
           {
             "$ref": "#/components/parameters/language",
             "description": "Catalogue code, default en"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1731,6 +1784,9 @@
             },
             "description": "Tag slug like `fantasy`",
             "example": "fantasy"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -1826,6 +1882,9 @@
           },
           {
             "$ref": "#/components/parameters/cover"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -2044,6 +2103,9 @@
               "type": "string"
             },
             "example": "goodreads"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -2059,6 +2121,7 @@
                   "id": 82563,
                   "records": [
                     {
+                      "kind": "work",
                       "site": "goodreads",
                       "id": "3",
                       "url": "https://www.goodreads.com/book/show/3",
@@ -2119,7 +2182,7 @@
           {
             "name": "site",
             "in": "query",
-            "description": "A book website as the crawler names it, like `goodreads`, `hardcover`, `wikidata`, `fantlab` or `isfdb`",
+            "description": "A book website as the crawler names it, like `goodreads`, `hardcover`, `wikidata`, `fantlab` or `isfdb`. The `site` of a record",
             "schema": {
               "type": "string"
             },
@@ -2129,8 +2192,8 @@
           {
             "name": "kind",
             "in": "query",
-            "required": true,
-            "description": "Kind of the site's entry",
+            "required": false,
+            "description": "Kind of the site's entry, the `kind` of a record; all three if left out",
             "schema": {
               "enum": [
                 "work",
@@ -2149,6 +2212,9 @@
               "type": "string"
             },
             "example": "3"
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -2177,6 +2243,7 @@
                       "id": 82563,
                       "records": [
                         {
+                          "kind": "work",
                           "site": "goodreads",
                           "id": "3",
                           "url": "https://www.goodreads.com/book/show/3",
@@ -2283,6 +2350,9 @@
               "maximum": 250,
               "default": 20
             }
+          },
+          {
+            "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
@@ -2393,7 +2463,7 @@
       "language": {
         "name": "language",
         "in": "query",
-        "description": "Catalogue code like en or de: only works of that catalogue, shown in it",
+        "description": "Catalogue code like en or de, from `/api/v1/languages`: only works of that catalogue, shown in it",
         "schema": {
           "type": "string"
         },
@@ -2429,7 +2499,7 @@
       "year_to": {
         "name": "year_to",
         "in": "query",
-        "description": "Only works first published in or before this year",
+        "description": "Only works first published in or before this year, not before `year_from`",
         "schema": {
           "type": "integer"
         },
@@ -2477,6 +2547,15 @@
           "type": "integer"
         },
         "example": 23919
+      },
+      "fields": {
+        "name": "fields",
+        "in": "query",
+        "description": "Only these fields of the answer, separated by commas, with a dot for inner ones. In lists they are the fields of each result. Unknown ones are left out",
+        "schema": {
+          "type": "string"
+        },
+        "example": "id,title,authors.name"
       }
     },
     "responses": {
@@ -3943,6 +4022,7 @@
       "SiteRecord": {
         "type": "object",
         "required": [
+          "kind",
           "site",
           "id",
           "url",
@@ -3951,6 +4031,15 @@
         ],
         "description": "One page of one site",
         "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "work",
+              "author",
+              "series"
+            ],
+            "description": "What the page is about. The records of a work can include the site's pages of its author and series"
+          },
           "site": {
             "type": "string"
           },
