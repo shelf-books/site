@@ -122,7 +122,7 @@ fn cover_sources(snapshot: &Snapshot, number: u32) -> Vec<Vec<String>> {
     let edition = books.edition(number);
     let isbns: Vec<String> =
         books.details(number).isbns.iter().map(|&key| isbn13(key)).collect();
-    covers::sources(edition.cover, edition.cover_source, &isbns, edition.work)
+    covers::sources(edition.cover, edition.cover_source, &isbns)
 }
 
 /// Keeps the covers of the most read books of every language ready.

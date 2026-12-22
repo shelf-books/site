@@ -58,7 +58,6 @@ const DOWNLOAD_BYTES: std::ops::RangeInclusive<usize> = 1000..=8 << 20;
 const HEADER_BYTES: usize = 1800;
 const MIN_SIDE: u32 = 60;
 const MIN_CONTRAST: f32 = 6.0;
-const OTHER_LIBRARIES: u32 = 1_000_000_000;
 const OPEN_LIBRARY_AUTHORS: u32 = 1_000_000_000;
 
 pub const DNB: u8 = 1;
@@ -192,7 +191,7 @@ fn missing() -> Response {
     (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, MISSING)]).into_response()
 }
 
-pub fn sources(cover: u32, source: u8, isbns: &[String], work: u32) -> Vec<Vec<String>> {
+pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
     let key = isbn13(cover);
     let open_library = "https://covers.openlibrary.org/b";
     let catalogue = match source {
@@ -208,13 +207,7 @@ pub fn sources(cover: u32, source: u8, isbns: &[String], work: u32) -> Vec<Vec<S
         }
         _ => Vec::new(),
     };
-    let is_listed = work < OTHER_LIBRARIES;
-    let record = format!("https://openlibrary.org/works/OL{work}W.json");
-    let groups = [
-        catalogue,
-        isbns.iter().flat_map(|isbn| by_isbn(isbn)).collect(),
-        is_listed.then_some(record).into_iter().collect(),
-    ];
+    let groups = [catalogue, isbns.iter().flat_map(|isbn| by_isbn(isbn)).collect()];
     groups.into_iter().filter(|group| !group.is_empty()).collect()
 }
 
@@ -527,20 +520,14 @@ async fn fetch(
     let unavailable = |_| Failure::Unavailable;
     let response = client.get(address).send().await.map_err(unavailable)?;
     let status = response.status();
-    if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS {
+    let is_refused =
+        [StatusCode::FORBIDDEN, StatusCode::TOO_MANY_REQUESTS].contains(&status);
+    if status.is_server_error() || is_refused {
         return Err(Failure::Unavailable);
     }
     let length = response.content_length().unwrap_or(0) as usize;
     if !status.is_success() || length > *DOWNLOAD_BYTES.end() {
         return Err(Failure::Missing);
-    }
-    if address.ends_with(".json") {
-        let record: serde_json::Value = response.json().await.map_err(unavailable)?;
-        let covers = record["covers"].as_array().into_iter().flatten();
-        let cover = covers.filter_map(|cover| cover.as_u64()).find(|&cover| cover > 0);
-        let cover = cover.ok_or(Failure::Missing)?;
-        let address = format!("https://covers.openlibrary.org/b/id/{cover}-L.jpg");
-        return Box::pin(fetch(client, &address, shape)).await;
     }
     let bytes = response.bytes().await.map_err(unavailable)?;
     let permit = DECODERS.acquire().await;
