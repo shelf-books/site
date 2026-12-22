@@ -3,6 +3,7 @@ use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use fast_image_resize::Resizer;
 use image::{
     DynamicImage, GrayImage, ImageReader, Limits, codecs::jpeg::JpegEncoder,
     imageops::FilterType,
@@ -27,7 +28,7 @@ use tokio::{
         mpsc::{Receiver, Sender, channel},
     },
     task::{JoinSet, spawn_blocking},
-    time::{Instant, sleep, timeout, timeout_at},
+    time::{sleep, timeout},
 };
 
 const USER_AGENT: &str = "Shelf (https://shlf.bid)";
@@ -39,7 +40,6 @@ const DAY: Duration = Duration::from_secs(86_400);
 const MISSING_FOR: Duration = DAY.saturating_mul(30);
 const UNAVAILABLE_FOR: Duration = Duration::from_secs(900);
 const TIMEOUT: Duration = Duration::from_secs(6);
-const BETTER_WAIT: Duration = Duration::from_millis(200);
 const ANSWER_WAIT: Duration = Duration::from_secs(8);
 const SECOND_TRY_WAIT: Duration = Duration::from_secs(1);
 const PREPARE_INTERVAL: Duration = Duration::from_secs(1);
@@ -81,7 +81,7 @@ const PLACEHOLDERS: [&str; 9] = [
     "064f59cc5c082ad3c25499d4428076fa0ebb38810015ecacd6135b99573e96c7",
 ];
 
-type Found = (usize, String, Result<DynamicImage, Failure>);
+type Found = (String, Result<DynamicImage, Failure>);
 type Turns = Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>;
 type Waiting = Arc<OnceCell<Result<Bytes, Failure>>>;
 
@@ -125,18 +125,14 @@ enum Failure {
 }
 
 impl Covers {
-    pub async fn book(
-        self: &Arc<Self>,
-        sources: Vec<Vec<String>>,
-        file: &str,
-    ) -> Response {
+    pub async fn book(self: &Arc<Self>, sources: Vec<String>, file: &str) -> Response {
         let Some(width) = Shape::Book.width(file) else { return missing() };
         self.answer(sources, Shape::Book, width).await
     }
 
     /// Fetches and encodes a cover nobody asked for yet, at most one per interval.
-    pub async fn prepare(self: &Arc<Self>, sources: Vec<Vec<String>>) {
-        let Some(first) = sources.iter().flatten().next() else { return };
+    pub async fn prepare(self: &Arc<Self>, sources: Vec<String>) {
+        let Some(first) = sources.first() else { return };
         let is_stored = self.file(first, "160.avif").exists();
         if is_stored || self.known_failure(first).is_some() {
             return sleep(KNOWN_INTERVAL).await;
@@ -168,7 +164,7 @@ impl Covers {
         let photo = format!(
             "https://covers.openlibrary.org/a/olid/OL{number}A-L.jpg?default=false"
         );
-        self.answer(vec![vec![photo]], Shape::Author, width).await
+        self.answer(vec![photo], Shape::Author, width).await
     }
 }
 
@@ -191,7 +187,7 @@ fn missing() -> Response {
     (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, MISSING)]).into_response()
 }
 
-pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
+pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<String> {
     let key = isbn13(cover);
     let open_library = "https://covers.openlibrary.org/b";
     let catalogue = match source {
@@ -207,8 +203,7 @@ pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
         }
         _ => Vec::new(),
     };
-    let groups = [catalogue, isbns.iter().flat_map(|isbn| by_isbn(isbn)).collect()];
-    groups.into_iter().filter(|group| !group.is_empty()).collect()
+    catalogue.into_iter().chain(isbns.iter().flat_map(|isbn| by_isbn(isbn))).collect()
 }
 
 fn archived(id: u32) -> String {
@@ -296,7 +291,7 @@ impl Covers {
 
     async fn answer(
         self: &Arc<Self>,
-        sources: Vec<Vec<String>>,
+        sources: Vec<String>,
         shape: Shape,
         width: u32,
     ) -> Response {
@@ -315,11 +310,11 @@ impl Covers {
 
     async fn image(
         self: &Arc<Self>,
-        sources: Vec<Vec<String>>,
+        sources: Vec<String>,
         shape: Shape,
         width: u32,
     ) -> Result<Bytes, Failure> {
-        let first = sources.iter().flatten().next().ok_or(Failure::Missing)?;
+        let first = sources.first().ok_or(Failure::Missing)?;
         let file = self.file(first, &format!("{width}.avif"));
         let stored = file.clone();
         if let Ok(Ok(image)) = spawn_blocking(move || read_requested(&stored)).await {
@@ -340,11 +335,11 @@ impl Covers {
 
     async fn create(
         &self,
-        sources: Vec<Vec<String>>,
+        sources: Vec<String>,
         shape: Shape,
         width: u32,
     ) -> Result<Bytes, Failure> {
-        let first = sources.iter().flatten().next().ok_or(Failure::Missing)?.clone();
+        let first = sources.first().ok_or(Failure::Missing)?.clone();
         let file = |width: u32| self.file(&first, &format!("{width}.avif"));
         let turn = self.turn(&first);
         let _turn = turn.lock().await;
@@ -381,19 +376,18 @@ impl Covers {
         turns.entry(first.to_string()).or_default().clone()
     }
 
-    /// The picture an earlier size was made of, otherwise the best one, which is noted.
+    /// The picture an earlier size was made of, otherwise the first found, which is noted.
     async fn chosen(
         &self,
         first: &str,
-        sources: Vec<Vec<String>>,
+        sources: Vec<String>,
         shape: Shape,
     ) -> Result<DynamicImage, Failure> {
         let note = self.file(first, "source");
         let noted = tokio::fs::read_to_string(&note).await.ok();
-        let known =
-            noted.filter(|address| sources.iter().flatten().any(|a| a == address));
+        let known = noted.filter(|address| sources.contains(address));
         if let Some(address) = known
-            && let Ok((_, image)) = self.download(vec![vec![address]], shape).await
+            && let Ok((_, image)) = self.download(vec![address], shape).await
         {
             return Ok(image);
         }
@@ -404,21 +398,18 @@ impl Covers {
 
     async fn download(
         &self,
-        sources: Vec<Vec<String>>,
+        sources: Vec<String>,
         shape: Shape,
     ) -> Result<(String, DynamicImage), Failure> {
-        let pending: Vec<usize> = sources.iter().map(Vec::len).collect();
         let mut running = JoinSet::new();
-        for (group, addresses) in sources.into_iter().enumerate() {
-            for address in addresses {
-                let client = self.client.clone();
-                running.spawn(async move {
-                    let found = fetch_twice(&client, &address, shape).await;
-                    (group, address, found)
-                });
-            }
+        for address in sources {
+            let client = self.client.clone();
+            running.spawn(async move {
+                let found = fetch_twice(&client, &address, shape).await;
+                (address, found)
+            });
         }
-        best_of(pending, running).await
+        first_found(running).await
     }
 
     async fn encoded(
@@ -450,38 +441,18 @@ impl Covers {
     }
 }
 
-/// The image of the first group that has one. Once any is found, better ones get
-/// `BETTER_WAIT` to arrive.
-async fn best_of(
-    mut pending: Vec<usize>,
+async fn first_found(
     mut running: JoinSet<Found>,
 ) -> Result<(String, DynamicImage), Failure> {
     let mut failure = Failure::Missing;
-    let mut best: Option<(usize, String, DynamicImage)> = None;
-    let mut deadline = None;
-    loop {
-        let next = match deadline {
-            Some(deadline) => {
-                timeout_at(deadline, running.join_next()).await.ok().flatten()
-            }
-            None => running.join_next().await,
-        };
-        let Some(Ok((group, address, found))) = next else { break };
-        pending[group] -= 1;
+    while let Some(Ok((address, found))) = running.join_next().await {
         match found {
-            Ok(image) if best.as_ref().is_none_or(|(known, ..)| group < *known) => {
-                best = Some((group, address, image));
-            }
+            Ok(image) => return Ok((address, image)),
             Err(Failure::Unavailable) => failure = Failure::Unavailable,
-            _ => {}
+            Err(Failure::Missing) => {}
         }
-        let Some((group, ..)) = &best else { continue };
-        if pending[..*group].iter().all(|&count| count == 0) {
-            break;
-        }
-        deadline.get_or_insert_with(|| Instant::now() + BETTER_WAIT);
     }
-    best.map(|(_, address, image)| (address, image)).ok_or(failure)
+    Err(failure)
 }
 
 async fn encode_in_background(mut waiting: Receiver<(PathBuf, DynamicImage)>) {
@@ -599,7 +570,12 @@ fn scaled(image: &DynamicImage, shape: Shape, width: u32) -> DynamicImage {
         return image.clone();
     }
     let side = |side: u32| ((f64::from(side) * scale).round() as u32).max(1);
-    image.resize_exact(side(image.width()), side(image.height()), FilterType::Lanczos3)
+    let (width, height) = (side(image.width()), side(image.height()));
+    let mut resized = DynamicImage::new(width, height, image.color());
+    match Resizer::new().resize(image, &mut resized, None) {
+        Ok(()) => resized,
+        Err(_) => image.resize_exact(width, height, FilterType::Lanczos3),
+    }
 }
 
 fn avif(image: &DynamicImage) -> Option<Vec<u8>> {
@@ -832,7 +808,7 @@ pub mod tests {
         let directory = scratch("covers");
         let covers = Arc::new(Covers::new(directory.clone()));
         let source = "https://unreachable.invalid/cover.jpg";
-        let wanted = || vec![vec![source.to_string()]];
+        let wanted = || vec![source.to_string()];
         let failed = covers.image(wanted(), Shape::Book, 160).await;
         assert!(matches!(failed, Err(Failure::Unavailable)));
         assert!(covers.file(source, "unavailable").exists());
@@ -856,25 +832,19 @@ pub mod tests {
     }
 
     #[tokio::test]
-    async fn slow_sources_are_not_awaited_once_an_image_is_found() {
-        let image = |side| DynamicImage::ImageRgb8(gradient(side, side));
-        let race = |better: u64| {
-            let mut running: JoinSet<Found> = JoinSet::new();
-            for (group, delay, side) in [(0, better, 100), (1, 0, 200)] {
-                let image = image(side);
-                running.spawn(async move {
-                    sleep(Duration::from_millis(delay)).await;
-                    (group, String::new(), Ok(image))
-                });
-            }
-            best_of(vec![1, 1], running)
-        };
-        let width = |found: Result<(String, DynamicImage), Failure>| {
-            found.ok().unwrap().1.width()
-        };
-        assert_eq!(width(race(20).await), 100, "a better one soon after is taken");
-        let started = Instant::now();
-        assert_eq!(width(race(20_000).await), 200);
+    async fn the_first_image_found_is_taken() {
+        let mut running: JoinSet<Found> = JoinSet::new();
+        for (name, delay, is_found) in
+            [("slow", 20_000, true), ("quick", 20, true), ("missing", 0, false)]
+        {
+            let image = DynamicImage::ImageRgb8(gradient(100, 150));
+            running.spawn(async move {
+                sleep(Duration::from_millis(delay)).await;
+                (name.to_string(), is_found.then_some(image).ok_or(Failure::Missing))
+            });
+        }
+        let started = std::time::Instant::now();
+        assert_eq!(first_found(running).await.ok().unwrap().0, "quick");
         assert!(started.elapsed() < Duration::from_secs(10));
     }
 
@@ -900,7 +870,7 @@ pub mod tests {
         let directory = scratch("one-picture");
         let covers = Covers::new(directory.clone());
         let [better, other] = ["better", "other"].map(|name| format!("{address}/{name}"));
-        let sources = || vec![vec![better.clone()], vec![other.clone()]];
+        let sources = || vec![better.clone(), other.clone()];
         for _ in 0..2 {
             assert!(covers.chosen(&better, sources(), Shape::Book).await.is_ok());
             let note = fs::read_to_string(covers.file(&better, "source")).unwrap();
@@ -934,7 +904,7 @@ pub mod tests {
         let directory = scratch("slow-covers");
         let covers = Arc::new(Covers::new(directory.clone()));
         let source = "https://unreachable.invalid/slow.jpg";
-        let wanted = || vec![vec![source.to_string()]];
+        let wanted = || vec![source.to_string()];
         let places = covers.places.acquire_many(COVERS_AT_ONCE as u32).await.unwrap();
         let answer = covers.book(wanted(), "160.avif").await;
         assert_eq!(answer.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -952,8 +922,8 @@ pub mod tests {
     async fn requests_for_the_same_image_share_one_result() {
         let directory = scratch("shared-covers");
         let covers = Arc::new(Covers::new(directory.clone()));
-        let sources = || vec![vec!["https://unreachable.invalid/shared.jpg".to_string()]];
-        let file = covers.file(&sources()[0][0], "160.avif");
+        let sources = || vec!["https://unreachable.invalid/shared.jpg".to_string()];
+        let file = covers.file(&sources()[0], "160.avif");
         let running = Waiting::default();
         covers.running.lock().unwrap().insert(file, running.clone());
 
@@ -984,7 +954,7 @@ pub mod tests {
         }
         let kept = || files.each_ref().map(|file| file.exists());
 
-        let oldest = vec![vec![source(4)]];
+        let oldest = vec![source(4)];
         assert!(covers.image(oldest, Shape::Book, 160).await.is_ok());
         remove_least_recently_requested(&directory, 0).unwrap();
         assert_eq!(kept(), [true; 4]);

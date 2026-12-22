@@ -14,6 +14,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 base64 = "0.22"
 books = { git = "https://github.com/shelf-books/catalogue", rev = "13f9ca6" }
 facts = { git = "https://github.com/shelf-books/crawler", rev = "d69548b" }
+fast_image_resize = { version = "6.2", features = ["image"] }
 form_urlencoded = "1"
 getrandom = "0.4"
 hmac = "0.13"

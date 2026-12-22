@@ -117,7 +117,7 @@ async fn cover(
     tagged(site.covers.book(sources, file).await, tag(WORK, work))
 }
 
-fn cover_sources(snapshot: &Snapshot, number: u32) -> Vec<Vec<String>> {
+fn cover_sources(snapshot: &Snapshot, number: u32) -> Vec<String> {
     let books = &snapshot.books;
     let edition = books.edition(number);
     let isbns: Vec<String> =
