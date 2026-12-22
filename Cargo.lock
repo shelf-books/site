@@ -353,7 +353,7 @@ dependencies = [
 [[package]]
 name = "books"
 version = "0.1.0"
-source = "git+https://github.com/shelf-books/catalogue?rev=13f9ca6#13f9ca6c8fc8cb0d2016b39b98fb10fdb7e402e8"
+source = "git+https://github.com/shelf-books/catalogue?rev=2695938#2695938aa5fcd5f96178368a0c9e501ea8eb14f6"
 dependencies = [
  "bytemuck",
  "libc",
