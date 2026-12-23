@@ -857,7 +857,9 @@ fn similar_books_share_form_and_genre() {
         let tags = |number: u32| -> Vec<u8> {
             let tags = books.card(books.edition(number)).tags.iter().copied();
             let is_category = |tag: &u8| {
-                language.tag(*tag).is_some_and(|known| known.category == category)
+                language
+                    .tag(u32::from(*tag))
+                    .is_some_and(|known| known.category == category)
             };
             tags.filter(is_category).collect()
         };

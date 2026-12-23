@@ -1721,7 +1721,7 @@
           "Catalogue"
         ],
         "summary": "List tags",
-        "description": "Every tag (genre, topic, audience, form, accolade) of a catalogue with its localized label and how many works carry it, most used first. Use the slug as `tag` filter.",
+        "description": "Every tag (genre, topic, audience, form, accolade, theme) of a catalogue with its localized label and how many works carry it, most used first. Use the slug as `tag` filter.",
         "parameters": [
           {
             "$ref": "#/components/parameters/language",
@@ -2838,7 +2838,7 @@
             "description": "Name in the language of the catalogue"
           }
         },
-        "description": "A genre, topic, form or audience"
+        "description": "A genre, topic, form, audience or theme"
       },
       "Contributor": {
         "type": "object",
@@ -3826,7 +3826,7 @@
             "properties": {
               "category": {
                 "type": "string",
-                "description": "Like `genre`, `topic`, `form` or `audience`"
+                "description": "Like `genre`, `topic`, `form`, `audience` or `theme`"
               },
               "works": {
                 "type": "integer",
@@ -3867,7 +3867,7 @@
           },
           "category": {
             "type": "string",
-            "description": "genre, topic, audience, form or accolade"
+            "description": "genre, topic, audience, form, accolade or theme"
           },
           "languages": {
             "type": "array",

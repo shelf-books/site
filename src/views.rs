@@ -4,7 +4,9 @@ use crate::edits::{AUTHOR, WORK};
 use books::isbn::{isbn_key, isbn10, isbn13};
 use books::search::Query;
 use books::words::tokenize;
-use books::{COVERED, Card, Details, Edition as BookEdition, Person, Printing};
+use books::{
+    COVERED, Card, Details, Edition as BookEdition, Language, Person, Printing, THEME,
+};
 use serde::{Serialize, Serializer};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
@@ -1021,7 +1023,7 @@ pub struct Filter {
     pub language: Option<u8>,
     author: Option<Option<u32>>,
     author_groups: Vec<u32>,
-    tags: Option<Vec<Option<u8>>>,
+    tags: Option<Vec<Option<u32>>>,
     years: RangeInclusive<u16>,
     cover: Option<bool>,
     included: Vec<u32>,
@@ -1047,7 +1049,7 @@ impl Snapshot {
         let tag_numbers = |slug| {
             let numbers = books.languages.iter().map(|language| {
                 let found = language.tags.iter().position(|tag| tag.slug == slug)?;
-                u8::try_from(found).ok()
+                u32::try_from(found).ok()
             });
             numbers.collect()
         };
@@ -1104,7 +1106,8 @@ impl Snapshot {
         edited.map_or(edition.year, |year| year.parse().unwrap_or(0))
     }
 
-    pub fn accepts(&self, filter: &Filter, edition: &BookEdition) -> bool {
+    pub fn accepts(&self, filter: &Filter, number: u32) -> bool {
+        let edition = self.books.edition(number);
         let tag = filter.tags.as_ref().map(|tags| tags[usize::from(edition.language)]);
         let is_possible = filter.language.is_none_or(|wanted| edition.language == wanted)
             && filter.cover.is_none_or(|wanted| edition.has_cover() == wanted)
@@ -1121,7 +1124,11 @@ impl Snapshot {
         let has_author = |wanted| {
             card.credits.iter().any(|&credit| self.books.credit_author(credit) == wanted)
         };
-        author.is_none_or(has_author) && tag.is_none_or(|tag| card.tags.contains(&tag))
+        let has_tag = |tag: u32| match self.language_of(edition).tag(tag) {
+            Some(theme) if theme.category == THEME => self.books.is_tagged(number, theme),
+            _ => card.tags.iter().any(|&known| u32::from(known) == tag),
+        };
+        author.is_none_or(has_author) && tag.is_none_or(has_tag)
     }
 
     fn year_check(filter: &Filter) -> impl Fn(u16) -> bool {
@@ -1137,7 +1144,7 @@ impl Snapshot {
         }
     }
 
-    fn tagged(&self, language: u8, tags: &[Option<u8>]) -> &[u32] {
+    fn tagged(&self, language: u8, tags: &[Option<u32>]) -> &[u32] {
         let index = usize::from(language);
         let tag = tags[index].and_then(|tag| self.books.languages[index].tag(tag));
         tag.map_or(&[], |tag| self.books.tagged(tag))
@@ -1199,9 +1206,7 @@ impl Snapshot {
             let works =
                 author.map(|author| self.author_editions(author, filter.language));
             let works = works.unwrap_or_default().into_iter();
-            return Box::new(
-                works.filter(|&number| self.accepts(filter, books.edition(number))),
-            );
+            return Box::new(works.filter(|&number| self.accepts(filter, number)));
         }
         if let Some(language) = filter.language {
             return self.listed(filter, language, usize::MAX);
@@ -1217,6 +1222,10 @@ impl Snapshot {
 impl Snapshot {
     pub fn id(&self, edition: &BookEdition) -> u32 {
         self.books.id(edition.group)
+    }
+
+    fn language_of(&self, edition: &BookEdition) -> &Language {
+        &self.books.languages[usize::from(edition.language)]
     }
 
     pub fn code(&self, edition: &BookEdition) -> &str {
@@ -1601,7 +1610,9 @@ impl Snapshot {
         let own_norm = own.iter().sum::<f32>().sqrt();
         let required = SHARED_CATEGORIES.map(|category| {
             let is_category = |tag: &&u8| {
-                language.tag(**tag).is_some_and(|known| known.category == category)
+                language
+                    .tag(u32::from(**tag))
+                    .is_some_and(|known| known.category == category)
             };
             card.tags.iter().filter(is_category).copied().collect::<Vec<u8>>()
         });
@@ -1687,10 +1698,10 @@ impl Snapshot {
         &self,
         query: &str,
         wanted: usize,
-        accepts: impl Fn(&BookEdition) -> bool,
+        accepts: impl Fn(u32) -> bool,
     ) -> Vec<u32> {
         let hits =
-            Query::new(&self.books, query).search(wanted, |_, edition| accepts(edition));
+            Query::new(&self.books, query).search(wanted, |number, _| accepts(number));
         hits.iter().map(|hit| hit.edition).collect()
     }
 
@@ -1698,13 +1709,13 @@ impl Snapshot {
         &self,
         query: &str,
         wanted: usize,
-        accepts: impl Fn(&BookEdition) -> bool,
+        accepts: impl Fn(u32) -> bool,
         accepts_added: impl Fn(&Book) -> bool,
     ) -> Vec<u32> {
         if let Some(key) = isbn_key(query) {
             let is_accepted = |number: &u32| match number.checked_sub(ADDED) {
                 Some(added) => accepts_added(&self.added_book(added)),
-                None => accepts(self.books.edition(*number)),
+                None => accepts(*number),
             };
             return self.isbn_number(key).filter(is_accepted).into_iter().collect();
         }
@@ -1744,7 +1755,7 @@ impl Snapshot {
         let is_popular = matches!(options.sort, None | Some(Sort::Popular));
         if !is_popular && isbn_key(query).is_none() {
             let mut found =
-                self.found(query, MAX_BOOKS, |edition| self.accepts(&filter, edition));
+                self.found(query, MAX_BOOKS, |number| self.accepts(&filter, number));
             self.sort(&mut found, options.sort);
             let added = self.found_added(query, |book| self.accepts_added(&filter, book));
             let added = added.into_iter().flatten();
@@ -1754,7 +1765,7 @@ impl Snapshot {
         let found = self.found_with_added(
             query,
             wanted,
-            |edition| self.accepts(&filter, edition),
+            |number| self.accepts(&filter, number),
             |book| self.accepts_added(&filter, book),
         );
         Ok(self.page(found.into_iter(), paging))
@@ -1767,7 +1778,10 @@ impl Snapshot {
         let found = self.found_with_added(
             query,
             SUGGESTED_BOOKS,
-            |edition| language.is_none_or(|wanted| edition.language == wanted),
+            |number| {
+                let edition = self.books.edition(number);
+                language.is_none_or(|wanted| edition.language == wanted)
+            },
             |book| code.is_none_or(|code| code == book.language),
         );
         let authors =
@@ -1843,7 +1857,7 @@ impl Snapshot {
                 .wrapping_add(1_442_695_040_888_963_407);
             let number =
                 popular.swap_remove(((seed >> 33) % popular.len() as u64) as usize);
-            if self.accepts(&filter, self.books.edition(number)) {
+            if self.accepts(&filter, number) {
                 return Ok(self.book(number));
             }
         }
@@ -1948,7 +1962,7 @@ impl Snapshot {
         let filter = self.filter(&options)?;
         let index = self.author_index(id)?;
         let mut works = self.author_editions(index, filter.language);
-        works.retain(|&number| self.accepts(&filter, self.books.edition(number)));
+        works.retain(|&number| self.accepts(&filter, number));
         let total = Some(works.len());
         self.sort(&mut works, options.sort);
         Ok(Page { total, ..self.page(works.into_iter(), paging) })
@@ -1957,7 +1971,8 @@ impl Snapshot {
     pub fn search_series(&self, query: &str, options: Options) -> Answer<Vec<SeriesHit>> {
         let limit = limit(&options, DEFAULT_NAMES)?;
         let language = self.wanted_language(&options)?;
-        let found = self.found(query.trim(), SEARCHED, |edition| {
+        let found = self.found(query.trim(), SEARCHED, |number| {
+            let edition = self.books.edition(number);
             edition.series().is_some()
                 && language.is_none_or(|wanted| edition.language == wanted)
         });
@@ -2173,7 +2188,7 @@ impl Snapshot {
             original_language: owned(about.value("original_language")),
             first_published: first_published
                 .filter(|&year| year != i32::from(edition.year)),
-            tags: self.work_tags(number, &about),
+            tags: self.work_tags(number, &details.themes, &about),
             series,
             translators: translators(&details, &about, code),
             contributors: contributors(&details, &about),
@@ -2254,10 +2269,11 @@ impl Snapshot {
         self.isbn_number(key).is_none_or(|number| self.book(number).id == id)
     }
 
-    fn work_tags(&self, number: u32, about: &About) -> Vec<Tag> {
+    fn work_tags(&self, number: u32, themes: &[u32], about: &About) -> Vec<Tag> {
         let (edition, card) = self.card(number);
-        let own = &self.books.languages[usize::from(edition.language)];
-        let known = card.tags.iter().filter_map(|&tag| own.tag(tag));
+        let own = self.language_of(edition);
+        let numbers = card.tags.iter().map(|&tag| u32::from(tag));
+        let known = numbers.chain(themes.iter().copied()).filter_map(|tag| own.tag(tag));
         let mut tags: Vec<Tag> = known
             .map(|tag| Tag { slug: tag.slug.clone(), label: tag.label.clone() })
             .collect();
