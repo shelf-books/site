@@ -2,7 +2,7 @@
 {% block scripts %}<script src={{ crate::pages::assets::FILTER_JS }} defer></script>{% endblock %}
 {% block title %}{{ texts.sized(texts.get("catalogue_title")) }}{% endblock %}
 {% block description %}{{ texts.sized(texts.get("catalogue_lead")) }}{% endblock %}
-{% block head %}<link rel=canonical href=https://shlf.bid/><link rel=service-desc type=application/json href=/openapi.json><link rel=service-doc href=/api><meta property=og:title content="{{ texts.sized(texts.get("catalogue_title")) }}"><meta property=og:description content="{{ texts.sized(texts.get("catalogue_lead")) }}"><meta property=og:url content=https://shlf.bid/><meta property=og:type content=website>
+{% block head %}<meta http-equiv=Content-Security-Policy content="img-src 'self' data:"><link rel=canonical href=https://shlf.bid/><link rel=service-desc type=application/json href=/openapi.json><link rel=service-doc href=/api><meta property=og:title content="{{ texts.sized(texts.get("catalogue_title")) }}"><meta property=og:description content="{{ texts.sized(texts.get("catalogue_lead")) }}"><meta property=og:url content=https://shlf.bid/><meta property=og:type content=website>
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"WebSite","name":"Shelf","potentialAction":{"@type":"SearchAction","query-input":"required name=search_term_string","target":"https://shlf.bid/search?q={search_term_string}"},"url":"https://shlf.bid/"}</script>
 <link rel=preload as=image href={{ crate::pages::assets::LIBRARY_DARK_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::LIBRARY_DARK_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (max-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::LIBRARY_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::LIBRARY_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (max-aspect-ratio: 5/6)">{% endblock %}
 {% block hero %}<div class=hero>{% endblock %}
@@ -69,4 +69,5 @@ bibliography</a>, Nasjonalbiblioteket via Sikt
 <a href=https://labs.onb.ac.at/en/dataset/catalogue/>ÖNB Labs / Österreichische
 Nationalbibliothek</a> (CC0) ·
 <a href=https://data.gov.lt/datasets/2625/>Lietuvos nacionalinė Martyno Mažvydo biblioteka</a>, LIBIS
-(<a href=https://creativecommons.org/licenses/by-nc/4.0/>CC BY-NC 4.0</a>).</p></main>{% endblock %}
+(<a href=https://creativecommons.org/licenses/by-nc/4.0/>CC BY-NC 4.0</a>).</p>
+<p class=muted><a href="https://serverdex.io/server/bid-shlf-books?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="Shelf book catalogue — listed on Serverdex" width="123" height="40" loading="lazy"></a></p></main>{% endblock %}
