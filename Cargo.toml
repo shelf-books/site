@@ -12,7 +12,7 @@ arc-swap = "1.9.5"
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
 axum = { version = "0.8", default-features = false, features = ["matched-path", "http1", "json", "query", "tokio"] }
 base64 = "0.22"
-books = { git = "https://github.com/shelf-books/catalogue", rev = "98ee5b3" }
+books = { git = "https://github.com/shelf-books/catalogue", rev = "74fd5ac" }
 facts = { git = "https://github.com/shelf-books/crawler", rev = "d69548b" }
 fast_image_resize = { version = "6.2", features = ["image"] }
 form_urlencoded = "1"
