@@ -29,6 +29,10 @@
   --body: "Instrument Sans", system-ui, sans-serif;
   --heavy: 700;
   --radius: 6px;
+  --sky: #fff1e4;
+  --wave-far: #fbdcc8;
+  --wave: #f6c6a9;
+  --wave-near: #efae8b;
   --image: url(/assets/library_wide.avif);
   --scrim: linear-gradient(rgb(233 223 208 / 0.5), rgb(233 223 208 / 0) 40%);
   color-scheme: light;
