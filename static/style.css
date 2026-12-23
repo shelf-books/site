@@ -559,7 +559,7 @@ form button {
 }
 
 .strip img {
-  width: max(1100px, 100vw);
+  width: max(1500px, 130vw);
   padding-inline-end: 8px;
 }
 
