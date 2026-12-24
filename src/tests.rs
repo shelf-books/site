@@ -676,6 +676,52 @@ fn year_filters_follow_edited_years() {
 }
 
 #[test]
+fn tags_combine_and_exclude() {
+    let data = snapshot();
+    let ids = |tag: &str| -> Vec<u32> {
+        let options =
+            Options { tag: Some(tag), language: Some("en"), ..Options::default() };
+        let page = data.catalogue("en", options).expect("catalogue");
+        assert_eq!(page.total, Some(page.results.len()));
+        let ids: Vec<u32> = page.results.iter().map(|book| book.id).collect();
+        let searched = data.search("harry potter", options).expect("search").results;
+        let named = page.results.iter().filter(|book| book.title.contains("Harry"));
+        assert_eq!(searched.len(), named.count(), "{tag}");
+        ids
+    };
+    let all = ids("");
+    let tags = data.tags(Options::default()).expect("tags");
+    let (first, second) = tags
+        .iter()
+        .flat_map(|one| tags.iter().map(move |two| (&*one.slug, &*two.slug)))
+        .find(|(one, two)| {
+            let (one, two) = (ids(one), ids(two));
+            one.iter().any(|id| two.contains(id))
+                && one.iter().any(|id| !two.contains(id))
+        })
+        .expect("tags that overlap");
+    let (with_first, with_second) = (ids(first), ids(second));
+    let picked = |accepts: &dyn Fn(&u32) -> bool| -> Vec<u32> {
+        all.iter().copied().filter(accepts).collect()
+    };
+    let has = |list: &[u32], id: &u32| list.contains(id);
+    assert_eq!(
+        ids(&format!("{first}, {second}")),
+        picked(&|id| has(&with_first, id) && has(&with_second, id))
+    );
+    assert_eq!(
+        ids(&format!("{first},-{second}")),
+        picked(&|id| has(&with_first, id) && !has(&with_second, id))
+    );
+    assert_eq!(ids(&format!("-{second}")), picked(&|id| !has(&with_second, id)));
+    assert_eq!(ids("-no-such-tag"), all);
+    assert!(ids(&format!("{first},no-such-tag")).is_empty());
+    let many = "a,".repeat(51);
+    let many = Options { tag: Some(&many), ..Options::default() };
+    assert_eq!(data.search("harry", many).err().map(|error| error.status), Some(400));
+}
+
+#[test]
 fn edited_facts_and_editions_reach_the_work() {
     use crate::edits::{EDITION, Edit, Overlay, WORK};
     let books = Arc::new(books::Books::open(Path::new(FIXTURE)).expect("fixture"));

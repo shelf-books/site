@@ -2505,7 +2505,7 @@
       "tag": {
         "name": "tag",
         "in": "query",
-        "description": "Only works with this tag slug (see /api/v1/tags)",
+        "description": "Only works with this tag slug (see /api/v1/tags). Several, separated by commas, must all fit, and a `-` in front leaves works with the tag out: `ghosts,-romance`. At most 50.",
         "schema": {
           "type": "string"
         },

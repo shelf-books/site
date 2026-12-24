@@ -450,6 +450,7 @@ const DEFAULT_LIMIT: usize = 20;
 const DEFAULT_SIMILAR: usize = 12;
 const DEFAULT_NAMES: usize = 5;
 pub const MAX_BOOKS: usize = 2500;
+const MAX_TAGS: usize = 50;
 const SEARCHED: usize = 50;
 const SUGGESTED_BOOKS: usize = 6;
 const SUGGESTED_AUTHORS: usize = 2;
@@ -1019,11 +1020,27 @@ pub struct SeriesOf<'a> {
     pub volumes: Vec<(u32, u32)>,
 }
 
+/// Numbers of tags in one language
+struct TagFilter {
+    wanted: Vec<u32>,
+    unwanted: Vec<u32>,
+}
+
+/// Whether a list of places has one. The places asked for must ascend.
+fn reaches(list: &mut &[u32], place: u32) -> bool {
+    while let [first, rest @ ..] = *list
+        && *first < place
+    {
+        *list = rest;
+    }
+    list.first() == Some(&place)
+}
+
 pub struct Filter {
     pub language: Option<u8>,
     author: Option<Option<u32>>,
     author_groups: Vec<u32>,
-    tags: Option<Vec<Option<u32>>>,
+    tags: Option<Vec<Option<TagFilter>>>,
     years: RangeInclusive<u16>,
     cover: Option<bool>,
     included: Vec<u32>,
@@ -1046,13 +1063,6 @@ impl Snapshot {
 
     pub fn filter(&self, options: &Options) -> Answer<Filter> {
         let books = &self.books;
-        let tag_numbers = |slug| {
-            let numbers = books.languages.iter().map(|language| {
-                let found = language.tags.iter().position(|tag| tag.slug == slug)?;
-                u32::try_from(found).ok()
-            });
-            numbers.collect()
-        };
         if let (Some(from), Some(to)) = (options.year_from, options.year_to)
             && from > to
         {
@@ -1072,12 +1082,40 @@ impl Snapshot {
             language: self.wanted_language(options)?,
             author,
             author_groups,
-            tags: options.tag.filter(|tag| !tag.is_empty()).map(tag_numbers),
+            tags: self.tag_filters(options.tag.unwrap_or_default())?,
             years,
             cover: options.cover,
             included,
             excluded,
         })
+    }
+
+    /// For each language the tags of a list like `ghosts,-romance`, or nothing if it lacks
+    /// a wanted one.
+    fn tag_filters(&self, slugs: &str) -> Answer<Option<Vec<Option<TagFilter>>>> {
+        let slugs = slugs.split(',').map(str::trim).filter(|slug| !slug.is_empty());
+        let slugs: Vec<&str> = slugs.collect();
+        if slugs.is_empty() {
+            return Ok(None);
+        }
+        if slugs.len() > MAX_TAGS {
+            return Err(Error::invalid(format!("tag takes 1-{MAX_TAGS} slugs")));
+        }
+        let in_language = |language: &Language| {
+            let mut numbers = TagFilter { wanted: Vec::new(), unwanted: Vec::new() };
+            for slug in &slugs {
+                let unwanted = slug.strip_prefix('-');
+                let slug = unwanted.unwrap_or(slug);
+                let number = language.tags.iter().position(|tag| tag.slug == slug);
+                let number = number.map(|number| number as u32);
+                match unwanted {
+                    Some(_) => numbers.unwanted.extend(number),
+                    None => numbers.wanted.push(number?),
+                }
+            }
+            Some(numbers)
+        };
+        Ok(Some(self.books.languages.iter().map(in_language).collect()))
     }
 
     /// Editions whose edited year is in the range while the catalogue's is not, and
@@ -1108,27 +1146,30 @@ impl Snapshot {
 
     pub fn accepts(&self, filter: &Filter, number: u32) -> bool {
         let edition = self.books.edition(number);
-        let tag = filter.tags.as_ref().map(|tags| tags[usize::from(edition.language)]);
+        let tags = filter.tags.as_ref().map(|tags| &tags[usize::from(edition.language)]);
         let is_possible = filter.language.is_none_or(|wanted| edition.language == wanted)
             && filter.cover.is_none_or(|wanted| edition.has_cover() == wanted)
             && (filter.years == ALL_YEARS || filter.years.contains(&self.year(edition)))
-            && tag != Some(None)
+            && !matches!(tags, Some(None))
             && filter.author.is_none_or(|_| {
                 filter.author_groups.binary_search(&edition.group).is_ok()
             });
-        let (tag, author) = (tag.flatten(), filter.author.flatten());
-        if !is_possible || tag.is_none() && author.is_none() {
+        let (tags, author) = (tags.and_then(Option::as_ref), filter.author.flatten());
+        if !is_possible || tags.is_none() && author.is_none() {
             return is_possible;
         }
         let card = self.books.card(edition);
         let has_author = |wanted| {
             card.credits.iter().any(|&credit| self.books.credit_author(credit) == wanted)
         };
-        let has_tag = |tag: u32| match self.language_of(edition).tag(tag) {
+        let has_tag = |&tag: &u32| match self.language_of(edition).tag(tag) {
             Some(theme) if theme.category == THEME => self.books.is_tagged(number, theme),
             _ => card.tags.iter().any(|&known| u32::from(known) == tag),
         };
-        author.is_none_or(has_author) && tag.is_none_or(has_tag)
+        author.is_none_or(has_author)
+            && tags.is_none_or(|tags| {
+                tags.wanted.iter().all(has_tag) && !tags.unwanted.iter().any(has_tag)
+            })
     }
 
     fn year_check(filter: &Filter) -> impl Fn(u16) -> bool {
@@ -1144,10 +1185,26 @@ impl Snapshot {
         }
     }
 
-    fn tagged(&self, language: u8, tags: &[Option<u32>]) -> &[u32] {
-        let index = usize::from(language);
-        let tag = tags[index].and_then(|tag| self.books.languages[index].tag(tag));
+    fn tagged(&self, language: u8, tag: u32) -> &[u32] {
+        let tag = self.books.languages[usize::from(language)].tag(tag);
         tag.map_or(&[], |tag| self.books.tagged(tag))
+    }
+
+    /// Ascending places in the list of a language of the books its tags let through.
+    fn places<'a>(&'a self, language: u8, tags: &TagFilter) -> Numbers<'a> {
+        let lists = |tags: &[u32]| -> Vec<&'a [u32]> {
+            tags.iter().map(|&tag| self.tagged(language, tag)).collect()
+        };
+        let (mut wanted, mut unwanted) = (lists(&tags.wanted), lists(&tags.unwanted));
+        wanted.sort_by_key(|list| Reverse(list.len()));
+        let candidates: Numbers = match wanted.pop() {
+            Some(rarest) => Box::new(rarest.iter().copied()),
+            None => Box::new(0..self.books.listed(language).len() as u32),
+        };
+        Box::new(candidates.filter(move |&place| {
+            wanted.iter_mut().all(|list| reaches(list, place))
+                && !unwanted.iter_mut().any(|list| reaches(list, place))
+        }))
     }
 
     fn listed<'a>(
@@ -1167,12 +1224,14 @@ impl Snapshot {
             let all = all.filter(move |&(&number, &year)| is_accepted(number, year));
             return Box::new(all.map(|(&number, _)| number));
         };
-        let tagged = self.tagged(language, tags);
-        let end = tagged.partition_point(|&place| (place as usize) < depth);
-        let tagged = tagged[..end].iter().map(|&place| place as usize);
-        let tagged =
-            tagged.filter(move |&place| is_accepted(listed[place], years[place]));
-        Box::new(tagged.map(|place| listed[place]))
+        let Some(tags) = &tags[usize::from(language)] else {
+            return Box::new(std::iter::empty());
+        };
+        let places = self.places(language, tags).map(|place| place as usize);
+        let places = places.take_while(move |&place| place < depth);
+        let places =
+            places.filter(move |&place| is_accepted(listed[place], years[place]));
+        Box::new(places.map(|place| listed[place]))
     }
 
     pub fn count(&self, filter: &Filter, language: u8) -> usize {
@@ -1183,7 +1242,16 @@ impl Snapshot {
             return self.listed(filter, language, usize::MAX).count();
         }
         let years = self.books.years(language);
-        let tagged = filter.tags.as_ref().map(|tags| self.tagged(language, tags));
+        let tags = filter.tags.as_ref().map(|tags| &tags[usize::from(language)]);
+        let tagged = match tags {
+            None => None,
+            Some(Some(TagFilter { wanted, unwanted }))
+                if wanted.len() == 1 && unwanted.is_empty() =>
+            {
+                Some(self.tagged(language, wanted[0]))
+            }
+            Some(_) => return self.listed(filter, language, usize::MAX).count(),
+        };
         if filter.cover.is_none() && filter.years == ALL_YEARS {
             return tagged.map_or(years.len(), <[u32]>::len);
         }
@@ -1345,7 +1413,12 @@ impl Snapshot {
             && filter.cover.is_none_or(|wanted| book.cover == wanted)
             && filter.years.contains(&year)
             && filter.author.is_none()
-            && filter.tags.is_none()
+            && filter.tags.as_ref().is_none_or(|tags| {
+                let language = self.books.language(&book.language);
+                let tags =
+                    language.and_then(|language| tags[usize::from(language)].as_ref());
+                tags.is_some_and(|tags| tags.wanted.is_empty())
+            })
     }
 
     fn found_added(&self, query: &str, accepts: impl Fn(&Book) -> bool) -> [Vec<u32>; 2] {
