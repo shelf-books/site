@@ -268,6 +268,7 @@ fn shown(edit: &Edit, removed: bool) -> data::Edit {
         field: edit.field.clone(),
         value: if removed { edit.old.clone() } else { edit.value.clone() },
         detail: detail.clone(),
+        year: edit.year,
         language: edit.language.clone(),
         removed,
     }

@@ -7,6 +7,21 @@ const MAX_AWARDS: usize = 60;
 const MAX_TEXT: usize = 5000;
 const MAX_OCCUPATIONS: usize = 6;
 pub const WEBSITE: &str = "Website";
+const RESULTS: [&str; 5] = ["won", "shortlisted", "longlisted", "nominated", "listed"];
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
 const RUSSIAN_LABELS: &str = "fantlab";
 
 const WORK_FIELDS: [(&str, &str); 15] = [
@@ -150,6 +165,7 @@ impl About {
             if field == "link" && !edit.detail.is_empty() {
                 fact.detail.clone_from(&edit.detail);
             }
+            fact.year = fact.year.or(edit.year);
             fact.language.clone_from(&edit.language);
             added.push(fact);
         }
@@ -254,6 +270,9 @@ fn is_removed_by(fact: &Fact, edit: &Edit, is_field: bool) -> bool {
 }
 
 fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fact> {
+    if is_broken(value) || is_broken(detail) {
+        return None;
+    }
     let mut fact = Fact {
         field,
         value: value.to_string(),
@@ -268,11 +287,18 @@ fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fa
         "page_count" => {
             fact.value = value.parse::<u32>().ok().filter(|&pages| pages > 0)?.to_string()
         }
+        "born" | "died" => fact.value = date(value)?,
         "original_language" if value.len() != 2 => return None,
-        "award" | "title_translation" => {
-            let (note, rest) = detail.split_once(' ').unwrap_or((detail, ""));
-            fact.year = year(rest.split(' ').next().unwrap_or_default());
-            fact.detail = if fact.year.is_some() { note } else { detail }.into();
+        "award" => {
+            let (result, rest) = detail.split_once(' ').unwrap_or((detail, ""));
+            fact.year = year(rest);
+            fact.detail = if RESULTS.contains(&result) { result } else { "" }.into();
+        }
+        "title_translation" if year(detail).is_some() => return None,
+        "title_translation" => {
+            let (language, rest) = detail.split_once(' ').unwrap_or((detail, ""));
+            fact.year = year(rest);
+            fact.detail = language.into();
         }
         "link" => {
             is_address(value).then_some(())?;
@@ -281,6 +307,43 @@ fn read(field: &'static str, value: &str, detail: &str, sites: u64) -> Option<Fa
         _ => {}
     }
     Some(fact)
+}
+
+/// Whether a website's text lost letters that were read in the wrong encoding.
+pub fn is_broken(text: &str) -> bool {
+    text.contains(char::REPLACEMENT_CHARACTER)
+}
+
+/// `1478-02-07`, `1478-02`, `1478`, `7 February 1478` or `484 BCE` as `1478-02-07`,
+/// `1478-02`, `1478` or `-0484`. Centuries, decades and days without a year are no date.
+fn date(text: &str) -> Option<String> {
+    let before_christ = text.strip_prefix('-').or_else(|| text.strip_suffix(" BCE"));
+    let sign = if before_christ.is_some() { "-" } else { "" };
+    let stated = before_christ.or_else(|| text.strip_suffix(" CE")).unwrap_or(text);
+    let mut parts: Vec<&str> = stated.split(['-', ' ']).collect();
+    if stated.contains(' ') {
+        parts.reverse();
+    }
+
+    let (year, rest) = parts.split_first()?;
+    let has_era = stated.len() < text.len();
+    let is_year = has_era || year.len() >= 3;
+    let year: u16 = year.parse().ok()?;
+    if !is_year || !(1..=3000).contains(&year) {
+        return None;
+    }
+    let number = |part: &&str| {
+        let month = MONTHS.iter().position(|month| month == part);
+        month.map(|month| month + 1).or_else(|| part.parse().ok())
+    };
+    let rest: Vec<usize> = rest.iter().map(number).collect::<Option<_>>()?;
+    let year = format!("{sign}{year:04}");
+    match rest[..] {
+        [] => Some(year),
+        [month @ 1..=12] => Some(format!("{year}-{month:02}")),
+        [month @ 1..=12, day @ 1..=31] => Some(format!("{year}-{month:02}-{day:02}")),
+        _ => None,
+    }
 }
 
 fn year(text: &str) -> Option<i32> {
@@ -384,6 +447,43 @@ mod tests {
     }
 
     #[test]
+    fn dates_have_one_form() {
+        for (stated, shown) in [
+            ("1478-02-07", "1478-02-07"),
+            ("1564-04", "1564-04"),
+            ("712", "0712"),
+            ("-484", "-0484"),
+            ("43 BCE", "-0043"),
+            ("9 October 552 BCE", "-0552-10-09"),
+            ("December 868", "0868-12"),
+            ("19 August 14 CE", "0014-08-19"),
+        ] {
+            assert_eq!(date(stated).as_deref(), Some(shown), "{stated}");
+        }
+        for unclear in
+            ["unknown value", "40s", "4. century BCE", "April 20", "27", "1950-13", ""]
+        {
+            assert_eq!(date(unclear), None, "{unclear}");
+        }
+    }
+
+    #[test]
+    fn broken_letters_and_unknown_results_stay_off() {
+        let mut person = person("isfdb", "1469-05-03", "");
+        let mut add = |field: &str, value: &str, detail: &str| {
+            let (field, value, detail) = (field.into(), value.into(), detail.into());
+            person.facts.push(Said { field, value, detail, sites: 1 });
+        };
+        add("legal_name", "Machiavelli, Niccol\u{fffd}", "");
+        add("award", "Lantern Prize", "won Publikumspreis");
+        add("award", "Harbour Prize", "praised 1988");
+        let about = About::of_author(&[person], None, [].iter());
+        assert_eq!(about.value("legal_name"), None);
+        let awards = about.all("award").map(|fact| (fact.detail.as_str(), fact.year));
+        assert_eq!(awards.collect::<Vec<_>>(), [("won", None), ("", Some(1988))]);
+    }
+
+    #[test]
     fn a_single_field_shows_one_value() {
         let rows = [person("fantlab", "1952-07-08", ""), person("wikidata", "1952", "")];
         let about = About::of_author(&rows, None, [].iter());
@@ -443,6 +543,15 @@ mod tests {
         let about = About::of_work(&[row("isfdb", &facts)], [].iter());
         let awards = about.all("award").map(|fact| (fact.detail.as_str(), fact.year));
         assert_eq!(awards.collect::<Vec<_>>(), [("won", Some(1988)), ("won", None)]);
+        let added = Edit {
+            field: "award".into(),
+            value: "Glass Medal".into(),
+            detail: "won".into(),
+            year: Some(1999),
+            ..Edit::default()
+        };
+        let about = about.edited(WORK, [added].iter());
+        assert_eq!(about.first("award").unwrap().year, Some(1999));
     }
 
     #[test]

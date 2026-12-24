@@ -2889,7 +2889,14 @@
           },
           "result": {
             "type": "string",
-            "description": "`won` or `nominated`"
+            "description": "How the book or author did",
+            "enum": [
+              "won",
+              "shortlisted",
+              "longlisted",
+              "nominated",
+              "listed"
+            ]
           },
           "year": {
             "type": "integer",
@@ -3698,19 +3705,19 @@
           },
           "born": {
             "type": "integer",
-            "description": "Year"
+            "description": "Year, that of `birth_date` if there is one; negative before Christ"
           },
           "died": {
             "type": "integer",
-            "description": "Year"
+            "description": "Year, that of `death_date` if there is one; negative before Christ"
           },
           "birth_date": {
             "type": "string",
-            "description": "Full date where known"
+            "description": "`YYYY-MM-DD`, `YYYY-MM` or `YYYY`, whichever is known; `-0484` is 484 BC"
           },
           "death_date": {
             "type": "string",
-            "description": "Full date where known"
+            "description": "`YYYY-MM-DD`, `YYYY-MM` or `YYYY`, whichever is known; `-0484` is 484 BC"
           },
           "birthplace": {
             "type": "string",

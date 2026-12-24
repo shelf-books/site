@@ -118,9 +118,11 @@ fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> 
         contents,
         dates: match (view.born, view.died) {
             (None, None) => String::new(),
-            (Some(born), None) => texts.with("born_year", &born.to_string()),
-            (None, Some(died)) => texts.with("died_year", &died.to_string()),
-            (Some(born), Some(died)) => format!("{born}–{died}"),
+            (Some(born), None) => texts.with("born_year", &year_text(born, texts)),
+            (None, Some(died)) => texts.with("died_year", &year_text(died, texts)),
+            (Some(born), Some(died)) => {
+                format!("{}–{}", year_text(born, texts), year_text(died, texts))
+            }
         },
         names: view.names.join(" · "),
         bio: view.bio.clone().unwrap_or_default(),
@@ -223,11 +225,19 @@ fn awards(view: &AuthorView) -> Vec<String> {
     groups.collect()
 }
 
+fn year_text(year: i32, texts: Texts) -> String {
+    match year {
+        ..0 => texts.with("years_bc", &year.abs().to_string()),
+        _ => year.to_string(),
+    }
+}
+
 fn date_text(date: &str, texts: Texts) -> String {
     if let Some(year) = date.strip_prefix('-') {
         let year = year.split('-').next().unwrap_or_default();
         return texts.with("years_bc", year.trim_start_matches('0'));
     }
+    let date = date.trim_start_matches('0');
     let parts: Vec<&str> = date.split('-').collect();
     let [year, month, day] = parts[..] else { return date.to_string() };
     match (month.parse(), day.parse()) {
@@ -277,6 +287,10 @@ mod tests {
         assert_eq!(date_text("1965-07-01", english), "1 July 1965");
         assert_eq!(date_text("-0428-01-01", english), "428 BC");
         assert_eq!(date_text("1965-07-31", Texts::of("ja")), "1965年7月31日");
+        assert_eq!(
+            (year_text(-428, english), year_text(1965, english)),
+            ("428 BC".into(), "1965".into())
+        );
         for unclear in ["1965", "1965-07", "1965-00-00"] {
             assert_eq!(date_text(unclear, english), unclear);
         }

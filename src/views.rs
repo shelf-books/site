@@ -1,4 +1,4 @@
-use crate::about::{About, WEBSITE};
+use crate::about::{About, WEBSITE, is_broken};
 use crate::data::{Edit, FactKind, Kind, Snapshot};
 use crate::edits::{AUTHOR, WORK};
 use books::isbn::{isbn_key, isbn10, isbn13};
@@ -702,6 +702,20 @@ fn known_number(number: u32) -> Option<i32> {
     i32::try_from(number).ok().filter(|&number| number > 0)
 }
 
+fn first_year(known: Option<i32>, about: &About) -> Option<i32> {
+    let stated = about.first("first_published").and_then(|fact| fact.year);
+    known.into_iter().chain(stated).min()
+}
+
+/// The year of a date like `1478-02-07` or `-0484`, else the one the catalogue knows.
+fn life_year(date: Option<&str>, known: u32) -> Option<i32> {
+    let year = date.and_then(|date| {
+        let length = if date.starts_with('-') { 5 } else { 4 };
+        date.get(..length)?.parse().ok()
+    });
+    year.or_else(|| known_number(known))
+}
+
 fn text(language: &str, text: &str) -> Text {
     Text { language: language.to_string(), text: text.to_string() }
 }
@@ -912,11 +926,13 @@ fn stated_format(text: &str) -> Option<&'static str> {
 }
 
 /// Adds what book websites state about the editions, and the editions the catalogue does
-/// not know, only those in the given language if there is one.
+/// not know, only those in the given language if there is one and none older than the
+/// book, whose records are of another one.
 fn complete(
     editions: &mut Vec<Edition>,
     rows: &[facts::Row],
     code: Option<&str>,
+    first: Option<i32>,
     is_own: impl Fn(&str) -> bool,
 ) {
     let facts = rows.iter().flat_map(|row| &row.facts);
@@ -925,7 +941,10 @@ fn complete(
         let is_stated = |edition: &Edition| edition.isbn.as_ref() == Some(&fact.value);
         let known = editions.iter().position(is_stated);
         let is_wanted = code.is_none_or(|code| stated.language == code);
-        if known.is_none() && !(is_wanted && is_own(&fact.value)) {
+        let year = stated.published.get(..4).and_then(|year| year.parse().ok());
+        let year = year.filter(|&year: &i32| year > 0);
+        let is_older = year.zip(first).is_some_and(|(year, first)| year < first);
+        if known.is_none() && (is_older || !is_wanted || !is_own(&fact.value)) {
             continue;
         }
         let place = known.unwrap_or_else(|| {
@@ -934,14 +953,14 @@ fn complete(
             editions.len() - 1
         });
         let edition = &mut editions[place];
-        let year = stated.published.get(..4).and_then(|year| year.parse().ok());
-        edition.year = edition.year.or(year);
+        edition.year = edition.year.or(year.filter(|_| !is_older));
         if edition.formats.is_empty() {
             edition.formats =
                 stated_format(&stated.format).map(String::from).into_iter().collect();
         }
         edition.pages = edition.pages.or(stated.pages.parse().ok());
-        edition.publisher = edition.publisher.take().or(filled(&stated.publisher));
+        let publisher = filled(&stated.publisher).filter(|name| !is_broken(name));
+        edition.publisher = edition.publisher.take().or(publisher);
     }
 }
 
@@ -976,7 +995,7 @@ fn edit_edition(edition: &mut Edition, field: &str, value: &str) {
         "isbn" => edition.isbn = Some(value),
         "year" => edition.year = value.parse().ok(),
         "publisher" => edition.publisher = Some(value),
-        "format" => edition.formats = vec![value],
+        "format" => edition.formats = vec![value.to_lowercase()],
         "pages" => edition.pages = value.parse().ok(),
         "language" => edition.language = Some(value),
         "translator" => edition.translator = Some(value),
@@ -2007,8 +2026,8 @@ impl Snapshot {
                 &about.values("pseudonym"),
             ),
             legal_name: owned(legal_name),
-            born: known_number(author.born),
-            died: known_number(author.died),
+            born: life_year(about.value("born"), author.born),
+            died: life_year(about.value("died"), author.died),
             birth_date: owned(about.value("born")),
             death_date: owned(about.value("died")),
             birthplace: owned(about.value("birthplace")),
@@ -2228,7 +2247,7 @@ impl Snapshot {
         let first_published = about.first("first_published").and_then(|fact| fact.year);
         let series = self.series_place(edition);
         let book = self.book(number);
-        let earliest = book.year.into_iter().chain(first_published).min();
+        let earliest = first_year(book.year, &about);
         let original_title = filled(&details.original_title)
             .or_else(|| owned(about.value("original_title")))
             .filter(|title| {
@@ -2248,7 +2267,9 @@ impl Snapshot {
         let printings = details.printings().map(|known| printing(known, code));
         let rows = self.crawled(FactKind::Book, id);
         let mut printings: Vec<Edition> = printings.collect();
-        complete(&mut printings, &rows, Some(code), |isbn| self.is_own_isbn(id, isbn));
+        complete(&mut printings, &rows, Some(code), earliest, |isbn| {
+            self.is_own_isbn(id, isbn)
+        });
         let editions = self.editions(id, printings);
         Ok(WorkView {
             book,
@@ -2307,7 +2328,8 @@ impl Snapshot {
             edition.isbn.as_ref().is_none_or(|isbn| seen.insert(isbn.clone()))
         });
         let rows = self.crawled(FactKind::Book, id);
-        complete(&mut editions, &rows, None, |isbn| self.is_own_isbn(id, isbn));
+        let first = first_year(self.book(number).year, &self.work_about(id));
+        complete(&mut editions, &rows, None, first, |isbn| self.is_own_isbn(id, isbn));
         self.editions(id, editions)
     }
 
@@ -2599,6 +2621,8 @@ mod tests {
                 fact("4", "en|2004-05-01|Lund|ebook|190|Harbour"),
                 fact("5", "fr|2005|Lund|ebook|190|Le port"),
                 fact("6", "en|2006|Lund|ebook|190|Another book"),
+                fact("7", "en|1970|Lund|ebook|174|Older than the book"),
+                fact("8", "en|2007|L\u{fffd}nd|ebook|190|Harbour"),
             ],
         };
         let edition = |isbn: &str, format: &str| Edition {
@@ -2608,11 +2632,15 @@ mod tests {
         };
         let mut editions =
             vec![edition("1", ""), edition("2", "ebook"), edition("3", "")];
-        complete(&mut editions, &[row], Some("en"), |isbn| isbn != "6");
+        complete(&mut editions, &[row], Some("en"), Some(1996), |isbn| isbn != "6");
         let isbns = editions.iter().filter_map(|edition| edition.isbn.as_deref());
-        assert_eq!(isbns.collect::<Vec<_>>(), ["1", "2", "3", "4"]);
+        assert_eq!(isbns.collect::<Vec<_>>(), ["1", "2", "3", "4", "8"]);
+        assert_eq!(editions[4].publisher, None);
         let formats = editions.iter().map(|edition| edition.formats.concat());
-        assert_eq!(formats.collect::<Vec<_>>(), ["paperback", "ebook", "", "ebook"]);
+        assert_eq!(
+            formats.collect::<Vec<_>>(),
+            ["paperback", "ebook", "", "ebook", "ebook"]
+        );
         assert_eq!((editions[0].year, editions[3].year), (Some(2001), Some(2004)));
         assert_eq!((editions[0].pages, editions[2].pages), (Some(210), None));
     }

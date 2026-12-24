@@ -48,6 +48,7 @@ pub struct Edit {
     pub field: String,
     pub value: String,
     pub detail: String,
+    pub year: Option<i32>,
     pub language: String,
     pub removed: bool,
 }
