@@ -448,16 +448,20 @@ fn printings(work: &WorkView, texts: Texts) -> Vec<Printing> {
         let code = edition.language.as_deref();
         (code != Some(work.book.language.as_str()), code.is_none(), language(code))
     });
-    let printings = editions.into_iter().map(|edition| Printing {
-        year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
-        publisher: edition.publisher.clone().unwrap_or_default(),
-        format: formats(&edition.formats, texts),
-        pages: edition.pages.map(|pages| pages.to_string()).unwrap_or_default(),
-        language: language(edition.language.as_deref()).unwrap_or_default(),
-        translator: edition.translator.clone().unwrap_or_default(),
-        narrator: edition.narrator.clone().unwrap_or_default(),
-        price: edition.price.clone().unwrap_or_default(),
-        isbn: edition.isbn.clone().unwrap_or_default(),
+    let printings = editions.into_iter().map(|edition| {
+        let price = edition.list_price.as_ref();
+        let price = price.map(|price| format!("{} {}", price.currency, price.amount));
+        Printing {
+            year: edition.year.map(|year| year.to_string()).unwrap_or_default(),
+            publisher: edition.publisher.clone().unwrap_or_default(),
+            format: formats(&edition.formats, texts),
+            pages: edition.pages.map(|pages| pages.to_string()).unwrap_or_default(),
+            language: language(edition.language.as_deref()).unwrap_or_default(),
+            translator: edition.translator.clone().unwrap_or_default(),
+            narrator: edition.narrator.clone().unwrap_or_default(),
+            price: price.unwrap_or_default(),
+            isbn: edition.isbn.clone().unwrap_or_default(),
+        }
     });
     printings.collect()
 }

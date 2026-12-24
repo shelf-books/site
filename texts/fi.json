@@ -52,7 +52,6 @@
   "api_if_you_write_a_client": "Jos kirjoitat asiakaskirjaston toiselle kielelle, avaa tiketti ja linkitä siihen, niin se voidaan lisätä viralliseksi ja kuvata täällä.",
   "api_install": "Asennus",
   "api_is_the_book_api_really": "Onko kirja-API todella ilmainen?",
-  "api_isbns_in_one_request": "Enintään 100 ISBN-tunnusta yhdessä pyynnössä",
   "api_languages": "Kielet",
   "api_links_follow_from_the_ids": "Linkit muodostuvat numeroista:",
   "api_many": "Monta",

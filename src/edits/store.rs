@@ -4,7 +4,10 @@ use super::{
     rules::is_single,
     rules::{AUTHOR, Check, DELETED, EDITION, Edit, MERGED, NEW, OTHER, SERIES, WORK},
 };
-use crate::data::{self, Kind};
+use crate::{
+    data::{self, Kind},
+    views::ADDED,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -80,6 +83,7 @@ pub struct Store {
     pub entries: Vec<Entry>,
     pub waiting: Vec<Suggestion>,
     counts: HashMap<String, usize>,
+    changes: BTreeMap<(&'static str, u32), u64>,
     next_new: u32,
     read: u64,
 }
@@ -97,6 +101,7 @@ impl Store {
             entries: Vec::new(),
             waiting: Vec::new(),
             counts: HashMap::new(),
+            changes: BTreeMap::new(),
             next_new: FIRST_NEW,
             read: 0,
         };
@@ -144,6 +149,7 @@ impl Store {
                     if edit.kind == NEW {
                         self.next_new = self.next_new.max(edit.id + 1);
                     }
+                    self.changes.extend(changed(&edit, added));
                     let count = self.counts.entry(batch.clone()).or_default();
                     let (batch, editor) = (batch.clone(), editor.clone());
                     let index = *count;
@@ -169,19 +175,30 @@ impl Store {
             Record::Decide { batch, places, .. } => {
                 self.decide(&batch, places.as_deref())
             }
-            Record::Undo { name, places, .. } => self.undo(&name, places.as_deref()),
-            Record::Compact { batch, places, .. } => self.undo(&batch, Some(&places)),
+            Record::Undo { added, name, places } => {
+                let undone = self.undo(&name, places.as_deref());
+                self.changes
+                    .extend(undone.iter().filter_map(|edit| changed(edit, added)));
+                undone.len()
+            }
+            Record::Compact { batch, places, .. } => {
+                self.undo(&batch, Some(&places)).len()
+            }
         }
     }
 
-    fn undo(&mut self, name: &str, places: Option<&[usize]>) -> usize {
+    fn undo(&mut self, name: &str, places: Option<&[usize]>) -> Vec<Edit> {
         let is_chosen = |entry: &Entry| match places {
             Some(places) => entry.batch == name && places.contains(&entry.index),
             None => entry.batch == name || entry.editor == name,
         };
         let chosen =
             self.entries.iter_mut().filter(|entry| entry.active && is_chosen(entry));
-        chosen.map(|entry| entry.active = false).count()
+        let undone = chosen.map(|entry| {
+            entry.active = false;
+            entry.edit.clone()
+        });
+        undone.collect()
     }
 
     fn decide(&mut self, batch: &str, places: Option<&[usize]>) -> usize {
@@ -212,7 +229,13 @@ impl Store {
     }
 
     pub fn overlay(&self) -> Overlay {
-        Overlay::of(self.active().map(|entry| entry.edit.clone()))
+        let changes = self.changes.iter();
+        let changes =
+            changes.map(|(&(kind, id), &changed)| data::Change { kind, id, changed });
+        Overlay {
+            changes: changes.collect(),
+            ..Overlay::of(self.active().map(|entry| entry.edit.clone()))
+        }
     }
 
     pub fn export(&self) -> String {
@@ -223,6 +246,18 @@ impl Store {
         });
         lines.collect()
     }
+}
+
+fn changed(edit: &Edit, added: u64) -> Option<((&'static str, u32), u64)> {
+    let entry = match edit.kind.as_str() {
+        _ if edit.field == OTHER => return None,
+        WORK | EDITION => (WORK, edit.id),
+        NEW => (WORK, ADDED + edit.id),
+        AUTHOR => (AUTHOR, edit.id),
+        SERIES => (SERIES, edit.id),
+        _ => return None,
+    };
+    Some((entry, added))
 }
 
 fn object(edit: &Edit) -> serde_json::Map<String, Value> {
@@ -240,6 +275,7 @@ pub struct Overlay {
     added: BTreeMap<Target, Vec<Edit>>,
     removed: HashMap<(Place, String), Edit>,
     shown: HashMap<(Kind, u32), Vec<data::Edit>>,
+    changes: Vec<data::Change>,
 }
 
 fn target(kind: &str, id: u32) -> Target {
@@ -375,6 +411,10 @@ impl data::Overlay for Overlay {
         let works = self.shown.iter().filter(|((kind, _), _)| *kind == Kind::Work);
         let works = works.filter(|(_, edits)| edits.iter().any(is_wanted));
         works.map(|((_, id), _)| *id).collect()
+    }
+
+    fn changes(&self) -> Vec<data::Change> {
+        self.changes.clone()
     }
 }
 

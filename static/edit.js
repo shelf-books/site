@@ -26,7 +26,7 @@ const names = new Intl.DisplayNames([language], { type: 'language' });
 const languageName = (code) => (code ? names.of(code) : '');
 const main = document.querySelector('#edit');
 const schema = await (await fetch('/edit.schema.json')).json();
-const { languages } = await (await fetch('/api/v1/languages')).json();
+const { results: languages } = await (await fetch('/api/v1/languages')).json();
 
 const rulesOf = (kind) => {
   const rules = schema.$defs[kind].allOf.map(({ if: { properties }, then }) => [
@@ -87,7 +87,7 @@ const inputFor = (name, rule, value, image) => {
     return element('textarea', { name, value, rows, placeholder: example });
   }
   const options =
-    rule.format === 'language' ? languages.map(({ code }) => code) : rule.enum;
+    rule.format === 'language' ? languages.map(({ language }) => language) : rule.enum;
   if (!options) {
     const input = element('input', { name, value, placeholder: example, autocomplete: 'off' });
     if (rule.pattern) input.pattern = rule.pattern;
@@ -239,9 +239,9 @@ const search = (label, choose, kinds = ['work', 'author']) => {
     timer = setTimeout(async () => {
       const query = input.value.trim();
       if (query.length < 2) return list.replaceChildren();
-      const { suggestions } = await ask(`/suggest?q=${encodeURIComponent(query)}&limit=8`);
+      const { results } = await ask(`/suggest?q=${encodeURIComponent(query)}&limit=8`);
       if (query !== input.value.trim()) return;
-      const wanted = suggestions.filter(({ kind }) => kinds.includes(kind));
+      const wanted = results.filter(({ kind }) => kinds.includes(kind));
       const found = wanted.map((suggestion) => {
         const { kind, author, year, label: text } = suggestion;
         const detail = kind === 'author' ? say('Author') : [author, year].filter(Boolean).join(' · ');
@@ -527,10 +527,10 @@ const addBook = (title) => {
   const known = element('p', { className: 'flaw' });
   const input = fields.querySelector('.value [name=value]');
   input.onchange = async () => {
-    const { suggestions } = await ask(`/suggest?q=${encodeURIComponent(input.value)}&limit=5`);
+    const { results } = await ask(`/suggest?q=${encodeURIComponent(input.value)}&limit=5`);
     const title = input.value.trim().toLowerCase();
     const isAlike = (label) => label.toLowerCase().includes(title) || title.includes(label.toLowerCase());
-    const alike = suggestions.filter(({ kind, label }) => kind === 'work' && isAlike(label));
+    const alike = results.filter(({ kind, label }) => kind === 'work' && isAlike(label));
     const books = title ? alike.slice(0, 3) : [];
     const links = books.map(({ id, language, label, author }) =>
       element('a', { href: `/book/${id}/${language}`, target: '_blank' }, `${label} (${author})`),

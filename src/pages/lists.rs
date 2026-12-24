@@ -2,10 +2,9 @@ use super::*;
 use crate::{
     data::Kind,
     edits::{NEW, SERIES, tag},
-    views::{Book, Options},
+    views::{Book, IsbnMatch, Options, Sort},
 };
 use books::{POPULAR, isbn::isbn_key};
-use std::hash::{BuildHasher, RandomState};
 
 const RESULTS_PER_PAGE: u32 = 20;
 const MAX_RESULTS_PAGE: usize = 11;
@@ -154,7 +153,7 @@ pub async fn search(
         return Redirect::to("/").into_response();
     }
     if isbn_key(query).is_some()
-        && let Ok(book) = snapshot.isbn(query)
+        && let Ok(IsbnMatch { book, .. }) = snapshot.isbn(query)
     {
         return Redirect::to(&book_link(book.id, &book.language)).into_response();
     }
@@ -168,14 +167,14 @@ pub async fn search(
     let authors = match page {
         0 => {
             let options = Options { limit: Some(FOUND_AUTHORS), ..Options::default() };
-            snapshot.search_authors(query, options).unwrap_or_default()
+            snapshot.search_authors(query, options).unwrap_or_default().results
         }
         _ => Vec::new(),
     };
     let texts = Texts::default();
     let authors = authors.into_iter().map(|author| {
         let born = author.born.map(|born| texts.with("born_year", &born.to_string()));
-        let books = texts.count("books_count", author.works as usize);
+        let books = texts.count("books_count", author.work_count as usize);
         FoundAuthor {
             detail: joined(&[&born.unwrap_or_default(), &books]),
             photo: sized(snapshot.photo_path(author.id), 96),
@@ -209,18 +208,25 @@ fn encoded(text: &str) -> String {
 
 pub async fn isbn(Extension(snapshot): Loaded, Path(isbn): Path<String>) -> Response {
     match snapshot.isbn(&isbn) {
-        Ok(book) => Redirect::to(&book_link(book.id, &book.language)).into_response(),
+        Ok(IsbnMatch { book, .. }) => {
+            Redirect::to(&book_link(book.id, &book.language)).into_response()
+        }
         Err(_) => not_found(),
     }
 }
 
 pub async fn random(Extension(snapshot): Loaded, headers: HeaderMap) -> Response {
-    let seed = RandomState::new().hash_one(0);
     let accepted = headers.get(header::ACCEPT_LANGUAGE);
     let accepted = accepted.and_then(|value| value.to_str().ok()).unwrap_or_default();
     let language = accepted_language(&snapshot, accepted).unwrap_or("en");
-    let options = Options { language: Some(language), ..Options::default() };
-    let Ok(book) = snapshot.random(options, seed) else { return not_found() };
+    let options = Options {
+        language: Some(language),
+        sort: Some(Sort::Random),
+        limit: Some(1),
+        ..Options::default()
+    };
+    let found = snapshot.search("", options).unwrap_or_default();
+    let Some(book) = found.results.first() else { return not_found() };
     let target = Redirect::to(&book_link(book.id, &book.language));
     ([(header::CACHE_CONTROL, "no-store")], target).into_response()
 }

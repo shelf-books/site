@@ -52,7 +52,6 @@
   "api_if_you_write_a_client": "Se você escrever um cliente para outra linguagem, abra uma issue com um link para ele, para que possa ser adicionado como cliente oficial e documentado aqui.",
   "api_install": "Instalação",
   "api_is_the_book_api_really": "A API de livros é mesmo gratuita?",
-  "api_isbns_in_one_request": "Até 100 ISBNs em uma requisição",
   "api_languages": "Idiomas",
   "api_links_follow_from_the_ids": "Os links se deduzem dos identificadores:",
   "api_many": "Muitos",

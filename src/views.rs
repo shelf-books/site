@@ -1,5 +1,5 @@
 use crate::about::{About, WEBSITE, is_broken};
-use crate::data::{Edit, FactKind, Kind, Snapshot};
+use crate::data::{Change, Edit, FactKind, Kind, Snapshot};
 use crate::edits::{AUTHOR, WORK};
 use books::isbn::{isbn_key, isbn10, isbn13};
 use books::search::Query;
@@ -10,6 +10,7 @@ use books::{
 use serde::{Serialize, Serializer};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
+use std::hash::{BuildHasher, RandomState};
 use std::ops::RangeInclusive;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -62,21 +63,8 @@ pub struct CatalogueTag {
     pub slug: String,
     pub label: String,
     pub category: String,
-    pub works: u32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct TagView {
-    pub slug: String,
-    pub category: String,
-    pub languages: Vec<TagLanguage>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct TagLanguage {
-    pub code: String,
-    pub label: String,
-    pub works: u32,
+    pub language: String,
+    pub work_count: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -152,8 +140,6 @@ pub struct Edition {
     pub translator: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub narrator: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub price: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub list_price: Option<ListPrice>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -254,8 +240,6 @@ pub struct WorkView {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub contributors: Vec<Contributor>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub identifiers: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<Record>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub isbns: Vec<String>,
@@ -307,10 +291,8 @@ pub struct Suggestion {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct IsbnCheck {
-    pub valid: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub isbn13: Option<String>,
+pub struct Isbn {
+    pub isbn: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub isbn10: Option<String>,
 }
@@ -342,7 +324,7 @@ pub struct SeriesView {
 pub struct AuthorHit {
     pub id: u32,
     pub name: String,
-    pub works: u32,
+    pub work_count: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub born: Option<i32>,
     #[serde(skip_serializing_if = "is_false")]
@@ -379,8 +361,6 @@ pub struct AuthorView {
     #[serde(skip_serializing_if = "is_false")]
     pub photo: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub identifiers: Vec<String>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub records: Vec<Record>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub nationality: Vec<String>,
@@ -402,14 +382,14 @@ pub struct AuthorView {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct LanguageView {
-    pub code: String,
+    pub language: String,
     pub name: String,
-    pub works: u32,
+    pub work_count: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct Page {
-    pub results: Vec<Book>,
+pub struct Page<T = Book> {
+    pub results: Vec<T>,
     pub more: bool,
     #[serde(serialize_with = "as_text", skip_serializing_if = "Option::is_none")]
     pub next: Option<u32>,
@@ -417,9 +397,28 @@ pub struct Page {
     pub total: Option<usize>,
 }
 
+impl<T> Page<T> {
+    fn of(items: impl Iterator<Item = T>, (skipped, limit): (usize, usize)) -> Page<T> {
+        let mut items = items.skip(skipped);
+        let results = items.by_ref().take(limit).collect();
+        let more = items.next().is_some();
+        let next = more.then_some((skipped + limit) as u32);
+        Page { results, more, next, total: None }
+    }
+
+    fn counted(items: Vec<T>, paging: (usize, usize)) -> Page<T> {
+        Page { total: Some(items.len()), ..Page::of(items.into_iter(), paging) }
+    }
+
+    fn map<U>(self, convert: impl FnMut(T) -> U) -> Page<U> {
+        let Page { results, more, next, total } = self;
+        Page { results: results.into_iter().map(convert).collect(), more, next, total }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
-pub struct Works {
-    pub results: Vec<Book>,
+pub struct Batch<T> {
+    pub results: Vec<T>,
     pub missing: Vec<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub invalid: Vec<String>,
@@ -427,15 +426,23 @@ pub struct Works {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct IsbnMatch {
-    pub isbn: String,
+    #[serde(flatten)]
+    pub isbn: Isbn,
     pub book: Book,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Isbns {
     pub results: Vec<IsbnMatch>,
-    pub missing: Vec<String>,
+    pub missing: Vec<Isbn>,
     pub invalid: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Changes {
+    pub catalogue: String,
+    #[serde(flatten)]
+    pub page: Page<Change>,
 }
 
 fn as_text<S: Serializer>(next: &Option<u32>, serializer: S) -> Result<S::Ok, S::Error> {
@@ -448,11 +455,10 @@ fn is_false(value: &bool) -> bool {
 
 const DEFAULT_LIMIT: usize = 20;
 const DEFAULT_SIMILAR: usize = 12;
-const DEFAULT_NAMES: usize = 5;
+const DEFAULT_SUGGESTIONS: usize = 8;
 pub const MAX_BOOKS: usize = 2500;
 const MAX_TAGS: usize = 50;
 const SEARCHED: usize = 50;
-const SUGGESTED_BOOKS: usize = 6;
 const SUGGESTED_AUTHORS: usize = 2;
 const RANDOM_DEPTH: usize = 1000;
 const WELL_RATED: u32 = 50;
@@ -472,6 +478,17 @@ const RANK_DAMPING: f64 = 10.0;
 const FIRST_LIBRARY_NUMBER: u32 = 500_000_000;
 const NO_IMAGE: &str = "none";
 const SERIES_HITS: usize = 20;
+const STRONG_MATCH: f64 = 0.65;
+const OPEN_LIBRARY: &str = "ol";
+const CHECKS: [&str; 7] = [
+    "birth_dates",
+    "death_dates",
+    "died_before_born",
+    "award_before_publication",
+    "original_title_is_series",
+    "shared_record",
+    "broken_text",
+];
 pub const ADDED: u32 = 4_000_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -481,6 +498,13 @@ pub enum Sort {
     Newest,
     Title,
     Rating,
+    Random,
+}
+
+impl Sort {
+    fn is_popular(sort: Option<Sort>) -> bool {
+        matches!(sort, None | Some(Sort::Popular))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -538,17 +562,41 @@ fn paging(options: &Options) -> Answer<(usize, usize)> {
     Ok((skipped, limit))
 }
 
+fn short_paging(options: &Options) -> Answer<(usize, usize)> {
+    let (skipped, limit) = paging(options)?;
+    match skipped.saturating_add(limit) <= MAX_BOOKS {
+        true => Ok((skipped, limit)),
+        false => Err(Error::invalid(format!("cursor + limit must be 1-{MAX_BOOKS}"))),
+    }
+}
+
 pub fn is_open_library(number: u32) -> bool {
     (1..FIRST_LIBRARY_NUMBER).contains(&number)
 }
 
-pub fn check_isbn(isbn: &str) -> IsbnCheck {
-    let key = isbn_key(isbn);
-    IsbnCheck {
-        valid: key.is_some(),
-        isbn13: key.map(isbn13),
-        isbn10: key.and_then(isbn10),
+fn isbn_forms(key: u32) -> Isbn {
+    Isbn { isbn: isbn13(key), isbn10: isbn10(key) }
+}
+
+fn open_library_number(kind: FactKind, id: &str) -> Option<u32> {
+    let suffix = if kind == FactKind::Author { 'A' } else { 'W' };
+    let number = id.strip_prefix("OL")?.strip_suffix(suffix)?.parse().ok()?;
+    is_open_library(number).then_some(number)
+}
+
+fn batch<T>(ids: &[&str], find: impl Fn(u32) -> Option<T>) -> Batch<T> {
+    let (mut results, mut missing, mut invalid) = (Vec::new(), Vec::new(), Vec::new());
+    for &given in ids {
+        let Ok(id) = given.parse() else {
+            invalid.push(given.to_string());
+            continue;
+        };
+        match find(id) {
+            Some(found) => results.push(found),
+            None => missing.push(id),
+        }
     }
+    Batch { results, missing, invalid }
 }
 
 pub fn english_name(code: &str) -> &'static str {
@@ -898,7 +946,6 @@ fn printing(printing: Printing, code: &str) -> Edition {
         publisher: filled(printing.publisher),
         formats: formats(printing.formats).map(str::to_string).collect(),
         language,
-        price: price.as_ref().map(|price| price.to_string()),
         list_price: price.map(|price| ListPrice {
             amount: price.amount,
             currency: price.currency.to_string(),
@@ -984,9 +1031,7 @@ pub fn fact_kind_name(kind: FactKind) -> &'static str {
 }
 
 pub fn fact_kind(name: &str) -> Option<FactKind> {
-    [FactKind::Book, FactKind::Author, FactKind::Series]
-        .into_iter()
-        .find(|&kind| [fact_kind_name(kind), kind.name()].contains(&name))
+    FactKind::ALL.into_iter().find(|&kind| fact_kind_name(kind) == name)
 }
 
 fn edit_edition(edition: &mut Edition, field: &str, value: &str) {
@@ -1119,6 +1164,15 @@ impl Snapshot {
         }
         if slugs.len() > MAX_TAGS {
             return Err(Error::invalid(format!("tag takes 1-{MAX_TAGS} slugs")));
+        }
+        let is_unknown = |slug: &&&str| {
+            let slug = slug.strip_prefix('-').unwrap_or(slug);
+            let mut tags = self.books.languages.iter().flat_map(|known| &known.tags);
+            !tags.any(|tag| tag.slug == slug)
+        };
+        if let Some(unknown) = slugs.iter().find(is_unknown) {
+            let message = format!("tag {unknown} does not exist, see /api/v1/tags");
+            return Err(Error::invalid(message));
         }
         let in_language = |language: &Language| {
             let mut numbers = TagFilter { wanted: Vec::new(), unwanted: Vec::new() };
@@ -1465,17 +1519,8 @@ impl Snapshot {
         numbers.iter().map(|&number| self.book(number)).collect()
     }
 
-    fn page(
-        &self,
-        numbers: impl Iterator<Item = u32>,
-        (skipped, limit): (usize, usize),
-    ) -> Page {
-        let mut numbers = numbers.skip(skipped);
-        let results =
-            numbers.by_ref().take(limit).map(|number| self.book(number)).collect();
-        let more = numbers.next().is_some();
-        let next = more.then_some((skipped + limit) as u32);
-        Page { results, more, next, total: None }
+    fn page(&self, numbers: impl Iterator<Item = u32>, paging: (usize, usize)) -> Page {
+        Page::of(numbers, paging).map(|number| self.book(number))
     }
 
     fn sort(&self, numbers: &mut [u32], sort: Option<Sort>) {
@@ -1494,6 +1539,10 @@ impl Snapshot {
             }
             Some(Sort::Rating) => numbers.sort_by_key(|number| Reverse(rating(number))),
             Some(Sort::Title) => numbers.sort_by_cached_key(title),
+            Some(Sort::Random) => {
+                let order = RandomState::new();
+                numbers.sort_by_cached_key(|number| order.hash_one(number));
+            }
         }
     }
 
@@ -1585,6 +1634,26 @@ impl Snapshot {
             true => (String::new(), false),
             false => (bio, is_translated),
         }
+    }
+
+    fn other_bios(
+        &self,
+        number: u32,
+        person: &Person,
+        shown: &str,
+        shown_bio: &str,
+    ) -> Vec<Text> {
+        let translated = person.translated_bios.iter().map(|(code, _)| code.as_str());
+        let own = Some(person.bio_language.as_str());
+        let mut codes: Vec<&str> = own.into_iter().chain(translated).collect();
+        codes.sort_unstable();
+        codes.dedup();
+        codes.retain(|&code| !code.is_empty() && code != shown);
+        let bios = codes.into_iter().map(|code| {
+            let (bio, _) = self.bio(number, person, code);
+            text(code, &bio)
+        });
+        bios.filter(|bio| !bio.text.is_empty() && bio.text != shown_bio).collect()
     }
 
     pub fn author_editions(&self, author: u32, wanted: Option<u8>) -> Vec<u32> {
@@ -1838,22 +1907,23 @@ impl Snapshot {
 
 impl Snapshot {
     pub fn search(&self, query: &str, options: Options) -> Answer<Page> {
-        let paging = paging(&options)?;
         let filter = self.filter(&options)?;
         let query = query.trim();
-        if query.is_empty() {
-            return Ok(self.page(self.browse(&filter), paging));
+        if options.sort == Some(Sort::Random) {
+            return Ok(self.random(query, &filter, limit(&options, DEFAULT_LIMIT)?));
         }
-        let is_popular = matches!(options.sort, None | Some(Sort::Popular));
-        if !is_popular && isbn_key(query).is_none() {
-            let mut found =
-                self.found(query, MAX_BOOKS, |number| self.accepts(&filter, number));
+        if query.is_empty() {
+            return self.browsed(&filter, options);
+        }
+        let paging = short_paging(&options)?;
+        if !Sort::is_popular(options.sort) && isbn_key(query).is_none() {
+            let mut found = self.strong_matches(query, &filter);
             self.sort(&mut found, options.sort);
             let added = self.found_added(query, |book| self.accepts_added(&filter, book));
-            let added = added.into_iter().flatten();
-            return Ok(self.page(found.into_iter().chain(added), paging));
+            found.extend(added.into_iter().flatten());
+            return Ok(Page::counted(found, paging).map(|number| self.book(number)));
         }
-        let wanted = paging.0.saturating_add(paging.1).saturating_add(1).min(MAX_BOOKS);
+        let wanted = (paging.0 + paging.1 + 1).min(MAX_BOOKS);
         let found = self.found_with_added(
             query,
             wanted,
@@ -1863,13 +1933,60 @@ impl Snapshot {
         Ok(self.page(found.into_iter(), paging))
     }
 
+    fn strong_matches(&self, query: &str, filter: &Filter) -> Vec<u32> {
+        let accepts = |number, _: &BookEdition| self.accepts(filter, number);
+        let hits = Query::new(&self.books, query).search(MAX_BOOKS, accepts);
+        let least = hits.first().map_or(0.0, |best| best.score * STRONG_MATCH);
+        let strong = hits.iter().filter(|hit| hit.score >= least);
+        strong.map(|hit| hit.edition).collect()
+    }
+
+    fn browsed(&self, filter: &Filter, options: Options) -> Answer<Page> {
+        let is_popular = Sort::is_popular(options.sort);
+        if let Some(language) = filter.language.filter(|_| is_popular) {
+            let total = Some(self.count(filter, language));
+            return Ok(Page {
+                total,
+                ..self.page(self.browse(filter), paging(&options)?)
+            });
+        }
+        let paging = short_paging(&options)?;
+        let mut found: Vec<u32> = self.browse(filter).take(MAX_BOOKS).collect();
+        self.sort(&mut found, options.sort);
+        Ok(Page::counted(found, paging).map(|number| self.book(number)))
+    }
+
+    fn random(&self, query: &str, filter: &Filter, limit: usize) -> Page {
+        let mut found = match query {
+            "" => self.popular_of_each_language(filter),
+            query => self.strong_matches(query, filter),
+        };
+        self.sort(&mut found, Some(Sort::Random));
+        let mut seen = HashSet::new();
+        found.retain(|&number| seen.insert(self.books.edition(number).group));
+        found.truncate(limit);
+        Page { results: self.list(&found), ..Page::default() }
+    }
+
+    fn popular_of_each_language(&self, filter: &Filter) -> Vec<u32> {
+        if filter.author.is_some() || filter.language.is_some() {
+            return self.browse(filter).take(RANDOM_DEPTH).collect();
+        }
+        let languages = 0..self.books.languages.len() as u8;
+        let popular = languages.flat_map(|language| {
+            self.listed(filter, language, MOST_READ).take(RANDOM_DEPTH)
+        });
+        popular.collect()
+    }
+
     pub fn suggest(&self, query: &str, options: Options) -> Answer<Vec<Suggestion>> {
         let language = self.wanted_language(&options)?;
+        let limit = limit(&options, DEFAULT_SUGGESTIONS)?;
         let query = query.trim_start();
         let code = language.map(|language| self.books.code(language));
         let found = self.found_with_added(
             query,
-            SUGGESTED_BOOKS,
+            limit,
             |number| {
                 let edition = self.books.edition(number);
                 language.is_none_or(|wanted| edition.language == wanted)
@@ -1895,74 +2012,76 @@ impl Snapshot {
                 year: book.year,
             }
         });
-        Ok(authors.chain(books).collect())
+        Ok(authors.chain(books).take(limit).collect())
     }
 
-    pub fn works(&self, ids: &[&str], options: Options) -> Answer<Works> {
+    fn current_group(&self, id: u32) -> Option<u32> {
+        self.books.group(self.current_work(id)?)
+    }
+
+    pub fn works(&self, ids: &[&str], options: Options) -> Answer<Batch<Book>> {
         let language = self.wanted_language(&options)?;
-        let mut works = Works::default();
-        for &given in ids {
-            let Ok(id) = given.trim().parse() else {
-                works.invalid.push(given.to_string());
-                continue;
-            };
-            match self.books.group(id) {
-                Some(group) => {
-                    works.results.push(self.book(self.books.shown(group, language)))
-                }
-                None => works.missing.push(id),
+        Ok(batch(ids, |id| {
+            let group = self.current_group(id)?;
+            Some(self.book(self.books.shown(group, language)))
+        }))
+    }
+
+    pub fn authors_of(&self, ids: &[&str]) -> Batch<AuthorHit> {
+        batch(ids, |id| {
+            let id = self.current_author(id).unwrap_or(id);
+            Some(self.author_hit(self.books.author_of_number(id)?))
+        })
+    }
+
+    pub fn ids_of_record(&self, kind: FactKind, record: &str) -> Answer<Vec<String>> {
+        let Some((source, id)) = record.split_once(':') else {
+            return Err(Error::invalid("record must be like ol:OL893414W"));
+        };
+        let ids: Vec<u32> = if source == OPEN_LIBRARY {
+            open_library_number(kind, id).into_iter().collect()
+        } else {
+            let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
+            let found = crawl.find(source, kind, id).into_iter();
+            found.filter(|(target, _)| *target == kind).map(|(_, id)| id).collect()
+        };
+        let mut known: Vec<u32> =
+            ids.into_iter().filter_map(|id| self.current_id(kind, id)).collect();
+        known.sort_unstable();
+        known.dedup();
+        match known.is_empty() {
+            true => Err(Error::not_found("Record")),
+            false => Ok(known.iter().map(u32::to_string).collect()),
+        }
+    }
+
+    fn current_id(&self, kind: FactKind, id: u32) -> Option<u32> {
+        match kind {
+            FactKind::Book => self.current_work(id),
+            FactKind::Series => self.current_series(id),
+            FactKind::Author => {
+                let author = self.books.author_of_number(id)?;
+                Some(self.current_author(id).unwrap_or(self.author_number(author)))
             }
         }
-        Ok(works)
-    }
-
-    pub fn similar(&self, id: u32, options: Options) -> Answer<Vec<Book>> {
-        let limit = limit(&options, DEFAULT_SIMILAR)?;
-        let number = self.chosen(id, &options)?;
-        let group = self.books.edition(number).group;
-        Ok(self.list(&self.similar_editions(number, &[group], limit)))
     }
 
     pub fn recommend(&self, ids: &[u32], options: Options) -> Answer<Vec<Book>> {
         let limit = limit(&options, DEFAULT_SIMILAR)?;
         let language = self.wanted_language(&options)?;
-        let groups = ids.iter().filter_map(|&id| self.books.group(id));
+        let groups = ids.iter().filter_map(|&id| self.current_group(id));
         let seeds: Vec<u32> =
             groups.map(|group| self.books.shown(group, language)).collect();
+        if seeds.is_empty() {
+            return Err(Error::not_found("Work"));
+        }
         Ok(self.list(&self.recommended_editions(&seeds, language, limit)))
     }
 
-    pub fn random(&self, options: Options, seed: u64) -> Answer<Book> {
-        let filter = self.filter(&options)?;
-        let languages = match filter.language {
-            Some(language) => language..language + 1,
-            None => 0..self.books.languages.len() as u8,
-        };
-        let popular = languages.flat_map(|language| {
-            self.books.listed(language).iter().take(RANDOM_DEPTH).copied()
-        });
-        let mut popular: Vec<u32> = popular.collect();
-        let mut seed = seed;
-        while !popular.is_empty() {
-            seed = seed
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1_442_695_040_888_963_407);
-            let number =
-                popular.swap_remove(((seed >> 33) % popular.len() as u64) as usize);
-            if self.accepts(&filter, number) {
-                return Ok(self.book(number));
-            }
-        }
-        let first = self.browse(&filter).next();
-        first
-            .map(|number| self.book(number))
-            .ok_or_else(|| Error::not_found("Matching work"))
-    }
-
-    pub fn isbn(&self, isbn: &str) -> Answer<Book> {
+    pub fn isbn(&self, isbn: &str) -> Answer<IsbnMatch> {
         let key = isbn_key(isbn).ok_or_else(|| Error::invalid("not a valid ISBN"))?;
         let found = self.isbn_number(key).ok_or_else(|| Error::not_found("ISBN"))?;
-        Ok(self.book(found))
+        Ok(IsbnMatch { isbn: isbn_forms(key), book: self.book(found) })
     }
 
     pub fn isbns(&self, isbns: &[&str]) -> Isbns {
@@ -1975,33 +2094,46 @@ impl Snapshot {
             match self.isbn_number(key) {
                 Some(number) => found
                     .results
-                    .push(IsbnMatch { isbn: isbn13(key), book: self.book(number) }),
-                None => found.missing.push(isbn.to_string()),
+                    .push(IsbnMatch { isbn: isbn_forms(key), book: self.book(number) }),
+                None => found.missing.push(isbn_forms(key)),
             }
         }
         found
+    }
+
+    fn page_of_named<T>(
+        &self,
+        paging: (usize, usize),
+        find: impl Fn(usize) -> (usize, Vec<T>),
+    ) -> Page<T> {
+        let (books, named) = find(SEARCHED);
+        let is_enough = books < SEARCHED || named.len() > paging.0 + paging.1;
+        let named = if is_enough { named } else { find(MAX_BOOKS).1 };
+        Page::of(named.into_iter(), paging)
     }
 
     pub fn search_authors(
         &self,
         query: &str,
         options: Options,
-    ) -> Answer<Vec<AuthorHit>> {
-        let limit = limit(&options, DEFAULT_NAMES)?;
+    ) -> Answer<Page<AuthorHit>> {
         let query = query.trim();
-        let found = self.found(query, SEARCHED, |_| true);
-        let authors = self.named_authors(&found, query).into_iter().take(limit);
-        let authors = authors.map(|(index, _)| {
-            let author = self.books.author(index);
-            AuthorHit {
-                id: author.number,
-                name: self.author_name(index, None).to_string(),
-                works: self.books.author_works(index).len() as u32,
-                born: known_number(author.born),
-                photo: self.photo_path(author.number).is_some(),
-            }
+        let found = self.page_of_named(short_paging(&options)?, |depth| {
+            let books = self.found(query, depth, |_| true);
+            (books.len(), self.named_authors(&books, query))
         });
-        Ok(authors.collect())
+        Ok(found.map(|(index, _)| self.author_hit(index)))
+    }
+
+    fn author_hit(&self, index: u32) -> AuthorHit {
+        let author = self.books.author(index);
+        AuthorHit {
+            id: author.number,
+            name: self.author_name(index, None).to_string(),
+            work_count: self.books.author_works(index).len() as u32,
+            born: known_number(author.born),
+            photo: self.photo_path(author.number).is_some(),
+        }
     }
 
     pub fn author(&self, id: u32, options: Options) -> Answer<AuthorView> {
@@ -2032,12 +2164,11 @@ impl Snapshot {
             death_date: owned(about.value("died")),
             birthplace: owned(about.value("birthplace")),
             deathplace: owned(about.value("deathplace")),
+            bios: self.other_bios(author.number, &person, code, &bio),
             bio: filled(&bio),
             translated,
-            bios: Vec::new(),
             photo: self.photo_path(author.number).is_some(),
             records: records(&person.identifiers),
-            identifiers: person.identifiers,
             nationality: about.owned("nationality"),
             occupations: about.occupations(),
             education: about.owned("education"),
@@ -2050,26 +2181,38 @@ impl Snapshot {
     }
 
     pub fn author_works(&self, id: u32, options: Options) -> Answer<Page> {
+        if options.sort == Some(Sort::Random) {
+            return Err(Error::invalid("sort=random is only for /api/v1/search"));
+        }
         let paging = paging(&options)?;
         let filter = self.filter(&options)?;
         let index = self.author_index(id)?;
         let mut works = self.author_editions(index, filter.language);
         works.retain(|&number| self.accepts(&filter, number));
-        let total = Some(works.len());
         self.sort(&mut works, options.sort);
-        Ok(Page { total, ..self.page(works.into_iter(), paging) })
+        Ok(Page::counted(works, paging).map(|number| self.book(number)))
     }
 
-    pub fn search_series(&self, query: &str, options: Options) -> Answer<Vec<SeriesHit>> {
-        let limit = limit(&options, DEFAULT_NAMES)?;
+    pub fn search_series(
+        &self,
+        query: &str,
+        options: Options,
+    ) -> Answer<Page<SeriesHit>> {
         let language = self.wanted_language(&options)?;
-        let found = self.found(query.trim(), SEARCHED, |number| {
+        let is_wanted = |number: u32| {
             let edition = self.books.edition(number);
             edition.series().is_some()
                 && language.is_none_or(|wanted| edition.language == wanted)
-        });
+        };
+        Ok(self.page_of_named(short_paging(&options)?, |depth| {
+            let books = self.found(query.trim(), depth, is_wanted);
+            (books.len(), self.series_hits(&books))
+        }))
+    }
+
+    fn series_hits(&self, books: &[u32]) -> Vec<SeriesHit> {
         let mut seen = HashSet::new();
-        let found = found.iter().filter_map(|&number| {
+        let found = books.iter().filter_map(|&number| {
             let edition = self.books.edition(number);
             let series = self.series_of(edition)?;
             seen.insert(series.id).then(|| SeriesHit {
@@ -2079,7 +2222,7 @@ impl Snapshot {
                 volumes: series.volumes.len() as u32,
             })
         });
-        Ok(found.take(limit).collect())
+        found.collect()
     }
 
     pub fn series(&self, id: u32, options: Options) -> Answer<SeriesView> {
@@ -2102,33 +2245,22 @@ impl Snapshot {
         })
     }
 
-    pub fn catalogue(&self, language: &str, options: Options) -> Answer<Page> {
-        let paging = paging(&options)?;
-        let options = Options { language: Some(language), ..options };
-        let filter = self.filter(&options)?;
-        let language = filter.language.ok_or_else(|| Error::not_found("Language"))?;
-        let total = Some(self.count(&filter, language));
-        let found = self.browse(&filter);
-        if matches!(options.sort, None | Some(Sort::Popular)) {
-            return Ok(Page { total, ..self.page(found, paging) });
-        }
-        let mut found: Vec<u32> = found.take(MAX_BOOKS).collect();
-        self.sort(&mut found, options.sort);
-        Ok(Page { total, ..self.page(found.into_iter(), paging) })
-    }
-
     pub fn tags(&self, options: Options) -> Answer<Vec<CatalogueTag>> {
         let language = self.wanted_language(&options)?.unwrap_or(0);
         let tags = self.books.languages[usize::from(language)].tags.iter();
         let mut tags: Vec<_> = tags.filter(|tag| tag.works > 0).collect();
         tags.sort_by_key(|tag| (Reverse(tag.works), &tag.slug));
-        let tags = tags.into_iter().map(|tag| CatalogueTag {
+        Ok(tags.into_iter().map(|tag| self.catalogue_tag(language, tag)).collect())
+    }
+
+    fn catalogue_tag(&self, language: u8, tag: &books::Tag) -> CatalogueTag {
+        CatalogueTag {
             slug: tag.slug.clone(),
             label: tag.label.clone(),
             category: tag.category.clone(),
-            works: tag.works,
-        });
-        Ok(tags.collect())
+            language: self.books.code(language).to_string(),
+            work_count: tag.works,
+        }
     }
 
     pub fn tag_of(&self, language: u8, slug: &str) -> Option<&books::Tag> {
@@ -2136,34 +2268,31 @@ impl Snapshot {
         tags.find(|tag| tag.slug == slug && tag.works > 0)
     }
 
-    pub fn tag(&self, slug: &str) -> Answer<TagView> {
+    pub fn tag(&self, slug: &str, options: Options) -> Answer<Vec<CatalogueTag>> {
+        let wanted = self.wanted_language(&options)?;
         let languages = 0..self.books.languages.len() as u8;
-        let mut found: Vec<(u8, &books::Tag)> = languages
-            .filter_map(|language| Some((language, self.tag_of(language, slug)?)))
-            .collect();
-        found.sort_by_key(|(_, tag)| Reverse(tag.works));
-        let (_, first) = found.first().ok_or_else(|| Error::not_found("Tag"))?;
-        let languages = found.iter().map(|&(language, tag)| TagLanguage {
-            code: self.books.code(language).to_string(),
-            label: tag.label.clone(),
-            works: tag.works,
+        let languages =
+            languages.filter(|&code| wanted.is_none_or(|known| known == code));
+        let found = languages.filter_map(|language| {
+            Some(self.catalogue_tag(language, self.tag_of(language, slug)?))
         });
-        Ok(TagView {
-            slug: first.slug.clone(),
-            category: first.category.clone(),
-            languages: languages.collect(),
-        })
+        let mut found: Vec<CatalogueTag> = found.collect();
+        found.sort_by_key(|tag| Reverse(tag.work_count));
+        match found.is_empty() {
+            true => Err(Error::not_found("Tag")),
+            false => Ok(found),
+        }
     }
 
     pub fn languages(&self) -> Vec<LanguageView> {
         let languages = self.books.languages.iter().zip(0..);
         let languages = languages.map(|(language, index)| LanguageView {
-            code: language.code.clone(),
+            language: language.code.clone(),
             name: english_name(&language.code).to_string(),
-            works: self.books.listed(index).len() as u32,
+            work_count: self.books.listed(index).len() as u32,
         });
         let mut languages: Vec<LanguageView> = languages.collect();
-        languages.sort_by_key(|language| Reverse(language.works));
+        languages.sort_by_key(|language| Reverse(language.work_count));
         languages
     }
 
@@ -2174,8 +2303,12 @@ impl Snapshot {
         site: Option<&str>,
     ) -> Answer<FactsView> {
         let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
-        let rows = crawl.target(kind, id).into_iter();
-        let rows = rows.filter(|row| site.is_none_or(|site| row.site == site));
+        let rows = crawl.target(kind, id);
+        if rows.is_empty() && self.current_id(kind, id).is_none() {
+            return Err(Error::not_found("Entry"));
+        }
+        let rows =
+            rows.into_iter().filter(|row| site.is_none_or(|site| row.site == site));
         let records = rows.map(site_record).collect();
         Ok(FactsView { kind: fact_kind_name(kind), id, records })
     }
@@ -2187,9 +2320,9 @@ impl Snapshot {
         id: &str,
     ) -> Answer<Vec<FactsView>> {
         let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
-        let kinds = [FactKind::Book, FactKind::Author, FactKind::Series];
-        let kinds =
-            kinds.into_iter().filter(|&known| kind.is_none_or(|kind| kind == known));
+        let kinds = FactKind::ALL
+            .into_iter()
+            .filter(|&known| kind.is_none_or(|kind| kind == known));
         let mut found = Vec::new();
         for entry in kinds.flat_map(|kind| crawl.find(site, kind, id)) {
             if !found.contains(&entry) {
@@ -2209,6 +2342,10 @@ impl Snapshot {
         limit: u32,
     ) -> Answer<Suspects<'_>> {
         let crawl = self.crawl.as_ref().ok_or_else(|| Error::unavailable("Crawl"))?;
+        if check.is_some_and(|check| !CHECKS.contains(&check)) {
+            let known = CHECKS.join(", ");
+            return Err(Error::invalid(format!("check must be one of {known}")));
+        }
         let mut checks = BTreeMap::new();
         for suspect in &crawl.suspects {
             *checks.entry(suspect.check.as_str()).or_default() += 1;
@@ -2228,6 +2365,23 @@ impl Snapshot {
         let next = start.saturating_add(limit);
         let next = ((next as usize) < total).then_some(next);
         Ok(Suspects { checks, total, results: results.collect(), next })
+    }
+
+    pub fn changes(&self, since: u64, options: Options) -> Answer<Changes> {
+        let mut changes = self.edits.changes();
+        changes.retain(|change| change.changed >= since);
+        changes.sort_by_key(|change| (change.changed, change.kind, change.id));
+        let page = Page::counted(changes, paging(&options)?);
+        Ok(Changes { catalogue: self.books.release.clone(), page })
+    }
+
+    pub fn work_editions(&self, id: u32, options: Options) -> Answer<Page<Edition>> {
+        let number = self.chosen(id, &options)?;
+        let mut editions = self.all_editions(id, number);
+        let wanted = options.language.filter(|code| !code.is_empty());
+        editions
+            .retain(|edition| wanted.is_none() || edition.language.as_deref() == wanted);
+        Ok(Page::counted(editions, paging(&options)?))
     }
 
     pub fn work(&self, id: u32, options: Options) -> Answer<WorkView> {
@@ -2304,7 +2458,6 @@ impl Snapshot {
             related: related.collect(),
             awards: awards_since(&about, earliest),
             links: links(&about),
-            identifiers: details.identifiers,
         })
     }
 

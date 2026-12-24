@@ -43,8 +43,13 @@ impl Shelves<'_> {
     }
 
     fn books(&mut self, options: Options) -> Vec<Row> {
-        let options = Options { cover: Some(true), limit: Some(FETCHED), ..options };
-        let found = self.snapshot.catalogue(LANGUAGE, options);
+        let options = Options {
+            language: Some(LANGUAGE),
+            cover: Some(true),
+            limit: Some(FETCHED),
+            ..options
+        };
+        let found = self.snapshot.search("", options);
         let books = found.map(|page| page.results).unwrap_or_default();
         let texts = self.texts;
         self.fill(books.into_iter().map(|book| book_row(book, texts)))
@@ -96,11 +101,11 @@ pub async fn home() -> Response {
     shelves.retain(|shelf| !shelf.rows.is_empty());
 
     let subjects = tags.into_iter().map(|tag| {
-        let count = texts.rounded(tag.works as usize);
+        let count = texts.rounded(tag.work_count as usize);
         (tag, count)
     });
     let languages = snapshot.languages().into_iter().map(|language| {
-        let count = texts.rounded(language.works as usize);
+        let count = texts.rounded(language.work_count as usize);
         (language, count)
     });
     cached(render(Home {

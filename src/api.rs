@@ -3,7 +3,7 @@ use crate::data::{self, Snapshot};
 use crate::edits::hex;
 use crate::purge::API;
 use crate::views::{
-    Answer as ViewAnswer, Error, MAX_BOOKS, Options, Sort, check_isbn, fact_kind,
+    Answer as ViewAnswer, CatalogueTag, Error, MAX_BOOKS, Options, Sort, fact_kind,
 };
 use axum::{
     Extension, Json, Router,
@@ -14,20 +14,15 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use books::isbn::{isbn_key, isbn13};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::{
-    fmt::Display,
-    str::FromStr,
-    sync::{Arc, LazyLock},
-};
+use std::sync::{Arc, LazyLock};
 
 const MAX_PAGE: u32 = 50;
 const MAX_LIMIT: u32 = 250;
 const MAX_SIMILAR: u32 = 50;
-const MAX_NAMES: u32 = 20;
+const MAX_SUGGESTIONS: u32 = 20;
 const DEFAULT_LIMIT: u32 = 20;
 const MAX_IDS: usize = 100;
 const MAX_SEEDS: usize = 10;
@@ -50,24 +45,22 @@ pub fn router() -> Router {
         .route("/suggest", get(suggest))
         .route("/works", get(works))
         .route("/works/{id}", get(work))
-        .route("/similar/{id}", get(similar))
+        .route("/works/{id}/editions", get(work_editions))
         .route("/recommend", get(recommend))
-        .route("/random", get(random))
-        .route("/authors", get(search_authors))
+        .route("/authors", get(authors))
         .route("/authors/{id}", get(author))
         .route("/authors/{id}/works", get(author_works))
         .route("/series", get(search_series))
         .route("/series/{id}", get(series))
         .route("/isbn", get(isbns))
         .route("/isbn/{isbn}", get(isbn))
-        .route("/isbn/{isbn}/check", get(isbn_check))
         .route("/languages", get(languages))
         .route("/tags", get(tags))
-        .route("/tags/{slug}", get(tag))
-        .route("/catalogue/{language}", get(catalogue))
-        .route("/facts/find", get(find_facts))
+        .route("/changes", get(changes))
+        .route("/facts", get(find_facts))
         .route("/facts/suspects", get(suspects))
-        .route("/facts/{kind}/{id}", get(facts));
+        .route("/facts/{kind}/{id}", get(facts))
+        .merge(shelf_1_9());
     Router::new()
         .nest("/api/v1", api)
         .route(
@@ -77,6 +70,12 @@ pub fn router() -> Router {
         .route("/suggest", get(suggest))
         .layer(middleware::from_fn(prepare))
         .route("/openapi.json", get(openapi))
+}
+
+fn shelf_1_9() -> Router {
+    Router::new()
+        .route("/similar/{id}", get(similar))
+        .route("/catalogue/{language}", get(catalogue))
 }
 
 impl IntoResponse for Error {
@@ -258,17 +257,31 @@ pub struct Parameters {
     kind: Option<String>,
     id: Option<String>,
     check: Option<String>,
+    record: Option<String>,
+    slug: Option<String>,
+    since: Option<String>,
     fields: Option<String>,
 }
 
-fn number<T: FromStr + Display>(name: &str, text: &str) -> Result<T, Error> {
-    let number = text.parse::<T>().ok().filter(|number| number.to_string() == text);
-    number.ok_or_else(|| Error::invalid(format!("{name} must be a number")))
+fn is_number(text: &str) -> bool {
+    let has_leading_zero = text.len() > 1 && text.starts_with('0');
+    let is_digits = text.bytes().all(|byte| byte.is_ascii_digit());
+    is_digits && !text.is_empty() && !has_leading_zero
+}
+
+fn number(name: &str, text: &str) -> Result<u32, Error> {
+    if !is_number(text) {
+        return Err(Error::invalid(format!("{name} must be a number")));
+    }
+    let too_large = || Error::invalid(format!("{name} must be at most {}", u32::MAX));
+    text.parse().map_err(|_| too_large())
 }
 
 fn within(name: &str, text: &str, max: u32) -> Result<u32, Error> {
-    let number = number::<u64>(name, text)?;
-    let number = u32::try_from(number).ok().filter(|number| (1..=max).contains(number));
+    if !is_number(text) {
+        return Err(Error::invalid(format!("{name} must be a number")));
+    }
+    let number = text.parse().ok().filter(|number| (1..=max).contains(number));
     number.ok_or_else(|| Error::invalid(format!("{name} must be 1-{max}")))
 }
 
@@ -289,41 +302,27 @@ fn sort(text: Option<&str>) -> Result<Option<Sort>, Error> {
         Some("newest") => Sort::Newest,
         Some("title") => Sort::Title,
         Some("rating") => Sort::Rating,
+        Some("random") => Sort::Random,
         Some(_) => {
-            let names = "popular, year, newest, title, rating";
+            let names = "popular, year, newest, title, rating, random";
             return Err(Error::invalid(format!("sort must be one of {names}")));
         }
     }))
 }
 
 impl Parameters {
-    fn options(&self, max_limit: u32) -> Result<Options<'_>, Error> {
-        let number = |name: &str, text: &Option<String>| {
-            text.as_deref().map(|text| number::<u32>(name, text)).transpose()
-        };
+    fn spoken(&self) -> Options<'_> {
+        Options { language: self.language.as_deref(), ..Options::default() }
+    }
+
+    fn limited(&self, max_limit: u32) -> Result<Options<'_>, Error> {
         let limit = self.limit.as_deref();
         let limit = limit.map(|limit| within("limit", limit, max_limit)).transpose()?;
-        let cover = match self.cover.as_deref() {
-            None => None,
-            Some("true") => Some(true),
-            Some("false") => Some(false),
-            Some(_) => return Err(Error::invalid("cover must be true or false")),
-        };
-        Ok(Options {
-            language: self.language.as_deref(),
-            author: number("author", &self.author)?,
-            tag: self.tag.as_deref(),
-            year_from: number("year_from", &self.year_from)?,
-            year_to: number("year_to", &self.year_to)?,
-            cover,
-            sort: sort(self.sort.as_deref())?,
-            limit,
-            ..Options::default()
-        })
+        Ok(Options { limit, ..self.spoken() })
     }
 
     fn paged(&self) -> Result<Options<'_>, Error> {
-        let options = self.options(MAX_LIMIT)?;
+        let options = self.limited(MAX_LIMIT)?;
         if let Some(cursor) = self.cursor.as_deref() {
             return Ok(Options { cursor: Some(number("cursor", cursor)?), ..options });
         }
@@ -332,6 +331,27 @@ impl Parameters {
             true => Ok(Options { page: Some(page), ..options }),
             false => Err(Error::invalid(format!("page * limit must be 1-{MAX_BOOKS}"))),
         }
+    }
+
+    fn filtered(&self) -> Result<Options<'_>, Error> {
+        let number = |name: &str, text: &Option<String>| {
+            text.as_deref().map(|text| number(name, text)).transpose()
+        };
+        let cover = match self.cover.as_deref() {
+            None => None,
+            Some("true") => Some(true),
+            Some("false") => Some(false),
+            Some(_) => return Err(Error::invalid("cover must be true or false")),
+        };
+        Ok(Options {
+            author: number("author", &self.author)?,
+            tag: self.tag.as_deref(),
+            year_from: number("year_from", &self.year_from)?,
+            year_to: number("year_to", &self.year_to)?,
+            cover,
+            sort: sort(self.sort.as_deref())?,
+            ..self.paged()?
+        })
     }
 
     fn ids(&self) -> Result<Vec<u32>, Error> {
@@ -367,24 +387,25 @@ fn other_address(
 }
 
 async fn search(Extension(data): Loaded, Query(given): Given) -> Answer {
-    let options = given.paged()?;
-    let limit = options.limit.unwrap_or(DEFAULT_LIMIT);
-    if options
-        .cursor
-        .is_some_and(|cursor| cursor.saturating_add(limit) > MAX_BOOKS as u32)
-    {
-        return Err(Error::invalid(format!("cursor + limit must be 1-{MAX_BOOKS}")));
+    let options = given.filtered()?;
+    let response = body(data.search(&given.q, options)?)?;
+    match options.sort {
+        Some(Sort::Random) => Ok(cached(response, "no-store")),
+        _ => Ok(response),
     }
-    body(data.search(&given.q, options)?)
 }
 
 async fn suggest(Extension(data): Loaded, Query(given): Given) -> Answer {
-    let suggestions = data.suggest(&given.q, given.options(MAX_LIMIT)?)?;
-    body(json!({ "suggestions": suggestions }))
+    results(data.suggest(&given.q, given.limited(MAX_SUGGESTIONS)?)?)
 }
 
 async fn works(Extension(data): Loaded, Query(given): Given) -> Answer {
-    body(data.works(&listed("ids", &given.ids)?, given.options(MAX_LIMIT)?)?)
+    if let Some(record) = given.record.as_deref() {
+        let ids = data.ids_of_record(FactKind::Book, record)?;
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        return body(data.works(&ids, given.spoken())?);
+    }
+    body(data.works(&listed("ids", &given.ids)?, given.spoken())?)
 }
 
 async fn work(
@@ -397,20 +418,30 @@ async fn work(
     if let Some(moved) = other_address("works", id, data.current_work(id), "", query) {
         return Ok(moved);
     }
-    tagged(data.work(id, given.options(MAX_LIMIT)?), format!("w{id}"))
+    tagged(data.work(id, given.spoken()), format!("w{id}"))
 }
 
-async fn similar(
+async fn work_editions(
     Extension(data): Loaded,
     Path(id): Path<String>,
     RawQuery(query): RawQuery,
     Query(given): Given,
 ) -> Answer {
     let id = number("work id", &id)?;
-    if let Some(moved) = other_address("similar", id, data.current_work(id), "", query) {
+    let current = data.current_work(id);
+    if let Some(moved) = other_address("works", id, current, "/editions", query) {
         return Ok(moved);
     }
-    results(data.similar(id, given.options(MAX_SIMILAR)?)?)
+    tagged(data.work_editions(id, given.paged()?), format!("w{id}"))
+}
+
+async fn similar(
+    Extension(data): Loaded,
+    Path(id): Path<String>,
+    Query(given): Given,
+) -> Answer {
+    let id = number("work id", &id)?;
+    results(data.recommend(&[id], given.limited(MAX_SIMILAR)?)?)
 }
 
 async fn recommend(Extension(data): Loaded, Query(given): Given) -> Answer {
@@ -418,17 +449,19 @@ async fn recommend(Extension(data): Loaded, Query(given): Given) -> Answer {
     if ids.len() > MAX_SEEDS {
         return Err(Error::invalid(format!("ids needs 1-{MAX_SEEDS} values")));
     }
-    results(data.recommend(&ids, given.options(MAX_SIMILAR)?)?)
+    results(data.recommend(&ids, given.limited(MAX_SIMILAR)?)?)
 }
 
-async fn random(Extension(data): Loaded, Query(given): Given) -> Answer {
-    let seed = std::hash::BuildHasher::hash_one(&std::hash::RandomState::new(), 0);
-    let book = data.random(given.options(MAX_LIMIT)?, seed)?;
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(book)).into_response())
-}
-
-async fn search_authors(Extension(data): Loaded, Query(given): Given) -> Answer {
-    results(data.search_authors(&given.q, given.options(MAX_NAMES)?)?)
+async fn authors(Extension(data): Loaded, Query(given): Given) -> Answer {
+    if let Some(record) = given.record.as_deref() {
+        let ids = data.ids_of_record(FactKind::Author, record)?;
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        return body(data.authors_of(&ids));
+    }
+    if given.ids.is_some() {
+        return body(data.authors_of(&listed("ids", &given.ids)?));
+    }
+    body(data.search_authors(&given.q, given.paged()?)?)
 }
 
 async fn author(
@@ -442,7 +475,7 @@ async fn author(
     {
         return Ok(moved);
     }
-    tagged(data.author(id, given.options(MAX_LIMIT)?), format!("a{id}"))
+    tagged(data.author(id, given.spoken()), format!("a{id}"))
 }
 
 async fn author_works(
@@ -456,11 +489,11 @@ async fn author_works(
     if let Some(moved) = other_address("authors", id, current, "/works", query) {
         return Ok(moved);
     }
-    tagged(data.author_works(id, given.paged()?), format!("a{id}"))
+    tagged(data.author_works(id, given.filtered()?), format!("a{id}"))
 }
 
 async fn search_series(Extension(data): Loaded, Query(given): Given) -> Answer {
-    results(data.search_series(&given.q, given.options(MAX_NAMES)?)?)
+    body(data.search_series(&given.q, given.paged()?)?)
 }
 
 async fn series(
@@ -473,20 +506,15 @@ async fn series(
     if let Some(moved) = other_address("series", id, data.current_series(id), "", query) {
         return Ok(moved);
     }
-    tagged(data.series(id, given.options(MAX_LIMIT)?), format!("s{id}"))
+    tagged(data.series(id, given.spoken()), format!("s{id}"))
 }
 
 async fn isbn(Extension(data): Loaded, Path(isbn): Path<String>) -> Answer {
-    let book = data.isbn(&isbn)?;
-    body(json!({ "isbn": isbn_key(&isbn).map(isbn13), "book": book }))
+    body(data.isbn(&isbn)?)
 }
 
 async fn isbns(Extension(data): Loaded, Query(given): Given) -> Answer {
     body(data.isbns(&listed("isbns", &given.isbns)?))
-}
-
-async fn isbn_check(Path(isbn): Path<String>) -> Answer {
-    body(check_isbn(&isbn))
 }
 
 async fn facts(
@@ -494,12 +522,7 @@ async fn facts(
     Path((kind, id)): Path<(String, String)>,
     Query(given): Given,
 ) -> Answer {
-    let kind = match kind.as_str() {
-        "works" => FactKind::Book,
-        "authors" => FactKind::Author,
-        "series" => FactKind::Series,
-        _ => return Err(Error::not_found("Endpoint")),
-    };
+    let kind = fact_kind(&kind).ok_or_else(|| Error::not_found("Endpoint"))?;
     let id = number("id", &id)?;
     body(data.facts(kind, id, given.site.as_deref())?)
 }
@@ -529,27 +552,44 @@ fn required<'a>(name: &str, value: &'a Option<String>) -> Result<&'a str, Error>
 }
 
 async fn languages(Extension(data): Loaded) -> Answer {
-    body(json!({ "languages": data.languages() }))
+    results(data.languages())
 }
 
 async fn tags(Extension(data): Loaded, Query(given): Given) -> Answer {
-    body(json!({ "tags": data.tags(given.options(MAX_LIMIT)?)? }))
+    if let Some(slug) = given.slug.as_deref() {
+        return results(data.tag(slug, given.spoken())?);
+    }
+    let tags = data.tags(given.spoken())?;
+    match given.fields {
+        Some(_) => results(tags),
+        None => body(json!({ "results": tags, "tags": tags_of_shelf_1_9(&tags) })),
+    }
 }
 
-async fn tag(
-    Extension(data): Loaded,
-    Path(slug): Path<String>,
-    Query(_): Given,
-) -> Answer {
-    body(data.tag(&slug)?)
+fn tags_of_shelf_1_9(tags: &[CatalogueTag]) -> Vec<Value> {
+    let tags = tags.iter().map(|tag| {
+        json!({
+            "slug": tag.slug,
+            "label": tag.label,
+            "category": tag.category,
+            "works": tag.work_count,
+        })
+    });
+    tags.collect()
+}
+
+async fn changes(Extension(data): Loaded, Query(given): Given) -> Answer {
+    let since = number("since", required("since", &given.since)?)?;
+    body(data.changes(since.into(), given.paged()?)?)
 }
 
 async fn catalogue(
     Extension(data): Loaded,
-    Path(code): Path<String>,
+    Path(language): Path<String>,
     Query(given): Given,
 ) -> Answer {
-    body(data.catalogue(&code, given.paged()?)?)
+    let options = Options { language: Some(&language), ..given.filtered()? };
+    body(data.search("", options)?)
 }
 
 async fn openapi() -> Response {

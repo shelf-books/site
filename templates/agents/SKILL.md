@@ -13,13 +13,18 @@ https://shlf.bid/mcp instead.
 | Which book is meant | `GET /api/v1/search?q={words}`, optional `language=de` |
 | Everything about a book | `GET /api/v1/works/{id}` |
 | The book with an ISBN | `GET /api/v1/isbn/{isbn}` |
-| Whether an ISBN is valid | `GET /api/v1/isbn/{isbn}/check` |
-| Books like this one | `GET /api/v1/similar/{id}` |
+| Whether ISBNs are valid, and their other form | `GET /api/v1/isbn?isbns={isbn},{isbn}` |
+| The book with an id of another site | `GET /api/v1/works?record=ol:OL893414W` |
+| All editions, page by page | `GET /api/v1/works/{id}/editions`, optional `language=de` |
+| Books like this one | `GET /api/v1/recommend?ids={id}`, up to 10 ids |
+| Any good book | `GET /api/v1/search?sort=random&limit=1`, optional `tag=fantasy` |
+| Every book of a language | `GET /api/v1/search?language=de`, on with `cursor={next}` |
 | An author | `GET /api/v1/authors?q={name}`, then `GET /api/v1/authors/{id}` |
 | All books of an author | `GET /api/v1/authors/{id}/works` |
 | A series in reading order | `GET /api/v1/series?q={name}`, then `GET /api/v1/series/{id}` |
-| What book websites state | `GET /api/v1/facts/works/{id}`, optional `site=goodreads` |
-| The entry of a site's id | `GET /api/v1/facts/find?site=goodreads&id={site id}`, optional `kind=work` |
+| What book websites state | `GET /api/v1/facts/work/{id}`, optional `site=goodreads` |
+| The entry of a site's id | `GET /api/v1/facts?site=goodreads&id={site id}`, optional `kind=work` |
+| What readers corrected since | `GET /api/v1/changes?since={unix seconds}` |
 | Entries whose facts look wrong | `GET /api/v1/facts/suspects`, optional `check=birth_dates` |
 
 ## Improving the catalogue
@@ -32,8 +37,8 @@ that fail come back by index with the current value; the rest wait for review, a
 ## Reading the answer
 
 - A whole book can have 50 KB. `fields=title,year,authors.name` answers only with those
-  fields, where there are `results` with those of each. Elsewhere name the way from the top:
-  `book.title` for an ISBN, `suggestions.label`, `languages.code`, `tags.slug`.
+  fields. In every list they are the fields of each of its `results`. For a single ISBN name
+  the way from the top: `book.title`.
 - An error says which values are allowed. Unknown parameters are ignored.
 - Ids are stable. A moved id answers with a redirect to the current one; follow it.
 - A book is one work in every language. `language` picks the titles and descriptions shown.

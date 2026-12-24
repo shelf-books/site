@@ -51,7 +51,6 @@
   "api_if_you_write_a_client": "別の言語のクライアントを書いたら、リンクを添えてイシューを開いてください。公式クライアントとして追加し、ここで紹介します。",
   "api_install": "インストール",
   "api_is_the_book_api_really": "本APIは本当に無料ですか",
-  "api_isbns_in_one_request": "1回のリクエストでISBN 100件まで",
   "api_languages": "言語",
   "api_links_follow_from_the_ids": "リンクは番号から作れます：",
   "api_many": "多数",

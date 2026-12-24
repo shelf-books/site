@@ -52,7 +52,6 @@
   "api_if_you_write_a_client": "Kui kirjutad kliendi mõne teise keele jaoks, ava teade koos lingiga, et selle saaks lisada ametliku kliendina ja siin kirjeldada.",
   "api_install": "Paigaldamine",
   "api_is_the_book_api_really": "Kas raamatu-API on tõesti tasuta?",
-  "api_isbns_in_one_request": "Kuni 100 ISBN-i ühes päringus",
   "api_languages": "Keeled",
   "api_links_follow_from_the_ids": "Lingid tulenevad numbritest:",
   "api_many": "Palju",

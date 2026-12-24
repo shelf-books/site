@@ -51,7 +51,6 @@
   "api_if_you_write_a_client": "다른 언어용 클라이언트를 만들었다면 링크와 함께 이슈를 열어 주세요. 공식 클라이언트로 추가하고 여기에 소개할 수 있습니다.",
   "api_install": "설치",
   "api_is_the_book_api_really": "도서 API가 정말 무료인가요?",
-  "api_isbns_in_one_request": "요청 하나에 ISBN 100개까지",
   "api_languages": "언어",
   "api_links_follow_from_the_ids": "링크는 번호로 만들어집니다:",
   "api_many": "많음",

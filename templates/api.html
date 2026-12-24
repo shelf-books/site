@@ -10,25 +10,28 @@
 <tr><td><code>GET /api/v1/search?q=dune</code><td>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></tr>
 <tr><td><code>GET /api/v1/suggest?q=harry</code><td>{{ texts.get("api_autocomplete_for_books_and_authors") }}</tr>
 <tr><td><code>GET /api/v1/works/{id}</code><td>{{ texts.get("api_a_book_authors_year_description") }}</tr>
+<tr><td><code>GET /api/v1/works/{id}/editions?language=de</code><td>{{ texts.get("api_editions_page_by_page") }}</tr>
 <tr><td><code>GET /api/v1/works?ids=1,2,3</code><td>{{ texts.get("api_books_in_one_request") }}</tr>
+<tr><td><code>GET /api/v1/works?record=ol:OL893414W</code><td>{{ texts.get("api_book_of_an_outside_id") }}</tr>
 <tr><td><code>GET /api/v1/isbn/{isbn}</code><td>{{ texts.get("api_the_book_behind_an_isbn") }}</tr>
-<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>{{ texts.get("api_isbns_in_one_request") }}</tr>
-<tr><td><code>GET /api/v1/isbn/{isbn}/check</code><td>{{ texts.get("api_validate_any_isbn_and_convert") }}</tr>
+<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>{{ texts.get("api_validate_any_isbn_and_convert") }}</tr>
 <tr><td><code>GET /api/v1/series?q=dune</code><td>{{ texts.get("api_find_a_series") }}</tr>
 <tr><td><code>GET /api/v1/series/{id}</code><td>{{ texts.get("api_every_book_of_a_series") }}</tr>
 <tr><td><code>GET /api/v1/authors?q=tolkien</code><td>{{ texts.get("api_find_an_author") }}</tr>
+<tr><td><code>GET /api/v1/authors?ids=1,2,3</code><td>{{ texts.get("api_authors_in_one_request") }}</tr>
 <tr><td><code>GET /api/v1/authors/{id}</code><td>{{ texts.get("api_an_author_with_dates_bio") }}</tr>
 <tr><td><code>GET /api/v1/authors/{id}/works?sort=year</code><td>{{ texts.get("api_all_books_of_an_author") }}</tr>
-<tr><td><code>GET /api/v1/similar/{id}</code><td>{{ texts.get("api_books_like_this_one") }}</tr>
+<tr><td><code>GET /api/v1/recommend?ids=1</code><td>{{ texts.get("api_books_like_this_one") }}</tr>
 <tr><td><code>GET /api/v1/recommend?ids=1,2,3</code><td>{{ texts.get("api_recommendations_from_up_to_10") }}</tr>
-<tr><td><code>GET /api/v1/random?tag=fantasy</code><td>{{ texts.get("api_a_random_popular_book_with") }}</tr>
-<tr><td><code>GET /api/v1/catalogue/{language}?tag=fantasy&amp;sort=rating</code><td>{{ texts.get("api_every_book_of_a_language") }}</tr>
+<tr><td><code>GET /api/v1/search?sort=random&amp;tag=fantasy</code><td>{{ texts.get("api_a_random_popular_book_with") }}</tr>
+<tr><td><code>GET /api/v1/search?language=de&amp;tag=fantasy</code><td>{{ texts.get("api_every_book_of_a_language") }}</tr>
 <tr><td><code>GET /api/v1/tags</code><td>{{ texts.get("api_every_genre_and_subject_with") }}</tr>
 <tr><td><code>GET /api/v1/languages</code><td>{{ texts.get("api_every_catalogue_language") }}</tr>
+<tr><td><code>GET /api/v1/changes?since=1766500000</code><td>{{ texts.get("api_changes_since_a_time") }}</tr>
 <tr><td><code>GET /book/{id}/{language}/{160,320,640}.avif</code><td>{{ texts.get("api_book_cover") }}</tr>
 <tr><td><code>GET /author/{id}/{96,192}.avif</code><td>{{ texts.get("api_author_photo") }}</tr>
-<tr><td><code>GET /api/v1/facts/{works,authors,series}/{id}</code><td>{{ texts.get("api_tool_crawled_facts") }}</tr>
-<tr><td><code>GET /api/v1/facts/find?site=goodreads&amp;kind=work&amp;id={id}</code><td>{{ texts.get("api_facts_find") }}</tr>
+<tr><td><code>GET /api/v1/facts/{work,author,series}/{id}</code><td>{{ texts.get("api_tool_crawled_facts") }}</tr>
+<tr><td><code>GET /api/v1/facts?site=goodreads&amp;kind=work&amp;id={id}</code><td>{{ texts.get("api_facts_find") }}</tr>
 <tr><td><code>GET /api/v1/facts/suspects</code><td>{{ texts.get("api_tool_list_suspects") }}</tr>
 </table></div>
 <h2>{{ texts.get("api_example") }}</h2><p><a href=https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551>Run in Postman</a></p><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=5"
@@ -93,7 +96,7 @@ for book in bookinfo.search("dune", tag="science-fiction", year_to=1970):
 work = bookinfo.work(82563, language="de")
 print(work.series.name, work.series.position, work.authors[0].name)
 
-for book in bookinfo.catalogue("en", tag="fantasy", sort="rating", limit=100):
+for book in bookinfo.search(language="en", tag="fantasy", sort="rating"):
     print(book.title, book.year)</code></pre>
 <h3>JavaScript and TypeScript</h3>
 <pre><code>import { bookinfo } from 'bookinfo-client';

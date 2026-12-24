@@ -51,7 +51,7 @@ struct Filters {
     year_to: Option<u32>,
     #[schemars(description = "Only books with or without a cover")]
     cover: Option<bool>,
-    #[schemars(description = "popular, year, newest, title or rating")]
+    #[schemars(description = "popular, year, newest, title, rating or random")]
     sort: Option<String>,
     #[schemars(description = "Page from 1 to 50")]
     page: Option<u32>,
@@ -73,14 +73,17 @@ struct Search {
 
 #[derive(Deserialize, JsonSchema)]
 struct Get {
-    #[schemars(description = "book, author, series or isbn")]
+    #[schemars(description = "book, author, series, isbn or editions (of a book, \
+        page by page)")]
     kind: String,
     #[schemars(
-        description = "Ids, or ISBNs for kind isbn; up to 100, several only for books and isbns"
+        description = "Ids, or ISBNs for kind isbn; up to 100, one for series and editions"
     )]
     ids: Vec<String>,
     #[schemars(description = "Language code for titles and descriptions, like 'en'")]
     language: Option<String>,
+    #[schemars(description = "For editions: the next of the last answer")]
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -100,7 +103,8 @@ struct List {
 #[derive(Deserialize, JsonSchema)]
 struct Info {
     #[schemars(description = "languages (with book counts), tags (of a language), \
-        isbn_check (whether an ISBN is valid, in both forms) or editing (every editable \
+        isbn_check (invalid lists it if it is wrong, \
+        else both forms) or editing (every editable \
         field and how to add, change, remove, detach, merge and place in a series)")]
     about: String,
     #[schemars(description = "Language code for tags")]
@@ -221,21 +225,23 @@ impl Tools {
         )
     )]
     async fn get(&self, Parameters(get): Parameters<Get>) -> CallToolResult {
-        let parameters = json!({ "language": get.language });
+        let parameters = json!({ "language": get.language, "cursor": get.cursor });
         let path = match (get.kind.as_str(), get.ids.as_slice()) {
             (_, []) => return failed("ids needs at least one value"),
             ("book", [id]) => format!("/api/v1/works/{}", segment(id)),
             ("author", [id]) => format!("/api/v1/authors/{}", segment(id)),
             ("series", [id]) => format!("/api/v1/series/{}", segment(id)),
             ("isbn", [isbn]) => format!("/api/v1/isbn/{}", segment(isbn)),
+            ("editions", [id]) => format!("/api/v1/works/{}/editions", segment(id)),
             ("book", ids) => format!("/api/v1/works?ids={}", segment(&ids.join(","))),
+            ("author", ids) => format!("/api/v1/authors?ids={}", segment(&ids.join(","))),
             ("isbn", isbns) => {
                 format!("/api/v1/isbn?isbns={}", segment(&isbns.join(",")))
             }
-            ("author" | "series", _) => {
-                return failed("Authors and series one at a time");
+            ("series" | "editions", _) => {
+                return failed("Series and editions one at a time");
             }
-            _ => return failed("kind must be book, author, series or isbn"),
+            _ => return failed("kind must be book, author, series, isbn or editions"),
         };
         self.call(&path, &parameters).await
     }
@@ -257,18 +263,20 @@ impl Tools {
         let mut parameters = json!(list.filters);
         let path = match list.list.as_str() {
             "author" => format!("/api/v1/authors/{first}/works"),
-            "similar" => format!("/api/v1/similar/{first}"),
-            "random" => "/api/v1/random".to_string(),
-            "recommend" => {
+            "random" => {
+                parameters["sort"] = json!("random");
+                parameters["limit"] = json!(list.filters.limit.unwrap_or(1));
+                "/api/v1/search".to_string()
+            }
+            "similar" | "recommend" => {
                 let ids: Vec<String> = ids.iter().map(u32::to_string).collect();
                 parameters["ids"] = json!(ids.join(","));
                 "/api/v1/recommend".to_string()
             }
-            "language" => {
-                let language = parameters["language"].take();
-                let language = language.as_str().unwrap_or_default().to_string();
-                format!("/api/v1/catalogue/{}", segment(&language))
+            "language" if list.filters.language.is_none() => {
+                return failed("language needs filters.language");
             }
+            "language" => "/api/v1/search".to_string(),
             _ => {
                 return failed(
                     "list must be author, similar, recommend, random or language",
@@ -290,15 +298,14 @@ impl Tools {
         )
     )]
     async fn catalogue_info(&self, Parameters(info): Parameters<Info>) -> CallToolResult {
-        let isbn = segment(info.isbn.as_deref().unwrap_or_default());
         let path = match info.about.as_str() {
             "editing" => return CallToolResult::structured(crate::edits::guide()),
             "languages" => "/api/v1/languages".to_string(),
             "tags" => "/api/v1/tags".to_string(),
-            "isbn_check" => format!("/api/v1/isbn/{isbn}/check"),
+            "isbn_check" => "/api/v1/isbn".to_string(),
             _ => return failed("about must be languages, tags, isbn_check or editing"),
         };
-        self.call(&path, &json!({ "language": info.language })).await
+        self.call(&path, &json!({ "language": info.language, "isbns": info.isbn })).await
     }
 
     #[tool(
@@ -322,15 +329,11 @@ impl Tools {
         if let Some(site_id) = wanted.site_id {
             let parameters =
                 json!({ "site": wanted.site, "kind": wanted.kind, "id": site_id });
-            return self.call("/api/v1/facts/find", &parameters).await;
+            return self.call("/api/v1/facts", &parameters).await;
         }
-        let kinds = match wanted.kind.as_deref() {
-            Some("series") => "series",
-            Some("author") => "authors",
-            _ => "works",
-        };
+        let kind = wanted.kind.as_deref().unwrap_or("work");
         let id = wanted.id.unwrap_or_default();
-        let path = format!("/api/v1/facts/{kinds}/{id}");
+        let path = format!("/api/v1/facts/{}/{id}", segment(kind));
         self.call(&path, &json!({ "site": wanted.site })).await
     }
 

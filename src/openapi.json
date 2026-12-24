@@ -4,7 +4,7 @@
     "title": "Shelf Book API",
     "termsOfService": "https://shlf.bid/terms",
     "version": "1",
-    "description": "Free JSON book API behind shlf.bid: millions of works in 30+ languages, authors, series, ISBNs, tags, covers, similar books and recommendations.\n\n**No API key, no sign-up.** Requests need no `Authorization` header; one that is sent is ignored.\n\n## Official clients\n\n| Language | Install | Package |\n| --- | --- | --- |\n| Python | `pip install bookinfo` | [PyPI](https://pypi.org/project/bookinfo/) |\n| JavaScript, TypeScript | `npm install bookinfo-client` | [npm](https://www.npmjs.com/package/bookinfo-client) |\n| Go | `go get github.com/shelf-books/bookinfo/packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go) |\n| Rust | `cargo add bookinfo` | [crates.io](https://crates.io/crates/bookinfo) |\n| Ruby | `gem install bookinfo` | [RubyGems](https://rubygems.org/gems/bookinfo) |\n\n```python\nimport bookinfo\n\nbook = bookinfo.isbn(\"978-0-7475-3269-9\")\nprint(book.title, book.year)\n\nfor book in bookinfo.search(\"dune\", year_to=1970):\n    print(book.title, bookinfo.cover_url(book, width=640))\n```\n\nThey have one call per operation below, typed results and automatic retries. Examples for every language: [shlf.bid/api](https://shlf.bid/api#clients), source: [shelf-books/bookinfo](https://github.com/shelf-books/bookinfo).\n\n**Postman:** [every request, ready to run](https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551).\n\n**Wrote a client for another language?** [Open an issue on shelf-books/bookinfo](https://github.com/shelf-books/bookinfo/issues/new?title=New%20client) with a link to it, so it can be added as an official client and documented here.\n\n## Conventions\n\n**Rate limit:** up to 1,000 requests every 10 seconds per IP address. Clients that exceed it get HTTP 429 (`rate_limited`); wait and retry, honouring `Retry-After` when present.\n\n**CORS:** `/api/v1/*`, `/openapi.json` and the images send `Access-Control-Allow-Origin: *`, so browser apps can call them directly, also with their own headers like `If-None-Match`.\n\n**Caching:** successful answers are public for an hour (`max-age=3600, s-maxage=3600`) with an `ETag` that changes with the data; send it as `If-None-Match` to get an empty 304 while nothing changed. Errors and `/api/v1/random` are `no-store`.\n\n**Shape:** fields without a value are left out. Ids are stable: works have one id for all language editions, series the work id of their first volume. Ids of merged works and authors answer 301 to the current one.\n\n**Corrections** that readers send and Shelf accepts are in every answer within about an hour. Books that readers added have ids from 4000000000 on until the next catalogue gives them a lasting one, and their page is the one `/book/{id}/{language}` leads to.\n\n**Links** follow from the ids: a book's page is `https://shlf.bid/book/{id}/{language}`, an author's `https://shlf.bid/author/{id}`, a series' `https://shlf.bid/series/{id}/{language}`. Images add `/{width}.avif` to the page of a book with `cover` or an author with `photo`.\n\n**Fields:** every request takes `fields`, a list like `title,authors.name`, and then answers only with those. A dot leads to an inner field. Where the answer has `results`, they are the fields of each result. Everywhere else they start at the top of the answer: `book.title` for `/isbn/{isbn}`, `suggestions.label` for `/suggest`, `languages.code` for `/languages`, `tags.slug` for `/tags`. If the answer has none of them, that is a 400.\n\n**Parameters** that do not exist are ignored. One with a wrong value answers 400 and says what is allowed.\n\n**Lists:** `limit` sets the size of a page and has its own range per endpoint, named in its description and in the error. `more` says whether another page follows and `next` is its `cursor`. Catalogues in the default order and the works of an author can be walked to the end with `cursor`; `page` (numbers 1-50), searches and other orders reach the first 2500 books.\n\n**Errors** look like `{\"error\":{\"code\":\"…\",\"message\":\"…\"}}`: `invalid_parameter` 400, `not_found` 404, `rate_limited` 429, `unavailable` 503 (catalogue loading).\n\n**Status:** [uptime, response times and traffic](https://status.shlf.bid/)."
+    "description": "Free JSON book API behind shlf.bid: millions of works in 30+ languages, authors, series, ISBNs, tags, covers, similar books and recommendations.\n\n**No API key, no sign-up.** Requests need no `Authorization` header; one that is sent is ignored.\n\n## Official clients\n\n| Language | Install | Package |\n| --- | --- | --- |\n| Python | `pip install bookinfo` | [PyPI](https://pypi.org/project/bookinfo/) |\n| JavaScript, TypeScript | `npm install bookinfo-client` | [npm](https://www.npmjs.com/package/bookinfo-client) |\n| Go | `go get github.com/shelf-books/bookinfo/packages/go` | [pkg.go.dev](https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go) |\n| Rust | `cargo add bookinfo` | [crates.io](https://crates.io/crates/bookinfo) |\n| Ruby | `gem install bookinfo` | [RubyGems](https://rubygems.org/gems/bookinfo) |\n\n```python\nimport bookinfo\n\nbook = bookinfo.isbn(\"978-0-7475-3269-9\")\nprint(book.title, book.year)\n\nfor book in bookinfo.search(\"dune\", year_to=1970):\n    print(book.title, bookinfo.cover_url(book, width=640))\n```\n\nThey have one call per operation below, typed results and automatic retries. Examples for every language: [shlf.bid/api](https://shlf.bid/api#clients), source: [shelf-books/bookinfo](https://github.com/shelf-books/bookinfo).\n\n**Postman:** [every request, ready to run](https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551).\n\n**Wrote a client for another language?** [Open an issue on shelf-books/bookinfo](https://github.com/shelf-books/bookinfo/issues/new?title=New%20client) with a link to it, so it can be added as an official client and documented here.\n\n## Conventions\n\n**Rate limit:** up to 1,000 requests every 10 seconds per IP address. Clients that exceed it get HTTP 429 (`rate_limited`); wait and retry, honouring `Retry-After` when present.\n\n**CORS:** `/api/v1/*`, `/openapi.json` and the images send `Access-Control-Allow-Origin: *`, so browser apps can call them directly, also with their own headers like `If-None-Match`.\n\n**Caching:** successful answers are public for an hour (`max-age=3600, s-maxage=3600`) with an `ETag` that changes with the data; send it as `If-None-Match` to get an empty 304 while nothing changed. Errors and `sort=random` are not cached.\n\n**Shape:** fields without a value are left out. Ids are stable: works have one id for all language editions, series the work id of their first volume. Ids of merged works and authors answer 301 to the current one.\n\n**Corrections** that readers send and Shelf accepts are in every answer within about an hour. Books that readers added have ids from 4000000000 on until the next catalogue gives them a lasting one, and their page is the one `/book/{id}/{language}` leads to.\n\n**Links** follow from the ids: a book's page is `https://shlf.bid/book/{id}/{language}`, an author's `https://shlf.bid/author/{id}`, a series' `https://shlf.bid/series/{id}/{language}`. Images add `/{width}.avif` to the page of a book with `cover` or an author with `photo`.\n\n**Fields:** every request takes `fields`, a list like `title,authors.name`, and then answers only with those. A dot leads to an inner field. Where the answer has `results`, they are the fields of each result. Everywhere else they start at the top of the answer: `book.title` for `/isbn/{isbn}`. If the answer has none of them, that is a 400.\n\n**Parameters** that a request does not have are ignored. One with a wrong value answers 400 and says what is allowed.\n\n**Lists:** `limit` sets the size of a page and has its own range per endpoint, named in its description and in the error. `more` says whether another page follows and `next` is its `cursor`. A whole language (`/search` with `language`, without `q` and `sort`), the works of an author, editions and changes can be walked to the end with `cursor`; `page` (numbers 1-50), searches and other orders reach the first 2500 results. `total` counts what all pages together have.\n\n**Errors** look like `{\"error\":{\"code\":\"…\",\"message\":\"…\"}}`: `invalid_parameter` 400, `not_found` 404, `rate_limited` 429, `unavailable` 503 (catalogue loading).\n\n**Status:** [uptime, response times and traffic](https://status.shlf.bid/)."
   },
   "servers": [
     {
@@ -50,7 +50,7 @@
           "Works"
         ],
         "summary": "Search books",
-        "description": "Ranked search over titles and authors in every catalogue, tolerant of typos; an ISBN finds its book. Filters narrow the matches. Without `q` the most read works that match the filters: with `language` from the whole catalogue, otherwise from the 25,000 most read of each, catalogue by catalogue. Reaches the 2500 best matches.",
+        "description": "Ranked search over titles and authors in every catalogue, tolerant of typos; an ISBN finds its book. Filters narrow the matches.\n\nWithout `q` it lists the most read works that match the filters. With `language` that is the whole catalogue of the language: `total` counts all matches and `cursor` walks to the last one. Without `language` it lists the 25,000 most read of each, catalogue by catalogue, up to 2500.\n\n`sort` orders the strong matches of `q`, those nearly as good as the best one, or the 2500 most read matches without `q`; `total` then counts those. `sort=random` draws new works for every request, of the 1,000 most read matches of each language, and is one page that is not cached.",
         "parameters": [
           {
             "name": "q",
@@ -69,6 +69,23 @@
           },
           {
             "$ref": "#/components/parameters/limit"
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the books, without it best match or most read first",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "popular",
+                "year",
+                "newest",
+                "title",
+                "rating",
+                "random"
+              ],
+              "default": "popular"
+            }
           },
           {
             "$ref": "#/components/parameters/language"
@@ -177,7 +194,7 @@
           "Works"
         ],
         "summary": "Autocomplete",
-        "description": "Up to 2 matching authors and 6 works for a search box. With `language`, only works of that catalogue.",
+        "description": "Matching authors, at most 2, then works for a search box. With `language`, only works of that catalogue.",
         "parameters": [
           {
             "name": "q",
@@ -192,13 +209,24 @@
             "$ref": "#/components/parameters/language"
           },
           {
+            "name": "limit",
+            "in": "query",
+            "description": "Number of suggestions, 1-20",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 20,
+              "default": 8
+            }
+          },
+          {
             "name": "fields",
             "in": "query",
             "description": "Only these fields of the answer, separated by commas, with a dot for inner ones. Where the answer has `results`, they are the fields of each result. Unknown ones are left out, 400 if there is no known one",
             "schema": {
               "type": "string"
             },
-            "example": "suggestions.id,suggestions.label"
+            "example": "id,label"
           }
         ],
         "responses": {
@@ -210,7 +238,7 @@
                   "$ref": "#/components/schemas/Suggestions"
                 },
                 "example": {
-                  "suggestions": [
+                  "results": [
                     {
                       "id": 292125,
                       "kind": "author",
@@ -255,18 +283,26 @@
         "tags": [
           "Works"
         ],
-        "summary": "Several works at once",
-        "description": "Summaries of up to 100 works in the order asked; old ids follow their move, unknown ids are listed in `missing`.",
+        "summary": "Several works at once, or by the id of another site",
+        "description": "Summaries of up to 100 works in the order asked; old ids follow their move, unknown ids are listed in `missing`. With `record` the works that an outside id belongs to.",
         "parameters": [
           {
             "name": "ids",
             "in": "query",
-            "description": "Comma separated work ids, 1-100",
+            "description": "Comma separated work ids, 1-100. Needed without `record`",
             "schema": {
               "type": "string"
             },
-            "example": "82563,893414",
-            "required": true
+            "example": "82563,893414"
+          },
+          {
+            "name": "record",
+            "in": "query",
+            "description": "Instead of `ids`: the works a record of another site belongs to, as `source:id`. Every `ol` (Open Library) id works, others like `wikidata` or `goodreads` if the site was crawled. 404 if there is none",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ol:OL893414W"
           },
           {
             "$ref": "#/components/parameters/language"
@@ -345,6 +381,9 @@
           "400": {
             "$ref": "#/components/responses/invalid"
           },
+          "404": {
+            "$ref": "#/components/responses/missing"
+          },
           "429": {
             "$ref": "#/components/responses/limited"
           },
@@ -361,7 +400,7 @@
           "Works"
         ],
         "summary": "Get a work",
-        "description": "One book with every language it has, description, tags, series with previous and next volume, editions, contributors and, when known, details like page count, audience, setting, characters, adaptations and awards. Old ids answer 301. A `language` the book is not available in answers 404.",
+        "description": "One book with every language it has, description, tags, series with previous and next volume, editions, contributors and, when known, details like page count, audience, setting, characters, adaptations and awards. Old ids answer 301. A `language` the book is not available in answers 404. All `editions` can be long: leave them out with `fields`, or page through those of every language with `/api/v1/works/{id}/editions`.",
         "parameters": [
           {
             "$ref": "#/components/parameters/id"
@@ -464,10 +503,6 @@
                     }
                   ],
                   "id": 82563,
-                  "identifiers": [
-                    "ol:OL82563W",
-                    "wikidata:Q43361"
-                  ],
                   "isbns": [
                     "9780320081064",
                     "9780320094200"
@@ -588,81 +623,72 @@
         }
       }
     },
-    "/api/v1/similar/{id}": {
+    "/api/v1/works/{id}/editions": {
       "get": {
-        "operationId": "getSimilarBooks",
+        "operationId": "getEditions",
         "tags": [
           "Works"
         ],
-        "summary": "Similar works",
-        "description": "Most read books of the work's language ranked by weighted tag similarity and popularity; one per author, never the work's own author.",
+        "summary": "Editions of a work",
+        "description": "Printings, files and recordings of a work in every language, those in the language of the work first. With `language` only those in it, 404 if the work has no page in that language.",
         "parameters": [
           {
             "$ref": "#/components/parameters/id"
           },
           {
-            "$ref": "#/components/parameters/language"
+            "name": "language",
+            "in": "query",
+            "description": "Only editions in this language",
+            "schema": {
+              "type": "string"
+            },
+            "example": "en"
           },
           {
-            "$ref": "#/components/parameters/similar_limit"
+            "$ref": "#/components/parameters/page"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Only these fields of the answer, separated by commas, with a dot for inner ones. Where the answer has `results`, they are the fields of each result. Unknown ones are left out, 400 if there is no known one",
+            "schema": {
+              "type": "string"
+            },
+            "example": "isbn,year,publisher"
           }
         ],
         "responses": {
           "200": {
-            "description": "Works",
+            "description": "The editions",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookList"
+                  "$ref": "#/components/schemas/EditionPage"
                 },
                 "example": {
                   "results": [
                     {
-                      "authors": [
-                        {
-                          "id": 2623461,
-                          "name": "Arthur C. Clarke"
-                        }
+                      "isbn": "9780575081505",
+                      "year": 2007,
+                      "publisher": "Gollancz",
+                      "formats": [
+                        "hardcover"
                       ],
-                      "cover": true,
-                      "id": 17417,
+                      "pages": 611,
                       "language": "en",
-                      "stats": {
-                        "editions": 73,
-                        "rating": 4.15,
-                        "ratings": 106,
-                        "readers": 556
-                      },
-                      "title": "Rendezvous with Rama",
-                      "year": 1953
-                    },
-                    {
-                      "authors": [
-                        {
-                          "id": 382686,
-                          "name": "Walter M. Miller"
-                        },
-                        {
-                          "id": 10818155,
-                          "name": "Волтер Майкл Міллер-молодший"
-                        }
-                      ],
-                      "cover": true,
-                      "id": 2626638,
-                      "language": "en",
-                      "stats": {
-                        "editions": 86,
-                        "rating": 3.9,
-                        "ratings": 84,
-                        "readers": 523
-                      },
-                      "title": "A Canticle for Leibowitz",
-                      "year": 1959
+                      "cover": 15263351,
+                      "identifier": "bnb:013783896"
                     }
-                  ]
+                  ],
+                  "more": true,
+                  "next": "1",
+                  "total": 92
                 }
               }
             },
@@ -702,13 +728,13 @@
         "tags": [
           "Works"
         ],
-        "summary": "Recommendations from several books",
-        "description": "Merges the similar books of up to 10 seed works by reciprocal rank, so books close to several seeds lead; seeds themselves are left out, one book per author.",
+        "summary": "Similar books and recommendations",
+        "description": "Books like one work, or for readers of up to 10. Similar books share weighted tags and are widely read; several lists are merged by reciprocal rank, so books close to several works lead. The given works are left out, and there is one book per author. 404 if none of the ids is known.",
         "parameters": [
           {
             "name": "ids",
             "in": "query",
-            "description": "Comma separated seed work ids, 1-10",
+            "description": "Comma separated work ids, 1-10",
             "schema": {
               "type": "string"
             },
@@ -792,90 +818,8 @@
           "400": {
             "$ref": "#/components/responses/invalid"
           },
-          "429": {
-            "$ref": "#/components/responses/limited"
-          },
-          "503": {
-            "$ref": "#/components/responses/unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/random": {
-      "get": {
-        "operationId": "getRandomBook",
-        "tags": [
-          "Works"
-        ],
-        "summary": "A random popular book",
-        "description": "One work drawn from the most read of a catalogue (a random catalogue without `language`), matching the filters. Not cached.",
-        "parameters": [
-          {
-            "$ref": "#/components/parameters/language"
-          },
-          {
-            "$ref": "#/components/parameters/author"
-          },
-          {
-            "$ref": "#/components/parameters/tag"
-          },
-          {
-            "$ref": "#/components/parameters/year_from"
-          },
-          {
-            "$ref": "#/components/parameters/year_to"
-          },
-          {
-            "$ref": "#/components/parameters/cover"
-          },
-          {
-            "$ref": "#/components/parameters/fields"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Work",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Book"
-                },
-                "example": {
-                  "authors": [
-                    {
-                      "id": 79034,
-                      "name": "Frank Herbert"
-                    }
-                  ],
-                  "cover": true,
-                  "id": 893414,
-                  "language": "en",
-                  "stats": {
-                    "editions": 184,
-                    "rating": 4.3,
-                    "ratings": 488,
-                    "readers": 4764
-                  },
-                  "title": "Dune",
-                  "year": 1965
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "description": "Random answers are never kept",
-                "schema": {
-                  "type": "string"
-                },
-                "example": "no-store"
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/invalid"
-          },
           "404": {
-            "description": "`not_found`: nothing matched the filters"
+            "$ref": "#/components/responses/missing"
           },
           "429": {
             "$ref": "#/components/responses/limited"
@@ -892,8 +836,8 @@
         "tags": [
           "Authors"
         ],
-        "summary": "Search authors",
-        "description": "Authors whose names start with every word of `q`, best known first.",
+        "summary": "Search authors, or several at once",
+        "description": "Authors whose names start with every word of `q`, best known first. With `ids` up to 100 authors in the order asked, unknown ids in `missing`. With `record` the authors that an outside id belongs to.",
         "parameters": [
           {
             "name": "q",
@@ -905,10 +849,40 @@
             "example": "herbert"
           },
           {
-            "$ref": "#/components/parameters/name_limit"
+            "name": "ids",
+            "in": "query",
+            "description": "Instead of `q`: comma separated author ids, 1-100",
+            "schema": {
+              "type": "string"
+            },
+            "example": "79034,23919"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "name": "record",
+            "in": "query",
+            "description": "Instead of `ids`: the authors a record of another site belongs to, as `source:id`. Every `ol` (Open Library) id works, others like `wikidata` or `goodreads` if the site was crawled. 404 if there is none",
+            "schema": {
+              "type": "string"
+            },
+            "example": "ol:OL79034A"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Only these fields of the answer, separated by commas, with a dot for inner ones. Where the answer has `results`, they are the fields of each result. Unknown ones are left out, 400 if there is no known one",
+            "schema": {
+              "type": "string"
+            },
+            "example": "id,name"
           }
         ],
         "responses": {
@@ -920,20 +894,22 @@
                   "$ref": "#/components/schemas/AuthorHits"
                 },
                 "example": {
+                  "more": true,
+                  "next": "2",
                   "results": [
                     {
                       "born": 1892,
                       "id": 16794430,
                       "name": "J. R. R. Tolkien",
                       "photo": true,
-                      "works": 175
+                      "work_count": 175
                     },
                     {
                       "born": 1924,
                       "id": 2623360,
                       "name": "Christopher Tolkien",
                       "photo": true,
-                      "works": 28
+                      "work_count": 28
                     }
                   ]
                 }
@@ -953,6 +929,9 @@
           },
           "400": {
             "$ref": "#/components/responses/invalid"
+          },
+          "404": {
+            "$ref": "#/components/responses/missing"
           },
           "429": {
             "$ref": "#/components/responses/limited"
@@ -1022,10 +1001,6 @@
                     "Wyedean School"
                   ],
                   "id": 23919,
-                  "identifiers": [
-                    "gnd:1063072883",
-                    "gnd:106339631X"
-                  ],
                   "influences": [
                     "Jane Austen",
                     "Geoffrey Chaucer"
@@ -1083,6 +1058,9 @@
                 "$ref": "#/components/headers/Cache-Control"
               }
             }
+          },
+          "301": {
+            "$ref": "#/components/responses/moved"
           },
           "304": {
             "$ref": "#/components/responses/unchanged"
@@ -1212,6 +1190,9 @@
               }
             }
           },
+          "301": {
+            "$ref": "#/components/responses/moved"
+          },
           "304": {
             "$ref": "#/components/responses/unchanged"
           },
@@ -1249,13 +1230,25 @@
             "example": "harry potter"
           },
           {
-            "$ref": "#/components/parameters/name_limit"
-          },
-          {
             "$ref": "#/components/parameters/language"
           },
           {
-            "$ref": "#/components/parameters/fields"
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Only these fields of the answer, separated by commas, with a dot for inner ones. Where the answer has `results`, they are the fields of each result. Unknown ones are left out, 400 if there is no known one",
+            "schema": {
+              "type": "string"
+            },
+            "example": "id,name"
           }
         ],
         "responses": {
@@ -1267,6 +1260,7 @@
                   "$ref": "#/components/schemas/SeriesHits"
                 },
                 "example": {
+                  "more": false,
                   "results": [
                     {
                       "id": 82563,
@@ -1420,8 +1414,8 @@
         "tags": [
           "ISBN"
         ],
-        "summary": "Look up several ISBNs",
-        "description": "Up to 100 ISBN-10 or ISBN-13 (hyphens and spaces allowed).",
+        "summary": "Look up, check and convert ISBNs",
+        "description": "Up to 100 ISBN-10 or ISBN-13 (hyphens and spaces allowed), each in both forms. Checks any ISBN, in the catalogue or not: `invalid` lists those with a wrong length or check digit.",
         "parameters": [
           {
             "name": "isbns",
@@ -1450,10 +1444,15 @@
                     "abc"
                   ],
                   "missing": [
-                    "9780306406157"
+                    {
+                      "isbn": "9780306406157",
+                      "isbn10": "0306406152"
+                    }
                   ],
                   "results": [
                     {
+                      "isbn": "9780747532699",
+                      "isbn10": "0747532699",
                       "book": {
                         "authors": [
                           {
@@ -1472,8 +1471,7 @@
                         },
                         "title": "Harry Potter and the Philosopher's Stone",
                         "year": 1997
-                      },
-                      "isbn": "9780747532699"
+                      }
                     }
                   ]
                 }
@@ -1541,6 +1539,8 @@
                   "$ref": "#/components/schemas/IsbnMatch"
                 },
                 "example": {
+                  "isbn": "9780747532699",
+                  "isbn10": "0747532699",
                   "book": {
                     "authors": [
                       {
@@ -1559,8 +1559,7 @@
                     },
                     "title": "Harry Potter and the Philosopher's Stone",
                     "year": 1997
-                  },
-                  "isbn": "9780747532699"
+                  }
                 }
               }
             },
@@ -1581,65 +1580,6 @@
           },
           "404": {
             "$ref": "#/components/responses/missing"
-          },
-          "429": {
-            "$ref": "#/components/responses/limited"
-          },
-          "503": {
-            "$ref": "#/components/responses/unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/isbn/{isbn}/check": {
-      "get": {
-        "operationId": "checkIsbn",
-        "tags": [
-          "ISBN"
-        ],
-        "summary": "Validate and convert an ISBN",
-        "description": "Checks the check digit and gives both forms; `isbn10` only exists for 978 ISBNs. Works for any ISBN, in the catalogue or not.",
-        "parameters": [
-          {
-            "name": "isbn",
-            "in": "path",
-            "required": true,
-            "description": "ISBN-10 or ISBN-13, hyphens allowed",
-            "schema": {
-              "type": "string"
-            },
-            "example": "0-306-40615-2"
-          },
-          {
-            "$ref": "#/components/parameters/fields"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Check",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/IsbnCheck"
-                },
-                "example": {
-                  "isbn10": "0306406152",
-                  "isbn13": "9780306406157",
-                  "valid": true
-                }
-              }
-            },
-            "headers": {
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
-              },
-              "Cache-Control": {
-                "$ref": "#/components/headers/Cache-Control"
-              }
-            }
-          },
-          "304": {
-            "$ref": "#/components/responses/unchanged"
           },
           "429": {
             "$ref": "#/components/responses/limited"
@@ -1667,16 +1607,16 @@
                   "$ref": "#/components/schemas/Languages"
                 },
                 "example": {
-                  "languages": [
+                  "results": [
                     {
-                      "code": "fr",
+                      "language": "fr",
                       "name": "French",
-                      "works": 776760
+                      "work_count": 776760
                     },
                     {
-                      "code": "en",
+                      "language": "en",
                       "name": "English",
-                      "works": 716814
+                      "work_count": 716814
                     }
                   ]
                 }
@@ -1693,6 +1633,9 @@
           },
           "304": {
             "$ref": "#/components/responses/unchanged"
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
           },
           "429": {
             "$ref": "#/components/responses/limited"
@@ -1709,7 +1652,7 @@
             "schema": {
               "type": "string"
             },
-            "example": "languages.code"
+            "example": "language"
           }
         ]
       }
@@ -1721,11 +1664,25 @@
           "Catalogue"
         ],
         "summary": "List tags",
-        "description": "Every tag (genre, topic, audience, form, accolade, theme) of a catalogue with its localized label and how many works carry it, most used first. Use the slug as `tag` filter.",
+        "description": "Every tag (genre, topic, audience, form, accolade, theme) of a catalogue with its localized label and how many works carry it, most used first. With `slug` one tag in every catalogue that has it. Use the slug as `tag` filter of `/api/v1/search`.",
         "parameters": [
           {
-            "$ref": "#/components/parameters/language",
-            "description": "Catalogue code, default en"
+            "name": "language",
+            "in": "query",
+            "description": "Catalogue code like en or de, from `/api/v1/languages`. Without it English, or every catalogue with `slug`",
+            "schema": {
+              "type": "string"
+            },
+            "example": "en"
+          },
+          {
+            "name": "slug",
+            "in": "query",
+            "description": "Only this tag, 404 if no catalogue has it",
+            "schema": {
+              "type": "string"
+            },
+            "example": "fantasy"
           },
           {
             "name": "fields",
@@ -1734,7 +1691,7 @@
             "schema": {
               "type": "string"
             },
-            "example": "tags.slug,tags.label"
+            "example": "slug,label"
           }
         ],
         "responses": {
@@ -1746,89 +1703,13 @@
                   "$ref": "#/components/schemas/Tags"
                 },
                 "example": {
-                  "tags": [
+                  "results": [
                     {
-                      "category": "form",
-                      "label": "Nonfiction",
-                      "slug": "nonfiction",
-                      "works": 323244
-                    },
-                    {
-                      "category": "form",
-                      "label": "Fiction",
-                      "slug": "fiction",
-                      "works": 298492
-                    }
-                  ]
-                }
-              }
-            },
-            "headers": {
-              "ETag": {
-                "$ref": "#/components/headers/ETag"
-              },
-              "Cache-Control": {
-                "$ref": "#/components/headers/Cache-Control"
-              }
-            }
-          },
-          "304": {
-            "$ref": "#/components/responses/unchanged"
-          },
-          "400": {
-            "$ref": "#/components/responses/invalid"
-          },
-          "404": {
-            "$ref": "#/components/responses/missing"
-          },
-          "429": {
-            "$ref": "#/components/responses/limited"
-          },
-          "503": {
-            "$ref": "#/components/responses/unavailable"
-          }
-        }
-      }
-    },
-    "/api/v1/tags/{slug}": {
-      "get": {
-        "operationId": "getTag",
-        "tags": [
-          "Catalogue"
-        ],
-        "summary": "Get a tag",
-        "description": "A tag with its localized label and how many works carry it in every catalogue, most used first. List its books with `/api/v1/catalogue/{language}?tag=`.",
-        "parameters": [
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Tag slug like `fantasy`",
-            "example": "fantasy"
-          },
-          {
-            "$ref": "#/components/parameters/fields"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The tag",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TagView"
-                },
-                "example": {
-                  "slug": "fantasy",
-                  "category": "genre",
-                  "languages": [
-                    {
-                      "code": "en",
+                      "slug": "fantasy",
                       "label": "Fantasy",
-                      "works": 71204
+                      "category": "genre",
+                      "language": "en",
+                      "work_count": 71204
                     }
                   ]
                 }
@@ -1861,27 +1742,24 @@
         }
       }
     },
-    "/api/v1/catalogue/{language}": {
+    "/api/v1/changes": {
       "get": {
-        "operationId": "getCatalogue",
+        "operationId": "getChanges",
         "tags": [
           "Catalogue"
         ],
-        "summary": "Popular works in a language",
-        "description": "Every work of a catalogue, most read first. Filters narrow the whole catalogue (e.g. fantasy: `tag=fantasy`) and `total` counts all matches. Walk the list with `cursor`. Another `sort` orders the 2500 most read matches.",
+        "summary": "What changed since a time",
+        "description": "Keeps a copy current without walking the catalogue: the works, authors and series that accepted corrections of readers changed at or after `since`. Ask again with the last `changed` you got.\n\nA new release of the catalogue, about once a month, can change every entry and is not listed one by one: when `catalogue` differs from the release you have, load that one from https://dl.shlf.bid/. Facts from book websites are crawled daily and not listed either, their files are at https://dl.shlf.bid/crawl/.",
         "parameters": [
           {
-            "name": "language",
-            "in": "path",
-            "required": true,
-            "description": "Catalogue code",
+            "name": "since",
+            "in": "query",
+            "description": "Unix seconds",
             "schema": {
-              "type": "string"
+              "type": "integer"
             },
-            "example": "de"
-          },
-          {
-            "$ref": "#/components/parameters/sort"
+            "example": 1766500000,
+            "required": true
           },
           {
             "$ref": "#/components/parameters/page"
@@ -1893,76 +1771,34 @@
             "$ref": "#/components/parameters/limit"
           },
           {
-            "$ref": "#/components/parameters/author"
-          },
-          {
-            "$ref": "#/components/parameters/tag"
-          },
-          {
-            "$ref": "#/components/parameters/year_from"
-          },
-          {
-            "$ref": "#/components/parameters/year_to"
-          },
-          {
-            "$ref": "#/components/parameters/cover"
-          },
-          {
-            "$ref": "#/components/parameters/fields"
+            "name": "fields",
+            "in": "query",
+            "description": "Only these fields of the answer, separated by commas, with a dot for inner ones. Where the answer has `results`, they are the fields of each result. Unknown ones are left out, 400 if there is no known one",
+            "schema": {
+              "type": "string"
+            },
+            "example": "kind,id"
           }
         ],
         "responses": {
           "200": {
-            "description": "Works",
+            "description": "The changed entries",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountedBookPage"
+                  "$ref": "#/components/schemas/Changes"
                 },
                 "example": {
-                  "more": true,
-                  "next": "2",
+                  "catalogue": "2026-12-23",
                   "results": [
                     {
+                      "kind": "work",
                       "id": 82563,
-                      "language": "de",
-                      "title": "Harry Potter und der Stein der Weisen",
-                      "authors": [
-                        {
-                          "id": 23919,
-                          "name": "Joanne K. Rowling"
-                        }
-                      ],
-                      "year": 1997,
-                      "cover": true,
-                      "stats": {
-                        "readers": 25408,
-                        "ratings": 1101,
-                        "rating": 4.2,
-                        "editions": 255
-                      }
-                    },
-                    {
-                      "id": 1168007,
-                      "language": "de",
-                      "title": "Farm der Tiere",
-                      "authors": [
-                        {
-                          "id": 118077,
-                          "name": "George Orwell"
-                        }
-                      ],
-                      "year": 1945,
-                      "cover": true,
-                      "stats": {
-                        "readers": 5820,
-                        "ratings": 630,
-                        "rating": 4.2,
-                        "editions": 255
-                      }
+                      "changed": 1766512345
                     }
                   ],
-                  "total": 20571
+                  "more": false,
+                  "total": 1
                 }
               }
             },
@@ -1980,9 +1816,6 @@
           },
           "400": {
             "$ref": "#/components/responses/invalid"
-          },
-          "404": {
-            "$ref": "#/components/responses/missing"
           },
           "429": {
             "$ref": "#/components/responses/limited"
@@ -2101,7 +1934,7 @@
           "Facts"
         ],
         "summary": "Facts from book websites",
-        "description": "What each crawled book website states about a work, author or series: the site's own id and address, when it was fetched, and every fact with `sites`, the number of independent sites that agree. Facts named `conflict` mark values the sites disagree on. Raw, before reader edits.",
+        "description": "What each crawled book website states about a work, author or series: the site's own id and address, when it was fetched, and every fact with `sites`, the number of independent sites that agree. Facts named `conflict` mark values the sites disagree on. Raw, before reader edits. An entry no site was crawled for has no `records`; 404 if there is no such entry.",
         "parameters": [
           {
             "name": "kind",
@@ -2109,12 +1942,12 @@
             "required": true,
             "schema": {
               "enum": [
-                "works",
-                "authors",
+                "work",
+                "author",
                 "series"
               ]
             },
-            "example": "works"
+            "example": "work"
           },
           {
             "$ref": "#/components/parameters/id"
@@ -2194,14 +2027,14 @@
         }
       }
     },
-    "/api/v1/facts/find": {
+    "/api/v1/facts": {
       "get": {
         "operationId": "findFacts",
         "tags": [
           "Facts"
         ],
         "summary": "Find the entry of a site's id",
-        "description": "Which works, authors or series of the catalogue a book website's own id belongs to, with what that site states about each.",
+        "description": "Which works, authors or series of the catalogue a book website's own id belongs to, with what that site states about each. For the works or authors alone, also by Open Library id, use `record` of `/api/v1/works` and `/api/v1/authors`.",
         "parameters": [
           {
             "name": "site",
@@ -2214,9 +2047,18 @@
             "required": true
           },
           {
+            "name": "id",
+            "in": "query",
+            "description": "The site's own id, as in its addresses",
+            "schema": {
+              "type": "string"
+            },
+            "example": "3",
+            "required": true
+          },
+          {
             "name": "kind",
             "in": "query",
-            "required": false,
             "description": "Kind of the site's entry, the `kind` of a record; all three if left out",
             "schema": {
               "enum": [
@@ -2228,22 +2070,12 @@
             "example": "work"
           },
           {
-            "name": "id",
-            "in": "query",
-            "required": true,
-            "description": "The site's own id, as in its addresses",
-            "schema": {
-              "type": "string"
-            },
-            "example": "3"
-          },
-          {
             "$ref": "#/components/parameters/fields"
           }
         ],
         "responses": {
           "200": {
-            "description": "Catalogue entries",
+            "description": "The entries",
             "content": {
               "application/json": {
                 "schema": {
@@ -2305,9 +2137,6 @@
           },
           "400": {
             "$ref": "#/components/responses/invalid"
-          },
-          "404": {
-            "$ref": "#/components/responses/missing"
           },
           "429": {
             "$ref": "#/components/responses/limited"
@@ -2443,7 +2272,7 @@
       "page": {
         "name": "page",
         "in": "query",
-        "description": "Number of the page, 1-50. How many books it has is up to `limit` (1-250), but `page` * `limit` is at most 2500. Use `cursor` to go further",
+        "description": "Number of the page, 1-50. How many results it has is up to `limit` (1-250), but `page` * `limit` is at most 2500. Use `cursor` to go further",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -2454,7 +2283,7 @@
       "limit": {
         "name": "limit",
         "in": "query",
-        "description": "Books per page, 1-250",
+        "description": "Results per page, 1-250",
         "schema": {
           "type": "integer",
           "minimum": 1,
@@ -2471,17 +2300,6 @@
           "minimum": 1,
           "maximum": 50,
           "default": 12
-        }
-      },
-      "name_limit": {
-        "name": "limit",
-        "in": "query",
-        "description": "Number of results, 1-20",
-        "schema": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 20,
-          "default": 5
         }
       },
       "language": {
@@ -2505,7 +2323,7 @@
       "tag": {
         "name": "tag",
         "in": "query",
-        "description": "Only works with this tag slug (see /api/v1/tags). Several, separated by commas, must all fit, and a `-` in front leaves works with the tag out: `ghosts,-romance`. At most 50.",
+        "description": "Only works with this tag slug (see /api/v1/tags), 400 if there is no such tag. Several, separated by commas, must all fit, and a `-` in front leaves works with the tag out: `ghosts,-romance`. At most 50.",
         "schema": {
           "type": "string"
         },
@@ -2556,7 +2374,7 @@
       "cursor": {
         "name": "cursor",
         "in": "query",
-        "description": "`next` of the previous answer, instead of `page`. Catalogues in the default order and works of an author can be walked to the end with it",
+        "description": "`next` of the previous answer, instead of `page`. Walks whole languages, the works of an author, editions and changes to the end, searches and other orders to the 2500th result",
         "schema": {
           "type": "string"
         },
@@ -2607,14 +2425,6 @@
                   }
                 }
               },
-              "names limit": {
-                "value": {
-                  "error": {
-                    "code": "invalid_parameter",
-                    "message": "limit must be 1-20"
-                  }
-                }
-              },
               "page": {
                 "value": {
                   "error": {
@@ -2627,7 +2437,15 @@
                 "value": {
                   "error": {
                     "code": "invalid_parameter",
-                    "message": "language must be a catalogue code like en or de"
+                    "message": "language must be one of en, de, sv"
+                  }
+                }
+              },
+              "number": {
+                "value": {
+                  "error": {
+                    "code": "invalid_parameter",
+                    "message": "work id must be at most 4294967295"
                   }
                 }
               }
@@ -3023,11 +2841,6 @@
             "type": "string",
             "description": "Narrator of this recording"
           },
-          "price": {
-            "type": "string",
-            "description": "List price like `GBP 10.99`. Use `list_price`",
-            "deprecated": true
-          },
           "cover": {
             "type": "integer",
             "description": "Open Library cover id: `https://covers.openlibrary.org/b/id/{cover}-L.jpg`"
@@ -3190,14 +3003,6 @@
                 },
                 "description": "Illustrators, editors, narrators and others"
               },
-              "identifiers": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                },
-                "description": "Like `ol:OL82563W` or `wikidata:Q43361`. Use `records`",
-                "deprecated": true
-              },
               "isbns": {
                 "type": "array",
                 "items": {
@@ -3332,6 +3137,10 @@
           "next": {
             "type": "string",
             "description": "`cursor` of the next page, left out on the last one"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Books on all pages of this list. Left out for a search by relevance and `sort=random`"
           }
         },
         "description": "One page of a list of books"
@@ -3445,10 +3254,10 @@
       "Suggestions": {
         "type": "object",
         "required": [
-          "suggestions"
+          "results"
         ],
         "properties": {
-          "suggestions": {
+          "results": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Suggestion"
@@ -3469,12 +3278,16 @@
             "type": "string",
             "description": "ISBN-13"
           },
+          "isbn10": {
+            "type": "string",
+            "description": "The same with 10 digits, left out for 979 ISBNs, which have none"
+          },
           "book": {
             "$ref": "#/components/schemas/Book",
             "description": "The book it belongs to"
           }
         },
-        "description": "An ISBN and its book"
+        "description": "An ISBN in both forms and its book"
       },
       "IsbnBatch": {
         "type": "object",
@@ -3494,40 +3307,19 @@
           "missing": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/Isbn"
             },
-            "description": "Valid ISBNs without a book"
+            "description": "Valid ISBNs without a book, in both forms"
           },
           "invalid": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Texts that are not ISBNs"
+            "description": "Texts that are not ISBNs: wrong length or check digit"
           }
         },
         "description": "The books behind several ISBNs"
-      },
-      "IsbnCheck": {
-        "type": "object",
-        "required": [
-          "valid"
-        ],
-        "properties": {
-          "valid": {
-            "type": "boolean",
-            "description": "Whether length and check digit are right"
-          },
-          "isbn13": {
-            "type": "string",
-            "description": "Form with 13 digits"
-          },
-          "isbn10": {
-            "type": "string",
-            "description": "Left out for 979 ISBNs, which have none"
-          }
-        },
-        "description": "An ISBN in both forms"
       },
       "SeriesHit": {
         "type": "object",
@@ -3560,7 +3352,8 @@
       "SeriesHits": {
         "type": "object",
         "required": [
-          "results"
+          "results",
+          "more"
         ],
         "properties": {
           "results": {
@@ -3569,6 +3362,14 @@
               "$ref": "#/components/schemas/SeriesHit"
             },
             "description": "Best match first"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Another page follows"
+          },
+          "next": {
+            "type": "string",
+            "description": "`cursor` of the next page, left out on the last one"
           }
         },
         "description": "Found series"
@@ -3630,7 +3431,7 @@
         "required": [
           "id",
           "name",
-          "works"
+          "work_count"
         ],
         "properties": {
           "id": {
@@ -3645,13 +3446,13 @@
             "type": "integer",
             "description": "Year of birth"
           },
-          "works": {
-            "type": "integer",
-            "description": "Number of works"
-          },
           "photo": {
             "type": "boolean",
             "description": "`true` when there is a photo: `https://shlf.bid/author/{id}/{96,192}.avif`"
+          },
+          "work_count": {
+            "type": "integer",
+            "description": "Number of works"
           }
         }
       },
@@ -3667,6 +3468,28 @@
               "$ref": "#/components/schemas/AuthorHit"
             },
             "description": "Best match first"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Another page follows. Left out for `ids` and `record`"
+          },
+          "next": {
+            "type": "string",
+            "description": "`cursor` of the next page, left out on the last one"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Unknown ids, only for `ids` and `record`"
+          },
+          "invalid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Given ids that are not numbers, left out when there are none"
           }
         },
         "description": "Found authors"
@@ -3746,14 +3569,6 @@
             "type": "boolean",
             "description": "`true` when there is a photo: `https://shlf.bid/author/{id}/{96,192}.avif`"
           },
-          "identifiers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Like `viaf:116796842`. Use `records`",
-            "deprecated": true
-          },
           "nationality": {
             "type": "array",
             "items": {
@@ -3828,14 +3643,19 @@
             "type": "object",
             "required": [
               "category",
-              "works"
+              "language",
+              "work_count"
             ],
             "properties": {
               "category": {
                 "type": "string",
                 "description": "Like `genre`, `topic`, `form`, `audience` or `theme`"
               },
-              "works": {
+              "language": {
+                "type": "string",
+                "description": "Catalogue code like `en`"
+              },
+              "work_count": {
                 "type": "integer",
                 "description": "Number of works"
               }
@@ -3847,77 +3667,56 @@
       "Tags": {
         "type": "object",
         "required": [
-          "tags"
+          "results"
         ],
         "properties": {
-          "tags": {
+          "results": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CatalogueTag"
             },
             "description": "Most used first"
-          }
-        },
-        "description": "All tags of a catalogue"
-      },
-      "TagView": {
-        "type": "object",
-        "required": [
-          "slug",
-          "category",
-          "languages"
-        ],
-        "properties": {
-          "slug": {
-            "type": "string",
-            "description": "Use as `tag` filter"
           },
-          "category": {
-            "type": "string",
-            "description": "genre, topic, audience, form, accolade or theme"
-          },
-          "languages": {
+          "tags": {
             "type": "array",
+            "deprecated": true,
             "items": {
-              "$ref": "#/components/schemas/TagLanguage"
+              "type": "object",
+              "required": [
+                "slug",
+                "label",
+                "category",
+                "works"
+              ],
+              "properties": {
+                "slug": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "category": {
+                  "type": "string"
+                },
+                "works": {
+                  "type": "integer"
+                }
+              }
             },
-            "description": "Most used first"
+            "description": "The same for version 1.9 of the Shelf app, only without `slug` and `fields`. Will be removed, use `results`"
           }
         },
-        "description": "A tag in every catalogue"
-      },
-      "TagLanguage": {
-        "type": "object",
-        "required": [
-          "code",
-          "label",
-          "works"
-        ],
-        "properties": {
-          "code": {
-            "type": "string",
-            "description": "Catalogue code like `en`"
-          },
-          "label": {
-            "type": "string",
-            "description": "Name of the tag in this language"
-          },
-          "works": {
-            "type": "integer",
-            "description": "Number of works"
-          }
-        },
-        "description": "A tag in one catalogue"
+        "description": "Tags with their use in a catalogue"
       },
       "Language": {
         "type": "object",
         "required": [
-          "code",
+          "language",
           "name",
-          "works"
+          "work_count"
         ],
         "properties": {
-          "code": {
+          "language": {
             "type": "string",
             "description": "Catalogue code like `en`"
           },
@@ -3925,7 +3724,7 @@
             "type": "string",
             "description": "English name of the language"
           },
-          "works": {
+          "work_count": {
             "type": "integer",
             "description": "Number of works"
           }
@@ -3935,10 +3734,10 @@
       "Languages": {
         "type": "object",
         "required": [
-          "languages"
+          "results"
         ],
         "properties": {
-          "languages": {
+          "results": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Language"
@@ -4199,6 +3998,114 @@
           "detail": {
             "type": "string",
             "description": "The values that look wrong with their site and id, for people to read"
+          }
+        }
+      },
+      "EditionPage": {
+        "type": "object",
+        "required": [
+          "results",
+          "more",
+          "total"
+        ],
+        "description": "One page of editions",
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edition"
+            },
+            "description": "The editions of this page"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Another page follows"
+          },
+          "next": {
+            "type": "string",
+            "description": "`cursor` of the next page, left out on the last one"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Editions on all pages"
+          }
+        }
+      },
+      "Isbn": {
+        "type": "object",
+        "required": [
+          "isbn"
+        ],
+        "description": "An ISBN in both forms",
+        "properties": {
+          "isbn": {
+            "type": "string",
+            "description": "ISBN-13"
+          },
+          "isbn10": {
+            "type": "string",
+            "description": "The same with 10 digits, left out for 979 ISBNs, which have none"
+          }
+        }
+      },
+      "Change": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id",
+          "changed"
+        ],
+        "description": "An entry that readers changed",
+        "properties": {
+          "kind": {
+            "enum": [
+              "work",
+              "author",
+              "series"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "description": "Id of the work, author or series. A merged one answers with a 301"
+          },
+          "changed": {
+            "type": "integer",
+            "description": "Unix seconds of its last change"
+          }
+        }
+      },
+      "Changes": {
+        "type": "object",
+        "required": [
+          "catalogue",
+          "results",
+          "more",
+          "total"
+        ],
+        "description": "Entries changed since a time",
+        "properties": {
+          "catalogue": {
+            "type": "string",
+            "description": "Release of the catalogue all answers come from, like `2026-12-23`. If it is not the one you have, everything may have changed"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Change"
+            },
+            "description": "Oldest change first, each entry once"
+          },
+          "more": {
+            "type": "boolean",
+            "description": "Another page follows"
+          },
+          "next": {
+            "type": "string",
+            "description": "`cursor` of the next page, left out on the last one"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Entries on all pages"
           }
         }
       }

@@ -1,6 +1,6 @@
 use arc_swap::ArcSwapOption;
 use books::{Books, Mapping};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::io;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
@@ -53,6 +53,13 @@ pub struct Edit {
     pub removed: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Change {
+    pub kind: &'static str,
+    pub id: u32,
+    pub changed: u64,
+}
+
 pub trait Overlay: Send + Sync {
     fn edits(&self, kind: Kind, id: u32) -> &[Edit];
 
@@ -73,6 +80,10 @@ pub trait Overlay: Send + Sync {
     }
 
     fn works_with(&self, _field: &str) -> Vec<u32> {
+        Vec::new()
+    }
+
+    fn changes(&self) -> Vec<Change> {
         Vec::new()
     }
 }

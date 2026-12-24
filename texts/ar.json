@@ -56,7 +56,6 @@
   "api_if_you_write_a_client": "إذا كتبت عميلًا للغة أخرى، فافتح بلاغًا مع رابط إليه ليُضاف عميلًا رسميًا ويوثق هنا.",
   "api_install": "التثبيت",
   "api_is_the_book_api_really": "هل واجهة API للكتب مجانية حقًا؟",
-  "api_isbns_in_one_request": "حتى 100 رقم ISBN في طلب واحد",
   "api_languages": "اللغات",
   "api_links_follow_from_the_ids": "تُستنتج الروابط من الأرقام:",
   "api_many": "كثيرة",

@@ -52,7 +52,6 @@
   "api_if_you_write_a_client": "Hvis du skriver en klient til et andet sprog, så opret en sag med et link til den, så den kan blive tilføjet som officiel klient og beskrevet her.",
   "api_install": "Installation",
   "api_is_the_book_api_really": "Er bog-API'et virkelig gratis?",
-  "api_isbns_in_one_request": "Op til 100 ISBN i én forespørgsel",
   "api_languages": "Sprog",
   "api_links_follow_from_the_ids": "Links følger af numrene:",
   "api_many": "Mange",

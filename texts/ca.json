@@ -52,7 +52,6 @@
   "api_if_you_write_a_client": "Si escrius un client per a un altre llenguatge, obre una incidència amb un enllaç perquè es pugui afegir com a client oficial i documentar aquí.",
   "api_install": "Instal·lació",
   "api_is_the_book_api_really": "L'API de llibres és gratuïta de debò?",
-  "api_isbns_in_one_request": "Fins a 100 ISBN en una petició",
   "api_languages": "Llengües",
   "api_links_follow_from_the_ids": "Els enllaços es dedueixen dels identificadors:",
   "api_many": "Moltes",

@@ -15,7 +15,7 @@ if (input) {
     if (query.length < 2) return list.replaceChildren();
     const response = await fetch(`/suggest?q=${encodeURIComponent(query)}`);
     if (response.ok && query === input.value.trim()) {
-      list.replaceChildren(...(await response.json()).suggestions.map(entry));
+      list.replaceChildren(...(await response.json()).results.map(entry));
     }
   };
   let timer;
