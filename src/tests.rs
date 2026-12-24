@@ -504,6 +504,20 @@ fn reader_edits_reach_search_isbn_and_series() {
     );
     assert_eq!(data.isbn("9780000000026").map(|found| found.book.id).ok(), Some(12));
 
+    let id = ADDED + 1001;
+    assert!(i32::try_from(id).is_ok(), "Shelf 1.9 reads ids as Int");
+    let work = data.work(id, options).expect("added work");
+    assert_eq!((work.book.id, work.isbns.len(), work.editions.len()), (id, 1, 1));
+    let german = Options { language: Some("de"), ..options };
+    assert!(data.work(id, german).is_err());
+    assert!(data.work(ADDED + 1002, options).is_err());
+    let editions = data.work_editions(id, options).expect("editions").results;
+    assert_eq!(editions, work.editions);
+    let wanted = [id.to_string(), (ADDED + 1002).to_string()];
+    let batch = data.works(&[&wanted[0], &wanted[1]], options).expect("works");
+    assert_eq!((batch.results[0].id, batch.missing), (id, vec![ADDED + 1002]));
+    assert!(data.recommend(&[id], options).expect("no similar books").is_empty());
+
     let series = data.series_of(books.edition(shown(10))).expect("series");
     let ids: Vec<u32> =
         series.volumes.iter().map(|&(_, number)| data.book(number).id).collect();

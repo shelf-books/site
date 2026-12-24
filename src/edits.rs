@@ -6,7 +6,7 @@ mod store;
 mod tests;
 mod translations;
 
-use crate::{covers, purge};
+use crate::{covers, purge, views::ADDED};
 use axum::{
     Json, Router,
     body::Bytes,
@@ -210,7 +210,7 @@ pub fn tag(kind: &str, id: u32) -> String {
     let letter = match kind {
         AUTHOR => "a",
         SERIES => "s",
-        NEW => "n",
+        NEW => return tag(WORK, ADDED + id),
         _ => "w",
     };
     format!("{letter}{id}")

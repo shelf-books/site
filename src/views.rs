@@ -489,7 +489,7 @@ const CHECKS: [&str; 7] = [
     "shared_record",
     "broken_text",
 ];
-pub const ADDED: u32 = 4_000_000_000;
+pub const ADDED: u32 = 400_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sort {
@@ -571,7 +571,11 @@ fn short_paging(options: &Options) -> Answer<(usize, usize)> {
 }
 
 pub fn is_open_library(number: u32) -> bool {
-    (1..FIRST_LIBRARY_NUMBER).contains(&number)
+    (1..ADDED).contains(&number)
+}
+
+pub fn added_number(id: u32) -> Option<u32> {
+    (ADDED..FIRST_LIBRARY_NUMBER).contains(&id).then(|| id - ADDED)
 }
 
 fn isbn_forms(key: u32) -> Isbn {
@@ -1422,7 +1426,7 @@ impl Snapshot {
     }
 
     pub fn book(&self, number: u32) -> Book {
-        if let Some(added) = number.checked_sub(ADDED) {
+        if let Some(added) = added_number(number) {
             return self.added_book(added);
         }
         let (edition, card) = self.card(number);
@@ -1451,15 +1455,15 @@ impl Snapshot {
         }
     }
 
+    fn added_values(&self, number: u32, field: &str) -> impl Iterator<Item = &str> {
+        let edits = self.edits(Kind::New, number);
+        let fitting = edits.filter(move |edit| edit.field == field && !edit.removed);
+        fitting.map(|edit| edit.value.as_str())
+    }
+
     pub fn added_book(&self, number: u32) -> Book {
-        let edits = self.edits(Kind::New, number).filter(|edit| !edit.removed);
-        let edits: Vec<&Edit> = edits.collect();
-        let values = |field: &'static str| {
-            let fitting = edits.iter().filter(move |edit| edit.field == field);
-            fitting.map(|edit| edit.value.as_str())
-        };
-        let first = |field| values(field).next().unwrap_or_default();
-        let authors = values("author").map(|name| AuthorRef {
+        let first = |field| self.added_values(number, field).next().unwrap_or_default();
+        let authors = self.added_values(number, "author").map(|name| AuthorRef {
             id: self
                 .books
                 .author_of_name(name)
@@ -1478,6 +1482,49 @@ impl Snapshot {
             cover_path: has_cover.then(|| format!("/book/{id}/{language}")),
             ..Book::default()
         }
+    }
+
+    fn added_work(&self, number: u32, options: &Options) -> Answer<WorkView> {
+        let wanted = self.wanted_language(options)?;
+        let is_known = self.edits.new_books().contains(&number);
+        let book = self.added_book(number);
+        let code = book.language.as_str();
+        if !is_known || wanted.is_some_and(|wanted| self.books.code(wanted) != code) {
+            return Err(Error::not_found("Work"));
+        }
+        let first = |field| self.added_values(number, field).next();
+        let all = |field| self.added_values(number, field).map(str::to_string).collect();
+        let pages = first("page_count").and_then(|pages| pages.parse().ok());
+        let isbns: Vec<String> = all("isbn");
+        let edition = Edition {
+            isbn: isbns.first().cloned(),
+            year: book.year,
+            publisher: owned(first("publisher")),
+            pages,
+            language: filled(code),
+            ..Edition::default()
+        };
+        let others = isbns.iter().skip(1).map(|isbn| Edition {
+            isbn: Some(isbn.clone()),
+            language: filled(code),
+            ..Edition::default()
+        });
+        let editions = std::iter::once(edition).chain(others).collect();
+        let tags = self.added_values(number, "tag");
+        let tags = tags.map(|tag| Tag { slug: slug(tag), label: humanized(tag) });
+        let title = LanguageTitle { language: code.into(), title: book.title.clone() };
+        Ok(WorkView {
+            languages: vec![title],
+            description: first("summary").map(|summary| text(code, summary)),
+            original_title: owned(first("original_title")),
+            tags: tags.collect(),
+            translators: all("translator"),
+            editions,
+            isbns,
+            pages,
+            book,
+            ..WorkView::default()
+        })
     }
 
     fn accepts_added(&self, filter: &Filter, book: &Book) -> bool {
@@ -1561,6 +1608,9 @@ impl Snapshot {
     }
 
     pub fn current_work(&self, id: u32) -> Option<u32> {
+        if let Some(added) = added_number(id) {
+            return self.edits.new_books().contains(&added).then_some(id);
+        }
         let group = self.books.group(id)?;
         let current = self.books.id(group);
         Some(self.edits.merged_into(Kind::Work, current).unwrap_or(current))
@@ -1874,7 +1924,7 @@ impl Snapshot {
         accepts_added: impl Fn(&Book) -> bool,
     ) -> Vec<u32> {
         if let Some(key) = isbn_key(query) {
-            let is_accepted = |number: &u32| match number.checked_sub(ADDED) {
+            let is_accepted = |number: &u32| match added_number(*number) {
                 Some(added) => accepts_added(&self.added_book(added)),
                 None => accepts(*number),
             };
@@ -2022,8 +2072,11 @@ impl Snapshot {
     pub fn works(&self, ids: &[&str], options: Options) -> Answer<Batch<Book>> {
         let language = self.wanted_language(&options)?;
         Ok(batch(ids, |id| {
-            let group = self.current_group(id)?;
-            Some(self.book(self.books.shown(group, language)))
+            let id = self.current_work(id)?;
+            if let Some(added) = added_number(id) {
+                return Some(self.added_book(added));
+            }
+            Some(self.book(self.books.shown(self.books.group(id)?, language)))
         }))
     }
 
@@ -2072,7 +2125,7 @@ impl Snapshot {
         let groups = ids.iter().filter_map(|&id| self.current_group(id));
         let seeds: Vec<u32> =
             groups.map(|group| self.books.shown(group, language)).collect();
-        if seeds.is_empty() {
+        if ids.iter().all(|&id| self.current_work(id).is_none()) {
             return Err(Error::not_found("Work"));
         }
         Ok(self.list(&self.recommended_editions(&seeds, language, limit)))
@@ -2376,8 +2429,10 @@ impl Snapshot {
     }
 
     pub fn work_editions(&self, id: u32, options: Options) -> Answer<Page<Edition>> {
-        let number = self.chosen(id, &options)?;
-        let mut editions = self.all_editions(id, number);
+        let mut editions = match added_number(id) {
+            Some(added) => self.added_work(added, &options)?.editions,
+            None => self.all_editions(id, self.chosen(id, &options)?),
+        };
         let wanted = options.language.filter(|code| !code.is_empty());
         editions
             .retain(|edition| wanted.is_none() || edition.language.as_deref() == wanted);
@@ -2385,6 +2440,9 @@ impl Snapshot {
     }
 
     pub fn work(&self, id: u32, options: Options) -> Answer<WorkView> {
+        if let Some(added) = added_number(id) {
+            return self.added_work(added, &options);
+        }
         let number = self.chosen(id, &options)?;
         let (edition, _) = self.card(number);
         let code = self.code(edition);

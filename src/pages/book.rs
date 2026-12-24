@@ -3,7 +3,7 @@ use crate::{
     covers::{self, Covers},
     data::Kind,
     edits::{NEW, WORK, tag},
-    views::{Offer, Options, WorkView},
+    views::{Offer, Options, WorkView, added_number},
 };
 use books::isbn::isbn13;
 use std::time::Duration;
@@ -13,7 +13,6 @@ const PREPARE_DELAY: Duration = Duration::from_secs(60);
 const SHELF_BOOKS: usize = 12;
 const SIMILAR_BOOKS: usize = 8;
 const SUMMARY_TAGS: usize = 3;
-const ADDED: u32 = 4_000_000_000;
 
 pub struct Shown {
     link: String,
@@ -94,7 +93,7 @@ async fn cover(
     snapshot: &Snapshot,
     (id, code, file): (u32, &str, &str),
 ) -> Response {
-    if let Some(number) = id.checked_sub(ADDED) {
+    if let Some(number) = added_number(id) {
         let overlay = site.edits.overlay();
         let image = overlay.about(NEW, number).find(|edit| edit.field == "cover");
         let image = image.map_or("none", |edit| edit.value.as_str());
@@ -152,7 +151,7 @@ pub async fn prepare_covers(covers: Arc<Covers>) {
 }
 
 pub fn canonical(snapshot: &Snapshot, id: u32, code: Option<&str>) -> Option<String> {
-    if let Some(number) = id.checked_sub(ADDED) {
+    if let Some(number) = added_number(id) {
         return Some(format!("/new/{number}"));
     }
     let books = &snapshot.books;
