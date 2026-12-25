@@ -12,7 +12,6 @@ use tower::ServiceExt;
 const MARKDOWN: &str = "text/markdown";
 const SKIPPED: [&str; 9] =
     ["button", "footer", "form", "head", "header", "img", "noscript", "script", "svg"];
-const OWN_CACHE: HeaderValue = HeaderValue::from_static("private, max-age=3600");
 const FIELDS: &str = "<table><tr><th>Field<th>Type<th>Description</tr>";
 /// Markdown has no tables without a heading, so theirs is empty.
 const UNTITLED: &str = "<table><tr><th><th></tr><tr><td>";
@@ -47,9 +46,6 @@ pub async fn serve(pages: Router, request: Request) -> Response {
     }
     let headers = response.headers_mut();
     headers.append(header::VARY, HeaderValue::from_static("Accept"));
-    if is_wanted && !is_shared {
-        headers.insert(header::CACHE_CONTROL, OWN_CACHE);
-    }
     if is_shared {
         headers.insert("x-robots-tag", HeaderValue::from_static("noindex"));
     }
