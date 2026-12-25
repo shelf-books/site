@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "una edició necessita el seu ISBN de 13 xifres",
   "message_another_book_has_this_isbn_remove": "un altre llibre té aquest ISBN, treu-lo primer d'allà",
   "message_choose_another_book_or_author_that": "tria un altre llibre o autor que s'hagi de quedar",
+  "message_copied": "S'ha copiat",
+  "message_copy": "Copia",
   "message_dates_look_like_1912_or_1912": "les dates són com 1912 o 1912-11-12",
   "message_editing_is_not_available_from_this": "No es pot editar des d'aquesta xarxa ni a través de Tor.",
   "message_enough_images_were_sent_today_please": "Avui ja s'han enviat prou imatges, torna demà.",

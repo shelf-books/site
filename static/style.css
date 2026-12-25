@@ -25,6 +25,11 @@
   --tint: rgb(239 230 220 / 0.07);
   --field: rgb(16 10 17 / 0.6);
   --panel: rgb(16 10 17 / 0.9);
+  --code: #1a1219;
+  --string: #a9d6b4;
+  --name: #8fc1e8;
+  --function: #d9b3f0;
+  --number: #f2b8a0;
   --display: Fraunces, Georgia, serif;
   --body: Figtree, system-ui, sans-serif;
   --heavy: 500;
@@ -1537,6 +1542,303 @@ footer {
 
 .more[open] summary {
   display: none;
+}
+
+.cabinet {
+  --image: url(/assets/cards_dark_wide.avif);
+  --scrim: linear-gradient(rgb(16 10 17 / 0.5), rgb(16 10 17 / 0) 60%);
+  grid-template-rows: auto 1fr;
+  min-height: clamp(560px, 86svh, 50vw);
+  margin-bottom: clamp(24px, 4vw, 56px);
+  text-align: start;
+}
+
+.cabinet .copy {
+  justify-items: start;
+  padding-top: clamp(16px, 5vh, 64px);
+}
+
+.cabinet h1 {
+  font-size: clamp(40px, 5.4vw, 92px);
+}
+
+.cabinet .lede {
+  max-width: 58ch;
+  color: var(--text);
+  font-size: clamp(16px, 1.2vw, 19px);
+  text-wrap: pretty;
+}
+
+.cabinet .actions {
+  justify-content: start;
+}
+
+.guide {
+  display: grid;
+  grid-template-columns: 15rem minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 72px);
+}
+
+.guide nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  flex-direction: column;
+  gap: 0;
+  max-height: 100vh;
+  margin: 0;
+  padding-block: 1rem;
+  overflow-y: auto;
+  font-size: 0.92rem;
+}
+
+.guide nav a {
+  display: block;
+  padding: 0.3rem 0.8rem;
+  border-inline-start: 2px solid var(--line);
+  color: var(--muted);
+}
+
+.guide nav div a {
+  padding-inline-start: 1.8rem;
+}
+
+.guide nav a[aria-current] {
+  border-color: var(--link);
+  background: var(--tint);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.guide hr {
+  width: 100%;
+  margin: 0.8rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.guide main > p {
+  max-width: 70ch;
+}
+
+.guide :is(h2, h3) {
+  scroll-margin-top: 1rem;
+}
+
+.guide h2 {
+  margin: 3.5rem 0 1rem;
+  font-size: clamp(26px, 2.6vw, 36px);
+}
+
+.guide h2:first-child {
+  margin-top: 0.6rem;
+}
+
+.guide h3 {
+  margin: 2rem 0 0.6rem;
+  font-size: 1.1rem;
+}
+
+.guide :is(p, td, th, li) code {
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  background: var(--tint);
+}
+
+.guide tr:first-child:not(:has(td)) {
+  background: var(--tint);
+}
+
+.guide :is(td, th) {
+  padding: 0.6rem 0.8rem;
+}
+
+.call {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.2rem 1.5rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--line);
+  border-bottom-width: 0;
+  color: var(--text);
+  font-size: 0.92rem;
+}
+
+.call:hover {
+  background: var(--tint);
+  text-decoration: none;
+}
+
+.call:not(.call + .call) {
+  border-start-start-radius: var(--radius);
+  border-start-end-radius: var(--radius);
+}
+
+.call:not(:has(+ .call)) {
+  border-bottom-width: 1px;
+  border-end-start-radius: var(--radius);
+  border-end-end-radius: var(--radius);
+}
+
+.call code {
+  direction: ltr;
+  overflow-wrap: anywhere;
+}
+
+.call b {
+  margin-inline-end: 0.4rem;
+  color: var(--link);
+}
+
+.call span {
+  color: var(--muted);
+}
+
+.code {
+  margin: 1rem 0;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--code);
+}
+
+.code figcaption {
+  display: flex;
+  align-items: center;
+  min-height: 2.4rem;
+  padding-inline: 1rem 0.4rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.code button {
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: 600 0.85rem var(--body);
+  cursor: pointer;
+}
+
+.code button:hover,
+.code button[aria-pressed="true"] {
+  color: var(--link);
+}
+
+figure.code button {
+  margin-inline-start: auto;
+}
+
+.code pre {
+  margin: 0;
+  padding: 1rem;
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.code pre + pre {
+  border-top: 1px dashed var(--line);
+}
+
+.fields {
+  margin: 0.8rem 0;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.fields h4 {
+  margin: 1.2rem 0 0.4rem;
+}
+
+.fields th {
+  width: 30%;
+}
+
+.fields th b {
+  color: var(--link);
+}
+
+.fields i {
+  background: none;
+  color: var(--function);
+}
+
+.guide :is(.command, .keyword) {
+  color: var(--link);
+}
+
+.guide pre .command::before {
+  content: "$ ";
+  color: var(--muted);
+}
+
+.guide :is(.key, .flag) {
+  color: var(--name);
+}
+
+.guide :is(.string, .url) {
+  color: var(--string);
+}
+
+.guide :is(.function, .type) {
+  color: var(--function);
+}
+
+.guide .number {
+  color: var(--number);
+}
+
+.guide .comment {
+  color: var(--muted);
+  font-style: italic;
+}
+
+@media (max-width: 900px) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .guide nav {
+    z-index: 1;
+    flex-direction: row;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: 0 var(--gutter);
+    border-bottom: 1px solid var(--line);
+    background: var(--page);
+    white-space: nowrap;
+  }
+
+  .guide nav a {
+    padding: 0.8rem 0.6rem;
+    border-inline-start: 0;
+  }
+
+  .fields :is(th, td:nth-child(2)) {
+    display: inline-block;
+    width: auto;
+  }
+
+  .guide :is(nav div, hr) {
+    display: none;
+  }
+
+  .guide :is(h2, h3) {
+    scroll-margin-top: 4rem;
+  }
+
+  .call {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-aspect-ratio: 5/6) {
+  .cabinet {
+    --image: url(/assets/cards_dark_tall.avif);
+    min-height: max(100svh, min(215vw, 860px));
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -25,6 +25,11 @@
   --tint: rgb(43 36 32 / 0.07);
   --field: #fff8ee;
   --panel: rgb(233 223 208 / 0.95);
+  --code: #fff8ee;
+  --string: #1f5a3c;
+  --name: #1a4f8a;
+  --function: #6d2c86;
+  --number: #8a4b00;
   --display: "Bricolage Grotesque", system-ui, sans-serif;
   --body: "Instrument Sans", system-ui, sans-serif;
   --heavy: 700;
@@ -47,6 +52,11 @@ h2 {
   background: rgb(233 223 208 / 0.7);
 }
 
+.cabinet {
+  --image: url(/assets/cards_wide.avif);
+  --scrim: linear-gradient(rgb(233 223 208 / 0.6), rgb(233 223 208 / 0) 60%);
+}
+
 .sun {
   display: none;
 }
@@ -64,5 +74,9 @@ h2 {
       rgb(43 36 32 / 0) 74%,
       rgb(43 36 32 / 0.6)
     );
+  }
+
+  .cabinet {
+    --image: url(/assets/cards_tall.avif);
   }
 }

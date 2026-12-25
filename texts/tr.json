@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "bir baskı için 13 rakamlı ISBN'si gerekir",
   "message_another_book_has_this_isbn_remove": "bu ISBN başka bir kitapta var, önce oradan kaldırın",
   "message_choose_another_book_or_author_that": "kalacak başka bir kitap veya yazar seçin",
+  "message_copied": "Kopyalandı",
+  "message_copy": "Kopyala",
   "message_dates_look_like_1912_or_1912": "tarihler 1912 veya 1912-11-12 gibi yazılır",
   "message_editing_is_not_available_from_this": "Bu ağdan veya Tor üzerinden düzenleme yapılamaz.",
   "message_enough_images_were_sent_today_please": "Bugün yeterince görsel gönderildi, lütfen yarın yine gelin.",

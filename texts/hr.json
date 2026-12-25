@@ -420,6 +420,8 @@
   "message_an_edition_needs_its_isbn_with": "izdanje treba svoj ISBN s 13 znamenki",
   "message_another_book_has_this_isbn_remove": "druga knjiga ima ovaj ISBN, najprije ga uklonite ondje",
   "message_choose_another_book_or_author_that": "odaberite drugu knjigu ili drugog autora koji ostaje",
+  "message_copied": "Kopirano",
+  "message_copy": "Kopiraj",
   "message_dates_look_like_1912_or_1912": "datumi izgledaju kao 1912 ili 1912-11-12",
   "message_editing_is_not_available_from_this": "Uređivanje nije moguće s ove mreže ni preko Tora.",
   "message_enough_images_were_sent_today_please": "Danas je poslano dovoljno slika, vratite se sutra.",

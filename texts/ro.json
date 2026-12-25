@@ -420,6 +420,8 @@
   "message_an_edition_needs_its_isbn_with": "o ediție are nevoie de ISBN-ul ei de 13 cifre",
   "message_another_book_has_this_isbn_remove": "altă carte are acest ISBN, scoate-l mai întâi de acolo",
   "message_choose_another_book_or_author_that": "alege altă carte sau alt autor care rămâne",
+  "message_copied": "Copiat",
+  "message_copy": "Copiază",
   "message_dates_look_like_1912_or_1912": "datele arată ca 1912 sau 1912-11-12",
   "message_editing_is_not_available_from_this": "Nu se poate edita din această rețea sau prin Tor.",
   "message_enough_images_were_sent_today_please": "S-au trimis destule imagini azi, revino mâine.",

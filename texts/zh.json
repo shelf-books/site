@@ -408,6 +408,8 @@
   "message_an_edition_needs_its_isbn_with": "版本需要13位数字的ISBN",
   "message_another_book_has_this_isbn_remove": "另一本书已有此ISBN，请先在那里移除",
   "message_choose_another_book_or_author_that": "请选择另一本要保留的书或另一位作者",
+  "message_copied": "已复制",
+  "message_copy": "复制",
   "message_dates_look_like_1912_or_1912": "日期格式如1912或1912-11-12",
   "message_editing_is_not_available_from_this": "无法从此网络或通过Tor编辑。",
   "message_enough_images_were_sent_today_please": "今天发送的图片已足够，请明天再来。",

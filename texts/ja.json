@@ -408,6 +408,8 @@
   "message_an_edition_needs_its_isbn_with": "版には13桁のISBNが必要です",
   "message_another_book_has_this_isbn_remove": "このISBNは別の本にあります。先にそちらから外してください",
   "message_choose_another_book_or_author_that": "残す本または著者をほかから選んでください",
+  "message_copied": "コピーしました",
+  "message_copy": "コピー",
   "message_dates_look_like_1912_or_1912": "日付は1912または1912-11-12の形です",
   "message_editing_is_not_available_from_this": "このネットワークやTor経由では編集できません。",
   "message_enough_images_were_sent_today_please": "今日の画像は十分に送られました。明日またお越しください。",

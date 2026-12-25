@@ -420,6 +420,8 @@
   "message_an_edition_needs_its_isbn_with": "vydání potřebuje své ISBN s 13 číslicemi",
   "message_another_book_has_this_isbn_remove": "toto ISBN má jiná kniha, nejdřív ho odeberte tam",
   "message_choose_another_book_or_author_that": "vyberte jinou knihu nebo jiného autora, který zůstane",
+  "message_copied": "Zkopírováno",
+  "message_copy": "Kopírovat",
   "message_dates_look_like_1912_or_1912": "data vypadají jako 1912 nebo 1912-11-12",
   "message_editing_is_not_available_from_this": "Z této sítě ani přes Tor nelze upravovat.",
   "message_enough_images_were_sent_today_please": "Dnes už bylo odesláno dost obrázků, vraťte se zítra.",

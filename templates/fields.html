@@ -1,0 +1,3 @@
+<div class=scroll><table class="stacked typed">{% for field in fields %}
+<tr><th scope=row><code>{{ field.name }}</code>{% if field.is_required %}<b title=required>*</b>{% endif %}<td><i>{{ field.kind }}</i><td>{% for (part, is_code) in field.parts() %}{% if is_code %}<code>{{ part }}</code>{% else %}{{ part }}{% endif %}{% endfor %}{% if !field.choices.is_empty() %}<br>{% for choice in &field.choices %}<code>{{ choice }}</code> {% endfor %}{% endif %}{% if !field.default.is_empty() %}<br>Default <code>{{ field.default }}</code>{% endif %}</tr>{% endfor %}
+</table></div>

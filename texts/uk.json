@@ -426,6 +426,8 @@
   "message_an_edition_needs_its_isbn_with": "виданню потрібен ISBN із 13 цифр",
   "message_another_book_has_this_isbn_remove": "цей ISBN має інша книга, спершу приберіть його там",
   "message_choose_another_book_or_author_that": "виберіть іншу книгу або іншого автора, що залишиться",
+  "message_copied": "Скопійовано",
+  "message_copy": "Копіювати",
   "message_dates_look_like_1912_or_1912": "дати мають вигляд 1912 або 1912-11-12",
   "message_editing_is_not_available_from_this": "Із цієї мережі або через Tor редагувати не можна.",
   "message_enough_images_were_sent_today_please": "На сьогодні зображень досить, приходьте завтра.",

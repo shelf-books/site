@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "ముద్రణకు 13 అంకెల ISBN కావాలి",
   "message_another_book_has_this_isbn_remove": "మరో పుస్తకానికి ఈ ISBN ఉంది, ముందు అక్కడ తీసేయండి",
   "message_choose_another_book_or_author_that": "ఉండాల్సిన మరో పుస్తకం లేదా రచయితను ఎంచుకోండి",
+  "message_copied": "కాపీ చేయబడింది",
+  "message_copy": "కాపీ చేయి",
   "message_dates_look_like_1912_or_1912": "తేదీలు 1912 లేదా 1912-11-12 లా ఉంటాయి",
   "message_editing_is_not_available_from_this": "ఈ నెట్‌వర్క్ నుండి లేదా Tor ద్వారా సవరించలేరు.",
   "message_enough_images_were_sent_today_please": "ఈ రోజు తగినన్ని చిత్రాలు వచ్చాయి, దయచేసి రేపు రండి.",

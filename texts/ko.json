@@ -408,6 +408,8 @@
   "message_an_edition_needs_its_isbn_with": "판에는 13자리 ISBN이 필요합니다",
   "message_another_book_has_this_isbn_remove": "다른 책에 이 ISBN이 있습니다. 먼저 거기에서 빼세요",
   "message_choose_another_book_or_author_that": "남길 다른 책이나 저자를 고르세요",
+  "message_copied": "복사됨",
+  "message_copy": "복사",
   "message_dates_look_like_1912_or_1912": "날짜는 1912 또는 1912-11-12 형식입니다",
   "message_editing_is_not_available_from_this": "이 네트워크나 Tor에서는 편집할 수 없습니다.",
   "message_enough_images_were_sent_today_please": "오늘은 이미지가 충분히 왔습니다. 내일 다시 와 주세요.",

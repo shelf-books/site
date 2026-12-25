@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "изданието има нужда от своя ISBN с 13 цифри",
   "message_another_book_has_this_isbn_remove": "друга книга има този ISBN, първо го махнете там",
   "message_choose_another_book_or_author_that": "изберете друга книга или друг автор, които да останат",
+  "message_copied": "Копирано",
+  "message_copy": "Копиране",
   "message_dates_look_like_1912_or_1912": "датите изглеждат като 1912 или 1912-11-12",
   "message_editing_is_not_available_from_this": "От тази мрежа или през Tor не може да се редактира.",
   "message_enough_images_were_sent_today_please": "Днес са изпратени достатъчно изображения, елате пак утре.",

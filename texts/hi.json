@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "संस्करण को 13 अंकों का अपना ISBN चाहिए",
   "message_another_book_has_this_isbn_remove": "यह ISBN दूसरी पुस्तक का है, पहले वहाँ से हटाएँ",
   "message_choose_another_book_or_author_that": "कोई दूसरी पुस्तक या लेखक चुनें जो रहे",
+  "message_copied": "कॉपी किया गया",
+  "message_copy": "कॉपी करें",
   "message_dates_look_like_1912_or_1912": "तारीखें 1912 या 1912-11-12 जैसी होती हैं",
   "message_editing_is_not_available_from_this": "इस नेटवर्क से या Tor पर संपादन उपलब्ध नहीं है।",
   "message_enough_images_were_sent_today_please": "आज काफ़ी चित्र भेजे जा चुके हैं, कृपया कल आएँ।",

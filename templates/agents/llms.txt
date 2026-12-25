@@ -8,6 +8,9 @@ Book pages are `https://shlf.bid/book/{id}`, authors `/author/{id}`, series `/se
 lookups by ISBN `/isbn/{isbn}`, with the ids of the API. Readers correct the catalogue at
 https://shlf.bid/edit; accepted edits show at once.
 
+Every page is also markdown: add `.md` to its address, like https://shlf.bid/api.md or
+https://shlf.bid/index.md for the start page, or send `Accept: text/markdown`.
+
 ## API
 
 - [OpenAPI](https://shlf.bid/openapi.json): every request and the full schema of the answers

@@ -179,7 +179,7 @@ mod tests {
     const LOOKED_UP: [&str; 5] = ["edit_", "field_", "message_", "option_", "translate_"];
 
     fn scripts() -> String {
-        let files = ["edit.js", "translate.js", "mine.js", "common.js"];
+        let files = ["edit.js", "translate.js", "mine.js", "common.js", "api.js"];
         let files =
             files.map(|name| fs::read_to_string(format!("static/{name}")).unwrap());
         files.concat().replace("\\'", "'")

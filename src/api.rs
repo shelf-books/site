@@ -31,7 +31,7 @@ const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
 const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
     stale-while-revalidate=86400, stale-if-error=2592000";
 pub const OPENAPI: &str = include_str!("openapi.json");
-static SPECIFICATION: LazyLock<Value> =
+pub static SPECIFICATION: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(OPENAPI).expect("the description is JSON"));
 pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
 

@@ -1,0 +1,5 @@
+{% for operation in operations %}<details class=fields><summary><code>{{ operation.address }}</code> {{ texts.get("api_all_parameters_and_fields") }}</summary>
+{% if !operation.parameters.is_empty() %}<h4>{{ texts.get("api_request") }}</h4>{% let fields = &operation.parameters %}{% include "fields.html" %}{% endif %}
+{% if !operation.answer.is_empty() %}<h4>{{ texts.get("api_answer") }}</h4>{% let fields = &operation.answer %}{% include "fields.html" %}{% endif %}
+{% if !operation.results.is_empty() %}<h4><code>results</code></h4>{% let fields = &operation.results %}{% include "fields.html" %}{% endif %}</details>
+{% endfor %}

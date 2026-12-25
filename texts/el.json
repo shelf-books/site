@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "μια έκδοση χρειάζεται το ISBN της με 13 ψηφία",
   "message_another_book_has_this_isbn_remove": "άλλο βιβλίο έχει αυτό το ISBN, αφαιρέστε το πρώτα από εκεί",
   "message_choose_another_book_or_author_that": "επιλέξτε άλλο βιβλίο ή συγγραφέα που θα μείνει",
+  "message_copied": "Αντιγράφηκε",
+  "message_copy": "Αντιγραφή",
   "message_dates_look_like_1912_or_1912": "οι ημερομηνίες είναι όπως 1912 ή 1912-11-12",
   "message_editing_is_not_available_from_this": "Δεν είναι δυνατή η επεξεργασία από αυτό το δίκτυο ή μέσω Tor.",
   "message_enough_images_were_sent_today_please": "Στάλθηκαν αρκετές εικόνες σήμερα, ελάτε ξανά αύριο.",

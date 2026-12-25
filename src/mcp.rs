@@ -43,7 +43,7 @@ struct Filters {
     #[schemars(description = "Only books of this author id")]
     author: Option<u32>,
     #[schemars(description = "Only books with this tag slug, see catalogue_info tags. \
-        Several with commas must all fit, - leaves books out: ghosts,-romance")]
+        Several with commas must all fit, - leaves books out: fantasy,-romance")]
     tag: Option<String>,
     #[schemars(description = "First published in or after this year")]
     year_from: Option<u32>,

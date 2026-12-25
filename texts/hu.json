@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "egy kiadáshoz 13 számjegyű ISBN kell",
   "message_another_book_has_this_isbn_remove": "ez az ISBN egy másik könyvé, előbb ott vedd ki",
   "message_choose_another_book_or_author_that": "válassz egy másik könyvet vagy szerzőt, amelyik marad",
+  "message_copied": "Másolva",
+  "message_copy": "Másolás",
   "message_dates_look_like_1912_or_1912": "a dátumok így néznek ki: 1912 vagy 1912-11-12",
   "message_editing_is_not_available_from_this": "Erről a hálózatról vagy Toron keresztül nem lehet szerkeszteni.",
   "message_enough_images_were_sent_today_please": "Mára elég kép érkezett, gyere vissza holnap.",

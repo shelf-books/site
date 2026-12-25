@@ -3,6 +3,8 @@ mod author;
 mod book;
 mod home;
 mod lists;
+mod markdown;
+mod reference;
 #[cfg(test)]
 mod tests;
 
@@ -97,7 +99,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/isbn/{isbn}", get(lists::isbn))
         .route("/random", get(lists::random))
         .layer(middleware::from_fn(prepare));
-    Router::new()
+    let pages = Router::new()
         .merge(catalogue)
         .route("/", get(home::home))
         .route("/app", get(|| fixed(App::default())))
@@ -138,7 +140,8 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/books/sitemap/{file}", get(old_sitemap))
         .fallback(|| async { not_found() })
         .layer(middleware::from_fn(one_address))
-        .layer(Extension(site))
+        .layer(Extension(site));
+    Router::new().fallback(move |request| markdown::serve(pages, request))
 }
 
 async fn prepare(mut request: Request, next: Next) -> Response {

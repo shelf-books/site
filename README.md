@@ -29,7 +29,10 @@ API request and run it through the API router, so they answer exactly what the A
 through the same checks, limits and review queue as the editor, without its browser check.
 `/llms.txt`, `/.well-known/mcp/server-card.json` (also `/.well-known/mcp.json`),
 `/.well-known/api-catalog`, `/.well-known/agent-skills/` and `/.well-known/security.txt` come
-from `templates/agents/`. `robots.txt` lets everyone in, AI included, except endless pages.
+from `templates/agents/`. Every page is markdown for requests with `Accept: text/markdown` and at its
+address with `.md` (`/index.md` for the start page), converted from its HTML by
+`src/pages/markdown.rs`. Cloudflare keeps one answer per address whatever `Accept` says, so a cache
+rule must let requests with `text/markdown` in `Accept` pass to the site. `robots.txt` lets everyone in, AI included, except endless pages.
 
 [![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=shelf&config=eyJ1cmwiOiJodHRwczovL3NobGYuYmlkL21jcCJ9)
 [![Add to VS Code](https://img.shields.io/badge/VS_Code-Add_MCP_server-0098FF)](https://vscode.dev/redirect/mcp/install?name=shelf&config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fshlf.bid%2Fmcp%22%7D)

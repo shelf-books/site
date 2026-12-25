@@ -1158,7 +1158,7 @@ impl Snapshot {
         })
     }
 
-    /// For each language the tags of a list like `ghosts,-romance`, or nothing if it lacks
+    /// For each language the tags of a list like `fantasy,-romance`, or nothing if it lacks
     /// a wanted one.
     fn tag_filters(&self, slugs: &str) -> Answer<Option<Vec<Option<TagFilter>>>> {
         let slugs = slugs.split(',').map(str::trim).filter(|slug| !slug.is_empty());

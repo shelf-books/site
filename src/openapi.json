@@ -1832,7 +1832,7 @@
         "tags": [
           "Covers"
         ],
-        "summary": "Book cover, 2:3",
+        "summary": "Book cover, about 2:3",
         "description": "Cached for a year; images that readers replaced for an hour.",
         "parameters": [
           {
@@ -1852,7 +1852,7 @@
             "name": "width",
             "in": "path",
             "required": true,
-            "description": "Width in pixels",
+            "description": "Width to ask for. The image can be a few pixels wider or narrower",
             "schema": {
               "enum": [
                 160,
@@ -1878,6 +1878,14 @@
           },
           "404": {
             "description": "No cover"
+          },
+          "503": {
+            "description": "The image is still being made or its source is down. No JSON body; ask again after `Retry-After`",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
           }
         }
       }
@@ -1898,7 +1906,7 @@
             "name": "width",
             "in": "path",
             "required": true,
-            "description": "Width in pixels",
+            "description": "Width to ask for. The image can be a few pixels wider or narrower",
             "schema": {
               "enum": [
                 96,
@@ -1923,6 +1931,14 @@
           },
           "404": {
             "description": "No photo"
+          },
+          "503": {
+            "description": "The image is still being made or its source is down. No JSON body; ask again after `Retry-After`",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/Retry-After"
+              }
+            }
           }
         }
       }
@@ -2323,7 +2339,7 @@
       "tag": {
         "name": "tag",
         "in": "query",
-        "description": "Only works with this tag slug (see /api/v1/tags), 400 if there is no such tag. Several, separated by commas, must all fit, and a `-` in front leaves works with the tag out: `ghosts,-romance`. At most 50.",
+        "description": "Only works with this tag slug (see /api/v1/tags), 400 if there is no such tag. Several, separated by commas, must all fit, and a `-` in front leaves works with the tag out: `fantasy,-romance`. At most 50.",
         "schema": {
           "type": "string"
         },
@@ -4123,7 +4139,7 @@
         "schema": {
           "type": "string"
         },
-        "example": "public, max-age=3600, s-maxage=604800, stale-while-revalidate=604800, stale-if-error=2592000"
+        "example": "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=2592000"
       },
       "Location": {
         "description": "Address under the current id, with the same parameters",

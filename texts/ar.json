@@ -438,6 +438,8 @@
   "message_an_edition_needs_its_isbn_with": "تحتاج الطبعة إلى رقم ISBN من 13 رقمًا",
   "message_another_book_has_this_isbn_remove": "هذا الرقم ISBN لكتاب آخر، أزله من هناك أولًا",
   "message_choose_another_book_or_author_that": "اختر كتابًا أو مؤلفًا آخر ليبقى",
+  "message_copied": "تم النسخ",
+  "message_copy": "نسخ",
   "message_dates_look_like_1912_or_1912": "تُكتب التواريخ مثل 1912 أو 1912-11-12",
   "message_editing_is_not_available_from_this": "لا يمكن التعديل من هذه الشبكة أو عبر Tor.",
   "message_enough_images_were_sent_today_please": "أُرسلت اليوم صور كافية، يرجى العودة غدًا.",

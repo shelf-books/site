@@ -1,61 +1,211 @@
 {% extends "base.html" %}
+{% block scripts %}<script type=module src={{ crate::pages::assets::API_JS }}></script>{% endblock %}
 {% block title %}{{ texts.sized(texts.get("api_page_free_book_api_search_6")) }}{% endblock %}
 {% block description %}{{ texts.sized(texts.get("api_about_free_book_api_with_no")) }}{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/api><link rel=service-desc type=application/json href=/openapi.json><meta property=og:title content="Shelf Book API"><meta property=og:url content=https://shlf.bid/api>
-<script type=application/ld+json>{"@context":"https://schema.org","@type":"WebAPI","description":"Free book API without API key: search books, authors, series, ISBNs, covers and similar books as JSON.","documentation":"https://shlf.bid/docs","isAccessibleForFree":true,"name":"Shelf Book API","provider":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/api"}</script>{% endblock %}
-{% block body %}<main><h1>{{ texts.get("api_free_book_api") }}</h1>
-<p>{{ texts.sized(texts.get("api_search_6_million_books_and")) }}</p>
-<p><a href=/docs>{{ texts.get("api_api_reference") }}</a> · <a href=/openapi.json>{{ texts.get("api_openapi_spec") }}</a> · <a href=#clients>{{ texts.get("api_official_clients") }}</a> · <a href=#mcp>{{ texts.get("api_mcp_server") }}</a> · <a href=#downloads>{{ texts.get("api_downloads") }}</a></p>
-<h2>{{ texts.get("api_endpoints") }}</h2><p>{{ texts.get("api_every_request_is_a_plain") }}</p><div class=scroll><table class=stacked><tr><th>{{ texts.get("api_request") }}<th>{{ texts.get("api_answer") }}</tr>
-<tr><td><code>GET /api/v1/search?q=dune</code><td>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></tr>
-<tr><td><code>GET /api/v1/suggest?q=harry</code><td>{{ texts.get("api_autocomplete_for_books_and_authors") }}</tr>
-<tr><td><code>GET /api/v1/works/{id}</code><td>{{ texts.get("api_a_book_authors_year_description") }}</tr>
-<tr><td><code>GET /api/v1/works/{id}/editions?language=de</code><td>{{ texts.get("api_editions_page_by_page") }}</tr>
-<tr><td><code>GET /api/v1/works?ids=1,2,3</code><td>{{ texts.get("api_books_in_one_request") }}</tr>
-<tr><td><code>GET /api/v1/works?record=ol:OL893414W</code><td>{{ texts.get("api_book_of_an_outside_id") }}</tr>
-<tr><td><code>GET /api/v1/isbn/{isbn}</code><td>{{ texts.get("api_the_book_behind_an_isbn") }}</tr>
-<tr><td><code>GET /api/v1/isbn?isbns=…</code><td>{{ texts.get("api_validate_any_isbn_and_convert") }}</tr>
-<tr><td><code>GET /api/v1/series?q=dune</code><td>{{ texts.get("api_find_a_series") }}</tr>
-<tr><td><code>GET /api/v1/series/{id}</code><td>{{ texts.get("api_every_book_of_a_series") }}</tr>
-<tr><td><code>GET /api/v1/authors?q=tolkien</code><td>{{ texts.get("api_find_an_author") }}</tr>
-<tr><td><code>GET /api/v1/authors?ids=1,2,3</code><td>{{ texts.get("api_authors_in_one_request") }}</tr>
-<tr><td><code>GET /api/v1/authors/{id}</code><td>{{ texts.get("api_an_author_with_dates_bio") }}</tr>
-<tr><td><code>GET /api/v1/authors/{id}/works?sort=year</code><td>{{ texts.get("api_all_books_of_an_author") }}</tr>
-<tr><td><code>GET /api/v1/recommend?ids=1</code><td>{{ texts.get("api_books_like_this_one") }}</tr>
-<tr><td><code>GET /api/v1/recommend?ids=1,2,3</code><td>{{ texts.get("api_recommendations_from_up_to_10") }}</tr>
-<tr><td><code>GET /api/v1/search?sort=random&amp;tag=fantasy</code><td>{{ texts.get("api_a_random_popular_book_with") }}</tr>
-<tr><td><code>GET /api/v1/search?language=de&amp;tag=fantasy</code><td>{{ texts.get("api_every_book_of_a_language") }}</tr>
-<tr><td><code>GET /api/v1/tags</code><td>{{ texts.get("api_every_genre_and_subject_with") }}</tr>
-<tr><td><code>GET /api/v1/languages</code><td>{{ texts.get("api_every_catalogue_language") }}</tr>
-<tr><td><code>GET /api/v1/changes?since=1766500000</code><td>{{ texts.get("api_changes_since_a_time") }}</tr>
-<tr><td><code>GET /book/{id}/{language}/{160,320,640}.avif</code><td>{{ texts.get("api_book_cover") }}</tr>
-<tr><td><code>GET /author/{id}/{96,192}.avif</code><td>{{ texts.get("api_author_photo") }}</tr>
-<tr><td><code>GET /api/v1/facts/{work,author,series}/{id}</code><td>{{ texts.get("api_tool_crawled_facts") }}</tr>
-<tr><td><code>GET /api/v1/facts?site=goodreads&amp;kind=work&amp;id={id}</code><td>{{ texts.get("api_facts_find") }}</tr>
-<tr><td><code>GET /api/v1/facts/suspects</code><td>{{ texts.get("api_tool_list_suspects") }}</tr>
-</table></div>
-<h2>{{ texts.get("api_example") }}</h2><p><a href=https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551>Run in Postman</a></p><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=5"
+<script type=application/ld+json>{"@context":"https://schema.org","@type":"WebAPI","description":"Free book API without API key: search books, authors, series, ISBNs, covers and similar books as JSON.","documentation":"https://shlf.bid/docs","isAccessibleForFree":true,"name":"Shelf Book API","provider":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/api"}</script>
+<link rel=preload as=image href={{ crate::pages::assets::CARDS_DARK_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::CARDS_DARK_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (max-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::CARDS_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::CARDS_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (max-aspect-ratio: 5/6)">{% endblock %}
+{% block hero %}<div class="hero cabinet">{% endblock %}
+{% block body %}<div class=copy><h1>{{ texts.get("api_free_book_api") }}</h1>
+<p class=lede>{{ texts.sized(texts.get("api_search_6_million_books_and")) }}</p>
+<div class=actions><a class="button go" href=/docs>{{ texts.get("api_api_reference") }}</a><a class=button href=#clients>{{ texts.get("api_official_clients") }}</a><a class=button href=#mcp>{{ texts.get("api_mcp_server") }}</a></div></div></div>
+<div class=guide><nav>
+<a href=#example>{{ texts.get("api_example") }}</a>
+<a href=#endpoints>{{ texts.get("api_endpoints") }}</a><div><a href=#search>{{ texts.get("search") }}</a><a href=#books>{{ texts.get("books") }}</a><a href=#isbn>{{ texts.get("detail_isbn") }}</a><a href=#series>{{ texts.get("detail_series") }}</a><a href=#authors>{{ texts.get("author") }}</a><a href=#catalogue>{{ texts.get("catalogue") }}</a><a href=#covers>{{ texts.get("api_covers") }}</a></div>
+<a href=#errors>{{ texts.get("api_errors_and_caching") }}</a>
+<a href=#clients>{{ texts.get("api_official_clients") }}</a>
+<a href=#mcp>{{ texts.get("api_mcp_server") }}</a>
+<a href=#downloads>{{ texts.get("api_downloads") }}</a>
+<a href=#compared>{{ texts.get("api_compared_with_other_book_apis") }}</a>
+<a href=#questions>{{ texts.get("home_questions") }}</a>
+<hr>
+<a href=/docs>{{ texts.get("api_api_reference") }}</a>
+<a href=/openapi.json>{{ texts.get("api_openapi_spec") }}</a>
+<a href=https://www.postman.com/tn3w-dev/shelf/collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551>Postman</a>
+</nav>
+<main>
+<h2 id=example>{{ texts.get("api_example") }}</h2>
+<p>{{ texts.get("api_every_request_is_a_plain") }}</p>
+<p>{{ texts.get("api_note_parameters") }}</p>
+<figure class=code><figcaption>{{ texts.get("api_request") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=5"
 curl "https://shlf.bid/api/v1/recommend?ids=82563,27482"
-curl https://shlf.bid/api/v1/works/82563</code></pre>
-<pre><code>{"id": 82563, "language": "en", "title": "Harry Potter and the Philosopher's Stone",
+curl https://shlf.bid/api/v1/works/82563</code></pre></figure>
+<figure class=code><figcaption>{{ texts.get("api_answer") }}</figcaption><pre><code>{"id": 82563, "language": "en", "title": "Harry Potter and the Philosopher's Stone",
  "authors": [{"id": 23919, "name": "J. K. Rowling"}], "year": 1997,
  "cover": true,
  "stats": {"readers": 25228, "ratings": 1092, "rating": 4.2, "editions": 255},
  "series": {"id": 82563, "name": "Harry Potter", "position": 1, "next": 82537},
- "tags": [{"slug": "fantasy", "label": "Fantasy"}]}</code></pre>
+ "tags": [{"slug": "fantasy", "label": "Fantasy"}]}</code></pre></figure>
+<figure class=code><figcaption>JavaScript</figcaption><pre><code>const response = await fetch('https://shlf.bid/api/v1/search?q=dune&amp;limit=3');
+const { results } = await response.json();
+
+for (const { title, year, authors } of results) {
+  console.log(title, year, authors[0].name);
+}</code></pre></figure>
 <p>{{ texts.get("api_links_follow_from_the_ids") }}</p><div class=scroll><table><tr><th scope=row>{{ texts.get("api_page_of_the_book") }}<td><code>https://shlf.bid/book/82563/en</code></tr><tr><th scope=row>{{ texts.get("api_page_of_the_author") }}<td><code>https://shlf.bid/author/23919</code></tr><tr><th scope=row>{{ texts.get("api_cover_if_the_book_has") }}<td><code>https://shlf.bid/book/82563/en/320.avif</code></tr></table></div>
-<h2>{{ texts.get("api_errors_and_caching") }}</h2>
+<h2 id=endpoints>{{ texts.get("api_endpoints") }}</h2>
+<p>{{ texts.get("api_note_paging") }}</p>
+<h3 id=search>{{ texts.get("search") }}</h3>
+<p>{{ texts.get("api_note_search") }}</p>
+<a class=call href=/docs#/Works/searchBooks><code><b>GET</b> /api/v1/search?q=dune</code><span>{{ texts.get("api_search_books_by_title_author") }}<br><code>language author tag year_from year_to cover</code></span></a>
+<a class=call href=/docs#/Works/suggest><code><b>GET</b> /api/v1/suggest?q=harry</code><span>{{ texts.get("api_autocomplete_for_books_and_authors") }}</span></a>
+<a class=call href=/docs#/Works/searchBooks><code><b>GET</b> /api/v1/search?sort=random&amp;tag=fantasy</code><span>{{ texts.get("api_a_random_popular_book_with") }}</span></a>
+<a class=call href=/docs#/Works/searchBooks><code><b>GET</b> /api/v1/search?language=de&amp;tag=fantasy</code><span>{{ texts.get("api_every_book_of_a_language") }}</span></a>
+{% let operations = crate::pages::reference::operations("searchBooks suggest") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_search_books_by_title_author") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/search?q=foundation&amp;year_to=1960&amp;limit=1&amp;fields=id,title,authors.name,year"</code></pre><pre><code>{"more": true,
+ "next": "1",
+ "results": [
+   {"authors": [{"name": "Isaac Asimov"}], "id": 46125, "title": "Foundation", "year": 1951}]}</code></pre></figure>
+<figure class=code><figcaption>{{ texts.get("api_every_book_of_a_language") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/search?language=de&amp;tag=fantasy&amp;limit=2&amp;fields=id,title,year"</code></pre><pre><code>{"more": true,
+ "next": "2",
+ "results": [
+   {"id": 82563, "title": "Harry Potter und der Stein der Weisen", "year": 1997},
+   {"id": 1168007, "title": "Farm der Tiere", "year": 1945}],
+ "total": 27242}</code></pre></figure>
+<h3 id=books>{{ texts.get("books") }}</h3>
+<p>{{ texts.get("api_note_books") }}</p>
+<a class=call href=/docs#/Works/getWork><code><b>GET</b> /api/v1/works/{id}</code><span>{{ texts.get("api_a_book_authors_year_description") }}</span></a>
+<a class=call href=/docs#/Works/getEditions><code><b>GET</b> /api/v1/works/{id}/editions?language=de</code><span>{{ texts.get("api_editions_page_by_page") }}</span></a>
+<a class=call href=/docs#/Works/getWorks><code><b>GET</b> /api/v1/works?ids=1,2,3</code><span>{{ texts.get("api_books_in_one_request") }}</span></a>
+<a class=call href=/docs#/Works/getWorks><code><b>GET</b> /api/v1/works?record=ol:OL893414W</code><span>{{ texts.get("api_book_of_an_outside_id") }}</span></a>
+<a class=call href=/docs#/Works/recommendBooks><code><b>GET</b> /api/v1/recommend?ids=1</code><span>{{ texts.get("api_books_like_this_one") }}</span></a>
+<a class=call href=/docs#/Works/recommendBooks><code><b>GET</b> /api/v1/recommend?ids=1,2,3</code><span>{{ texts.get("api_recommendations_from_up_to_10") }}</span></a>
+{% let operations = crate::pages::reference::operations("getWork getEditions getWorks recommendBooks") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_recommendations_from_up_to_10") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/recommend?ids=82563,27482&amp;limit=3&amp;fields=id,title,authors.name"</code></pre><pre><code>{"results": [
+   {"authors": [{"name": "George R. R. Martin"}], "id": 257943, "title": "A Game of Thrones"},
+   {"authors": [{"name": "Diana Wynne Jones"}], "id": 60149, "title": "Howl's Moving Castle"},
+   {"authors": [{"name": "Rebecca Yarros"}], "id": 34028551, "title": "Iron Flame"}]}</code></pre></figure>
+<figure class=code><figcaption>{{ texts.get("api_editions_page_by_page") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/works/893414/editions?language=de&amp;limit=2&amp;fields=isbn,publisher,year,formats"</code></pre><pre><code>{"more": true,
+ "next": "2",
+ "results": [
+   {"formats": ["paperback"], "isbn": "9783453301436", "publisher": "Heyne", "year": 1978},
+   {"formats": ["paperback"], "isbn": "9783453305243", "publisher": "Heyne", "year": 1978}],
+ "total": 49}</code></pre></figure>
+<figure class=code><figcaption>{{ texts.get("api_book_of_an_outside_id") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/works?record=ol:OL893414W&amp;fields=id,title,year"</code></pre><pre><code>{"missing": [],
+ "results": [
+   {"id": 893414, "title": "Dune", "year": 1965}]}</code></pre></figure>
+<h3 id=isbn>{{ texts.get("detail_isbn") }}</h3>
+<p>{{ texts.get("api_note_isbn") }}</p>
+<a class=call href=/docs#/ISBN/getIsbn><code><b>GET</b> /api/v1/isbn/{isbn}</code><span>{{ texts.get("api_the_book_behind_an_isbn") }}</span></a>
+<a class=call href=/docs#/ISBN/getIsbns><code><b>GET</b> /api/v1/isbn?isbns=…</code><span>{{ texts.get("api_validate_any_isbn_and_convert") }}</span></a>
+{% let operations = crate::pages::reference::operations("getIsbn getIsbns") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_the_book_behind_an_isbn") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/isbn/9780747532699?fields=isbn,isbn10,book.id,book.title,book.year"</code></pre><pre><code>{"book": {"id": 82563, "title": "Harry Potter and the Philosopher's Stone", "year": 1997},
+ "isbn": "9780747532699",
+ "isbn10": "0747532699"}</code></pre></figure>
+<figure class=code><figcaption>{{ texts.get("api_validate_any_isbn_and_convert") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/isbn?isbns=0-306-40615-2,123"</code></pre><pre><code>{"results": [
+   {"isbn": "9780306406157", "isbn10": "0306406152", "book": {"id": 6437674, "language": "en", "title": "Error-correction coding for digital communications", "authors": [{"id": 1706341, "name": "George C. Clark"}, {"id": 3306203, "name": "George C. Clark Jr."}, {"id": 3306204, "name": "J. Bibb Cain"}], "year": 1981, "cover": true}}],
+ "missing": [],
+ "invalid": ["123"]}</code></pre></figure>
+<h3 id=series>{{ texts.get("detail_series") }}</h3>
+<p>{{ texts.get("api_note_series") }}</p>
+<a class=call href=/docs#/Series/searchSeries><code><b>GET</b> /api/v1/series?q=dune</code><span>{{ texts.get("api_find_a_series") }}</span></a>
+<a class=call href=/docs#/Series/getSeries><code><b>GET</b> /api/v1/series/{id}</code><span>{{ texts.get("api_every_book_of_a_series") }}</span></a>
+{% let operations = crate::pages::reference::operations("searchSeries getSeries") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_every_book_of_a_series") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/series/82563?fields=name,works.position,works.title,works.year"</code></pre><pre><code>{"name": "Harry Potter",
+ "works": [
+   {"position": 1, "title": "Harry Potter and the Philosopher's Stone", "year": 1997},
+   {"position": 2, "title": "Harry Potter and the Chamber of Secrets", "year": 1998},
+   {"position": 3, "title": "Harry Potter and the Prisoner of Azkaban", "year": 1999},
+   {"position": 4, "title": "Harry Potter and the Goblet of Fire", "year": 2000},
+   {"position": 5, "title": "Harry Potter and the Order of the Phoenix", "year": 2003},
+   {"position": 6, "title": "Harry Potter and the Half-Blood Prince", "year": 2005},
+   {"position": 7, "title": "Harry Potter and the Deathly Hallows", "year": 2007}]}</code></pre></figure>
+<h3 id=authors>{{ texts.get("author") }}</h3>
+<a class=call href=/docs#/Authors/searchAuthors><code><b>GET</b> /api/v1/authors?q=tolkien</code><span>{{ texts.get("api_find_an_author") }}</span></a>
+<a class=call href=/docs#/Authors/searchAuthors><code><b>GET</b> /api/v1/authors?ids=1,2,3</code><span>{{ texts.get("api_authors_in_one_request") }}</span></a>
+<a class=call href=/docs#/Authors/getAuthor><code><b>GET</b> /api/v1/authors/{id}</code><span>{{ texts.get("api_an_author_with_dates_bio") }}</span></a>
+<a class=call href=/docs#/Authors/getAuthorWorks><code><b>GET</b> /api/v1/authors/{id}/works?sort=year</code><span>{{ texts.get("api_all_books_of_an_author") }}</span></a>
+{% let operations = crate::pages::reference::operations("searchAuthors getAuthor getAuthorWorks") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_an_author_with_dates_bio") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/authors/23919?fields=name,birth_date,birthplace,work_count"</code></pre><pre><code>{"birth_date": "1965-07-31",
+ "birthplace": "Yate, South Gloucestershire, England, The United Kingdom",
+ "name": "J. K. Rowling",
+ "work_count": 204}</code></pre></figure>
+<figure class=code><figcaption>{{ texts.get("api_all_books_of_an_author") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/authors/23919/works?sort=year&amp;limit=2&amp;fields=title,year"</code></pre><pre><code>{"more": true,
+ "next": "2",
+ "results": [
+   {"title": "Harry Potter and the Philosopher's Stone", "year": 1997},
+   {"title": "Harry Potter Complete Collection", "year": 1997}],
+ "total": 204}</code></pre></figure>
+<h3 id=catalogue>{{ texts.get("catalogue") }}</h3>
+<p>{{ texts.get("api_note_catalogue") }}</p>
+<a class=call href=/docs#/Catalogue/getTags><code><b>GET</b> /api/v1/tags</code><span>{{ texts.get("api_every_genre_and_subject_with") }}</span></a>
+<a class=call href=/docs#/Catalogue/getLanguages><code><b>GET</b> /api/v1/languages</code><span>{{ texts.get("api_every_catalogue_language") }}</span></a>
+<a class=call href=/docs#/Catalogue/getChanges><code><b>GET</b> /api/v1/changes?since=1766500000</code><span>{{ texts.get("api_changes_since_a_time") }}</span></a>
+<a class=call href=/docs#/Facts/getFacts><code><b>GET</b> /api/v1/facts/{work,author,series}/{id}</code><span>{{ texts.get("api_tool_crawled_facts") }}</span></a>
+<a class=call href=/docs#/Facts/findFacts><code><b>GET</b> /api/v1/facts?site=goodreads&amp;kind=work&amp;id={id}</code><span>{{ texts.get("api_facts_find") }}</span></a>
+<a class=call href=/docs#/Facts/listSuspects><code><b>GET</b> /api/v1/facts/suspects</code><span>{{ texts.get("api_tool_list_suspects") }}</span></a>
+{% let operations = crate::pages::reference::operations("getTags getLanguages getChanges getFacts findFacts listSuspects") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_changes_since_a_time") }}</figcaption><pre><code>curl "https://shlf.bid/api/v1/changes?since=1766500000&amp;limit=2"</code></pre><pre><code>{"catalogue": "2026-12-23",
+ "results": [
+   {"kind": "work", "id": 151919, "changed": 1797199798},
+   {"kind": "work", "id": 400001001, "changed": 1797201684}],
+ "more": true,
+ "next": "2",
+ "total": 458}</code></pre></figure>
+<h3 id=covers>{{ texts.get("api_covers") }}</h3>
+<p>{{ texts.get("api_note_covers") }}</p>
+<a class=call href=/docs#/Covers/getCover><code><b>GET</b> /book/{id}/{language}/{160,320,640}.avif</code><span>{{ texts.get("api_book_cover") }}</span></a>
+<a class=call href=/docs#/Covers/getPhoto><code><b>GET</b> /author/{id}/{96,192}.avif</code><span>{{ texts.get("api_author_photo") }}</span></a>
+{% let operations = crate::pages::reference::operations("getCover getPhoto") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_book_cover") }}</figcaption><pre><code>&lt;img src="https://shlf.bid/book/82563/en/320.avif" width="320"
+     alt="Harry Potter and the Philosopher's Stone" loading="lazy"&gt;</code></pre></figure>
+<h2 id=errors>{{ texts.get("api_errors_and_caching") }}</h2>
 <p>{{ texts.get("api_errors") }}</p>
-<pre><code>{"error": {"code": "not_found", "message": "Work not found"}}</code></pre>
+<figure class=code><figcaption>404</figcaption><pre><code>{"error": {"code": "not_found", "message": "Work not found"}}</code></pre></figure>
 <p>{{ texts.get("api_caching") }}</p>
+<h2 id=clients>{{ texts.get("api_official_clients") }}</h2>
+<p>{{ texts.get("api_one_call_per_endpoint_typed") }} <a href=https://github.com/shelf-books/bookinfo>shelf-books/bookinfo</a></p>
+<div class=scroll><table><tr><th>{{ texts.get("detail_language") }}<th>{{ texts.get("api_install") }}<th>{{ texts.get("api_guide") }}</tr>
+<tr><th scope=row>Python<td><code>pip install bookinfo</code><td><a href=https://pypi.org/project/bookinfo/>PyPI</a></tr>
+<tr><th scope=row>JavaScript, TypeScript<td><code>npm install bookinfo-client</code><td><a href=https://www.npmjs.com/package/bookinfo-client>npm</a></tr>
+<tr><th scope=row>Go<td><code>go get github.com/shelf-books/bookinfo/packages/go</code><td><a href=https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go>pkg.go.dev</a></tr>
+<tr><th scope=row>Rust<td><code>cargo add bookinfo</code><td><a href=https://crates.io/crates/bookinfo>crates.io</a></tr>
+<tr><th scope=row>Ruby<td><code>gem install bookinfo</code><td><a href=https://rubygems.org/gems/bookinfo>RubyGems</a></tr>
+</table></div>
+<div class=tabs>
+<section id=python><h3>Python</h3><pre><code>import bookinfo
+
+book = bookinfo.isbn("978-0-7475-3269-9")
+print(book.title, book.year)  # Harry Potter and the Philosopher's Stone 1997
+
+for book in bookinfo.search("dune", tag="science-fiction", year_to=1970):
+    print(book.title, bookinfo.cover_url(book, width=640))
+
+work = bookinfo.work(82563, language="de")
+print(work.series.name, work.series.position, work.authors[0].name)
+
+for book in bookinfo.search(language="en", tag="fantasy", sort="rating"):
+    print(book.title, book.year)</code></pre></section>
+<section><h3>JavaScript</h3><pre><code>import { bookinfo } from 'bookinfo-client';
+
+const book = await bookinfo.isbn('978-0-7475-3269-9');
+console.log(book.title, bookinfo.coverUrl(book, 640));
+
+const books = await bookinfo.search('dune', { tag: 'science-fiction', yearTo: 1970 });</code></pre></section>
+<section><h3>Go</h3><pre><code>client := bookinfo.New()
+
+book, err := client.ISBN(ctx, "978-0-7475-3269-9")
+fmt.Println(book.Title, client.CoverURL(book, 640), err)
+
+options := &amp;bookinfo.Options{Tag: "science-fiction", YearTo: 1970}
+books, err := client.Search(ctx, "dune", options)</code></pre></section>
+<section><h3>Rust</h3><pre><code>let client = Client::new();
+
+let book = client.isbn("978-0-7475-3269-9")?;
+println!("{} {:?}", book.title, client.cover_url(&amp;book, 640));
+
+let options = Options { year_to: Some(1970), ..Default::default() };
+let books = client.search("dune", options)?;</code></pre></section>
+<section><h3>Ruby</h3><pre><code>require "bookinfo"
+
+book = Bookinfo.isbn("978-0-7475-3269-9")
+puts book.title, Bookinfo.cover_url(book, width: 640)
+
+books = Bookinfo.search("dune", tag: "science-fiction", year_to: 1970)</code></pre></section>
+</div>
+<h3>{{ texts.get("api_your_language_is_missing") }}</h3>
+<p>{{ texts.get("api_if_you_write_a_client") }} <a href="https://github.com/shelf-books/bookinfo/issues/new?title=New%20client">{{ texts.get("api_open_an_issue") }}</a></p>
 <h2 id=mcp>{{ texts.get("api_mcp_server") }}</h2>
 <p>{{ texts.get("api_mcp_intro") }}</p>
-<pre><code>https://shlf.bid/mcp</code></pre>
+<figure class=code><figcaption>URL</figcaption><pre><code>https://shlf.bid/mcp</code></pre></figure>
 <p>{{ texts.get("api_mcp_add") }}</p>
-<pre><code>claude mcp add --transport http shelf https://shlf.bid/mcp</code></pre>
+<figure class=code><figcaption>Claude Code</figcaption><pre><code>claude mcp add --transport http shelf https://shlf.bid/mcp</code></pre></figure>
 <p><a href="https://cursor.com/en/install-mcp?name=shelf&amp;config=eyJ1cmwiOiJodHRwczovL3NobGYuYmlkL21jcCJ9">Add to Cursor</a> · <a href="https://vscode.dev/redirect/mcp/install?name=shelf&amp;config=%7B%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fshlf.bid%2Fmcp%22%7D">Add to VS Code</a></p>
 <p>{{ texts.get("api_mcp_config") }}</p>
-<pre><code>{"mcpServers": {"shelf": {"type": "http", "url": "https://shlf.bid/mcp"}}}</code></pre>
+<figure class=code><figcaption>JSON</figcaption><pre><code>{"mcpServers": {"shelf": {"type": "http", "url": "https://shlf.bid/mcp"}}}</code></pre></figure>
 <div class=scroll><table class=stacked>
 <tr><th scope=row><code>search</code><td>{{ texts.get("api_tool_search") }}</tr>
 <tr><th scope=row><code>get</code><td>{{ texts.get("api_tool_get") }}</tr>
@@ -75,70 +225,16 @@ curl https://shlf.bid/api/v1/works/82563</code></pre>
 <tr><th scope=row><a href=/llms.txt>llms.txt</a><td>{{ texts.get("api_file_overview") }}</tr>
 <tr><th scope=row><a href=/.well-known/agent-skills/book-lookup/SKILL.md>SKILL.md</a><td>{{ texts.get("api_file_skill") }}</tr>
 </table></div>
-<h2 id=clients>{{ texts.get("api_official_clients") }}</h2>
-<p>{{ texts.get("api_one_call_per_endpoint_typed") }} <a href=https://github.com/shelf-books/bookinfo>shelf-books/bookinfo</a></p>
-<div class=scroll><table><tr><th>{{ texts.get("detail_language") }}<th>{{ texts.get("api_install") }}<th>{{ texts.get("api_guide") }}</tr>
-<tr><th scope=row>Python<td><code>pip install bookinfo</code><td><a href=https://pypi.org/project/bookinfo/>PyPI</a></tr>
-<tr><th scope=row>JavaScript, TypeScript<td><code>npm install bookinfo-client</code><td><a href=https://www.npmjs.com/package/bookinfo-client>npm</a></tr>
-<tr><th scope=row>Go<td><code>go get github.com/shelf-books/bookinfo/packages/go</code><td><a href=https://pkg.go.dev/github.com/shelf-books/bookinfo/packages/go>pkg.go.dev</a></tr>
-<tr><th scope=row>Rust<td><code>cargo add bookinfo</code><td><a href=https://crates.io/crates/bookinfo>crates.io</a></tr>
-<tr><th scope=row>Ruby<td><code>gem install bookinfo</code><td><a href=https://rubygems.org/gems/bookinfo>RubyGems</a></tr>
-</table></div>
-<h3 id=python>Python</h3>
-<pre><code>import bookinfo
-
-book = bookinfo.isbn("978-0-7475-3269-9")
-print(book.title, book.year)  # Harry Potter and the Philosopher's Stone 1997
-
-for book in bookinfo.search("dune", tag="science-fiction", year_to=1970):
-    print(book.title, bookinfo.cover_url(book, width=640))
-
-work = bookinfo.work(82563, language="de")
-print(work.series.name, work.series.position, work.authors[0].name)
-
-for book in bookinfo.search(language="en", tag="fantasy", sort="rating"):
-    print(book.title, book.year)</code></pre>
-<h3>JavaScript and TypeScript</h3>
-<pre><code>import { bookinfo } from 'bookinfo-client';
-
-const book = await bookinfo.isbn('978-0-7475-3269-9');
-console.log(book.title, bookinfo.coverUrl(book, 640));
-
-const books = await bookinfo.search('dune', { tag: 'science-fiction', yearTo: 1970 });</code></pre>
-<h3>Go</h3>
-<pre><code>client := bookinfo.New()
-
-book, err := client.ISBN(ctx, "978-0-7475-3269-9")
-fmt.Println(book.Title, client.CoverURL(book, 640), err)
-
-options := &amp;bookinfo.Options{Tag: "science-fiction", YearTo: 1970}
-books, err := client.Search(ctx, "dune", options)</code></pre>
-<h3>Rust</h3>
-<pre><code>let client = Client::new();
-
-let book = client.isbn("978-0-7475-3269-9")?;
-println!("{} {:?}", book.title, client.cover_url(&amp;book, 640));
-
-let options = Options { year_to: Some(1970), ..Default::default() };
-let books = client.search("dune", options)?;</code></pre>
-<h3>Ruby</h3>
-<pre><code>require "bookinfo"
-
-book = Bookinfo.isbn("978-0-7475-3269-9")
-puts book.title, Bookinfo.cover_url(book, width: 640)
-
-books = Bookinfo.search("dune", tag: "science-fiction", year_to: 1970)</code></pre>
-<h3>{{ texts.get("api_your_language_is_missing") }}</h3>
-<p>{{ texts.get("api_if_you_write_a_client") }} <a href="https://github.com/shelf-books/bookinfo/issues/new?title=New%20client">{{ texts.get("api_open_an_issue") }}</a></p>
-<h2>{{ texts.get("api_compared_with_other_book_apis") }}</h2><div class=scroll><table><tr><th>{{ texts.get("api_api") }}<th>{{ texts.get("api_api_key") }}<th>{{ texts.get("detail_price") }}<th>{{ texts.get("api_series_in_order") }}<th>{{ texts.get("api_covers") }}<th>{{ texts.get("api_languages") }}</tr>
+<h2 id=compared>{{ texts.get("api_compared_with_other_book_apis") }}</h2>
+<div class=scroll><table><tr><th>{{ texts.get("api_api") }}<th>{{ texts.get("api_api_key") }}<th>{{ texts.get("detail_price") }}<th>{{ texts.get("api_series_in_order") }}<th>{{ texts.get("api_covers") }}<th>{{ texts.get("api_languages") }}</tr>
 <tr><th scope=row>Shelf<td>{{ texts.get("api_none") }}<td>{{ texts.get("api_free") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_33_catalogues") }}</tr>
 <tr><th scope=row>Google Books<td>{{ texts.get("api_for_most_use") }}<td>{{ texts.get("api_free_with_quota") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_many") }}</tr>
 <tr><th scope=row>Open Library<td>{{ texts.get("api_none") }}<td>{{ texts.get("api_free") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_mostly_english") }}</tr>
 <tr><th scope=row>ISBNdb<td>{{ texts.get("api_required") }}<td>{{ texts.get("api_paid") }}<td>{{ texts.get("api_no") }}<td>{{ texts.get("api_yes") }}<td>{{ texts.get("api_many") }}</tr>
 <tr><th scope=row>Goodreads<td colspan=5>{{ texts.get("api_closed_to_new_developers_since") }}</tr>
 </table></div>
-<h2>{{ texts.get("home_questions") }}</h2>
-<details><summary>{{ texts.get("api_is_the_book_api_really") }}</summary><p>{{ texts.get("api_yes_no_api_key_no") }}</p></details>
+<h2 id=questions>{{ texts.get("home_questions") }}</h2>
+<div class=faq><details><summary>{{ texts.get("api_is_the_book_api_really") }}</summary><p>{{ texts.get("api_yes_no_api_key_no") }}</p></details>
 <details><summary>{{ texts.get("api_where_does_the_data_come") }}</summary><p>{{ texts.get("api_open_library_wikidata_project_gutenberg") }} <a href=/#credits>{{ texts.get("api_all_sources") }}</a></p></details>
-<details><summary>{{ texts.get("api_can_i_use_it_in") }}</summary><p>{{ texts.get("api_yes_answers_are_json_covers") }}</p></details>
-</main>{% endblock %}
+<details><summary>{{ texts.get("api_can_i_use_it_in") }}</summary><p>{{ texts.get("api_yes_answers_are_json_covers") }}</p></details></div>
+</main></div>{% endblock %}

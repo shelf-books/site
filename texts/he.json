@@ -420,6 +420,8 @@
   "message_an_edition_needs_its_isbn_with": "מהדורה צריכה את ה-ISBN שלה עם 13 ספרות",
   "message_another_book_has_this_isbn_remove": "ה-ISBN הזה שייך לספר אחר, הסירו אותו שם קודם",
   "message_choose_another_book_or_author_that": "בחרו ספר או סופר אחר שיישאר",
+  "message_copied": "הועתק",
+  "message_copy": "העתקה",
   "message_dates_look_like_1912_or_1912": "תאריכים נראים כמו 1912 או 1912-11-12",
   "message_editing_is_not_available_from_this": "אי אפשר לערוך מהרשת הזאת או דרך Tor.",
   "message_enough_images_were_sent_today_please": "נשלחו היום מספיק תמונות, חזרו מחר.",

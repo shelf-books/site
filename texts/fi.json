@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "painos tarvitsee 13-numeroisen ISBN-tunnuksensa",
   "message_another_book_has_this_isbn_remove": "toisella kirjalla on tämä ISBN, poista se ensin sieltä",
   "message_choose_another_book_or_author_that": "valitse toinen kirja tai kirjailija, joka jää",
+  "message_copied": "Kopioitu",
+  "message_copy": "Kopioi",
   "message_dates_look_like_1912_or_1912": "päivämäärät ovat muotoa 1912 tai 1912-11-12",
   "message_editing_is_not_available_from_this": "Tästä verkosta tai Torin kautta ei voi muokata.",
   "message_enough_images_were_sent_today_please": "Kuvia on lähetetty tänään tarpeeksi, palaa huomenna.",

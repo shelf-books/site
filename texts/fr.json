@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "une édition a besoin de son ISBN à 13 chiffres",
   "message_another_book_has_this_isbn_remove": "un autre livre a cet ISBN, retirez-le d'abord là-bas",
   "message_choose_another_book_or_author_that": "choisissez un autre livre ou auteur qui doit rester",
+  "message_copied": "Copié",
+  "message_copy": "Copier",
   "message_dates_look_like_1912_or_1912": "les dates s'écrivent 1912 ou 1912-11-12",
   "message_editing_is_not_available_from_this": "La modification n'est pas possible depuis ce réseau ni via Tor.",
   "message_enough_images_were_sent_today_please": "Assez d'images ont été envoyées aujourd'hui, revenez demain.",

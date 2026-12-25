@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "en utgave trenger sitt ISBN med 13 sifre",
   "message_another_book_has_this_isbn_remove": "en annen bok har dette ISBN-et, fjern det der først",
   "message_choose_another_book_or_author_that": "velg en annen bok eller forfatter som skal bli",
+  "message_copied": "Kopiert",
+  "message_copy": "Kopier",
   "message_dates_look_like_1912_or_1912": "datoer ser ut som 1912 eller 1912-11-12",
   "message_editing_is_not_available_from_this": "Man kan ikke redigere fra dette nettverket eller via Tor.",
   "message_enough_images_were_sent_today_please": "Det er sendt nok bilder i dag, kom tilbake i morgen.",

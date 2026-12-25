@@ -414,6 +414,8 @@
   "message_an_edition_needs_its_isbn_with": "een editie heeft haar ISBN met 13 cijfers nodig",
   "message_another_book_has_this_isbn_remove": "een ander boek heeft dit ISBN, verwijder het daar eerst",
   "message_choose_another_book_or_author_that": "kies een ander boek of een andere auteur die blijft",
+  "message_copied": "Gekopieerd",
+  "message_copy": "Kopiëren",
   "message_dates_look_like_1912_or_1912": "datums zien eruit als 1912 of 1912-11-12",
   "message_editing_is_not_available_from_this": "Bewerken kan niet vanaf dit netwerk of via Tor.",
   "message_enough_images_were_sent_today_please": "Er zijn vandaag genoeg afbeeldingen verzonden, kom morgen terug.",

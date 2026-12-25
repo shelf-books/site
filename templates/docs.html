@@ -1,1 +1,277 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Shelf Book API reference: free JSON API for books, authors and ISBNs</title><meta name=description content="OpenAPI reference of the free Shelf book API: search, works, ISBN lookup, series, authors, similar books and covers. No API key."><link rel=canonical href=https://shlf.bid/docs><link rel=icon href={{ crate::pages::assets::FAVICON_SVG }}><link rel=stylesheet href={{ crate::pages::assets::SWAGGER_STYLE_CSS }}><style>.swagger-ui .opblock-get .opblock-summary-method{background:#1d65a6}.swagger-ui .info .title small.version-stamp{background:#3b6e00}.swagger-ui .info a{color:#1a5fb4}.swagger-ui .opblock-summary-path{padding-block:4px}.swagger-ui .scheme-container{display:none}</style><div id=swagger-ui><noscript><h1>Shelf Book API reference</h1><p>Free JSON book API. Overview and endpoints: <a href=/api>shlf.bid/api</a>, spec: <a href=/openapi.json>openapi.json</a>, <a href=/api#clients>official clients</a>.</p></noscript></div><script src={{ crate::pages::assets::SWAGGER_BUNDLE_JS }} defer></script><script src={{ crate::pages::assets::DOCS_JS }} defer></script>
+<!doctype html>
+<html lang=en>
+<meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1">
+<title>Shelf Book API reference: free JSON API for books, authors and ISBNs</title>
+<meta name=description content="OpenAPI reference of the free Shelf book API: search, works, ISBN lookup, series, authors, similar books and covers. No API key.">
+<link rel=canonical href=https://shlf.bid/docs>
+<link rel=icon href={{ crate::pages::assets::FAVICON_SVG }}>
+<link rel=stylesheet href={{ crate::pages::assets::SWAGGER_STYLE_CSS }}>
+<style>
+  @font-face {
+    font-family: Fraunces;
+    font-weight: 500;
+    font-display: swap;
+    src: url({{ crate::pages::assets::FRAUNCES_WOFF2 }});
+  }
+
+  @font-face {
+    font-family: Figtree;
+    font-weight: 400 600;
+    font-display: swap;
+    src: url({{ crate::pages::assets::FIGTREE_WOFF2 }});
+  }
+
+  :root {
+    --page: #100a11;
+    --text: #efe6dc;
+    --muted: #b9adaa;
+    --link: #f0a85a;
+    --line: rgb(239 230 220 / 0.16);
+    --tint: rgb(239 230 220 / 0.07);
+    --field: #1a1219;
+    --code: #a9d6b4;
+    --display: 500 28px/1.1 Fraunces, serif;
+    --body: Figtree, system-ui, sans-serif;
+    --image: url({{ crate::pages::assets::CARDS_DARK_WIDE_AVIF }});
+    --scrim: rgb(16 10 17 / 0.6), rgb(16 10 17 / 0);
+    color-scheme: dark;
+  }
+
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: start;
+    align-items: center;
+    gap: 12px 28px;
+    box-sizing: border-box;
+    min-height: max(300px, 19vw);
+    padding: 20px clamp(16px, 5vw, 72px);
+    background:
+      linear-gradient(var(--scrim)),
+      var(--image) 50% 66% / cover;
+    font: 600 15px var(--body);
+  }
+
+  header a {
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  header a:hover {
+    text-decoration: underline;
+  }
+
+  .brand {
+    font: var(--display);
+  }
+
+  .theme {
+    display: none;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    margin-inline-start: auto;
+    border: 2px solid var(--line);
+    border-radius: 10px;
+    background: var(--page);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  [data-theme] .theme {
+    display: grid;
+  }
+
+  .theme svg {
+    width: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+  }
+
+  [data-theme="dark"] .moon,
+  [data-theme="light"] .sun {
+    display: none;
+  }
+
+  #swagger-ui .swagger-ui {
+    color: var(--text);
+    font-family: var(--body);
+  }
+
+  #swagger-ui .info {
+    margin: 32px 0;
+  }
+
+  #swagger-ui :is(p, li, table, td, th, label, h1, h2, h3, h4, h5, small, section, .tab li, .model, .model-title, .prop-type, .opblock-tag, .opblock-summary-path, .opblock-summary-description, .opblock-description-wrapper, .parameter__name, .parameter__type, .response-col_status, .response-col_links, .responses-inner) {
+    color: var(--text);
+    font-family: var(--body);
+  }
+
+  #swagger-ui :is(.info .title, .opblock-tag, .info h2) {
+    font-family: Fraunces, serif;
+    font-weight: 500;
+  }
+
+  #swagger-ui :is(.parameter__in, .parameter__extension, .prop-format, .opblock-tag small) {
+    color: var(--muted);
+  }
+
+  #swagger-ui :is(a, .tab li button.tablinks) {
+    color: var(--link);
+    font-family: inherit;
+  }
+
+  #swagger-ui :is(.markdown, .renderedMarkdown) code {
+    background: var(--tint);
+    color: var(--code);
+  }
+
+  #swagger-ui .info .title small {
+    background: #3b6e00;
+  }
+
+  #swagger-ui .info .title small pre {
+    color: #fff;
+  }
+
+  #swagger-ui .opblock {
+    border-color: var(--line);
+    background: var(--tint);
+    box-shadow: none;
+  }
+
+  #swagger-ui :is(.opblock-summary, .opblock-tag, .opblock-section-header, table thead tr :is(td, th), section.models, section.models h4) {
+    border-color: var(--line);
+  }
+
+  #swagger-ui .opblock-summary-method {
+    background: #1d65a6;
+    color: #fff;
+  }
+
+  #swagger-ui .opblock-summary-path {
+    padding-block: 4px;
+    font-family: monospace;
+  }
+
+  #swagger-ui :is(.opblock-section-header, .model-container, .model-box) {
+    background: var(--tint);
+    box-shadow: none;
+  }
+
+  #swagger-ui :is(input, select, textarea, .btn) {
+    border-color: var(--line);
+    background-color: var(--field);
+    color: var(--text);
+  }
+
+  #swagger-ui :is(.json-schema-2020-12-accordion, .json-schema-2020-12-expand-deep-button) {
+    background: none;
+    color: var(--muted);
+  }
+
+  #swagger-ui :is(.json-schema-2020-12__title, .json-schema-2020-12-keyword__name--primary, .json-schema-2020-12-keyword__value--primary) {
+    color: var(--text);
+  }
+
+  #swagger-ui :is(.json-schema-2020-12-keyword__name--secondary, .json-schema-2020-12-keyword__value--secondary, .json-schema-2020-12-keyword__value--const, .json-schema-2020-12-keyword--description, .json-schema-2020-12__attribute--muted) {
+    color: var(--muted);
+  }
+
+  #swagger-ui .json-schema-2020-12__attribute--primary {
+    color: var(--code);
+  }
+
+  #swagger-ui :is(.json-schema-2020-12-body, .json-schema-2020-12-keyword__children) {
+    border-color: var(--line);
+  }
+
+  #swagger-ui select {
+    appearance: auto;
+    background-image: none;
+  }
+
+  #swagger-ui .info table {
+    overflow-wrap: anywhere;
+  }
+
+  #swagger-ui .btn.execute {
+    background: #1d65a6;
+    color: #fff;
+  }
+
+  #swagger-ui svg:not(:root) {
+    fill: currentColor;
+  }
+
+  #swagger-ui .scheme-container {
+    display: none;
+  }
+</style>
+<style id=light media="(prefers-color-scheme: light)">
+  @font-face {
+    font-family: Bricolage;
+    font-weight: 700;
+    font-display: swap;
+    src: url({{ crate::pages::assets::BRICOLAGE_WOFF2 }});
+  }
+
+  @font-face {
+    font-family: "Instrument Sans";
+    font-weight: 400 600;
+    font-display: swap;
+    src: url({{ crate::pages::assets::INSTRUMENT_SANS_WOFF2 }});
+  }
+
+  :root {
+    --page: #fff8ee;
+    --text: #2b2420;
+    --muted: #453a32;
+    --link: #9c3413;
+    --line: rgb(43 36 32 / 0.2);
+    --tint: rgb(43 36 32 / 0.05);
+    --field: #fff;
+    --code: #1f5a3c;
+    --display: 700 28px/1.1 Bricolage, sans-serif;
+    --body: "Instrument Sans", system-ui, sans-serif;
+    --image: url({{ crate::pages::assets::CARDS_WIDE_AVIF }});
+    --scrim: rgb(233 223 208 / 0.6), rgb(233 223 208 / 0);
+    color-scheme: light;
+  }
+
+  #swagger-ui :is(.info .title, .opblock-tag, .info h2) {
+    font-family: Bricolage, sans-serif;
+    font-weight: 700;
+  }
+</style>
+<script src={{ crate::pages::assets::THEME_JS }} async></script>
+<header>
+  <a class=brand href=/>Shelf</a>
+  <a href=/api>Book API</a>
+  <a href=/api#clients>Official clients</a>
+  <a href=/api#mcp>MCP server</a>
+  <a href=/openapi.json>OpenAPI spec</a>
+  <button class=theme aria-label="Switch between light and dark">
+    <svg viewBox="0 0 24 24" aria-hidden=true>
+      <path class=sun d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>
+      <path class=moon d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/>
+    </svg>
+  </button>
+</header>
+<div id=swagger-ui>
+  <noscript>
+    <h1>Shelf Book API reference</h1>
+    <p>Free JSON book API. Overview and endpoints: <a href=/api>shlf.bid/api</a>, spec: <a href=/openapi.json>openapi.json</a>, <a href=/api#clients>official clients</a>.</p>
+  </noscript>
+</div>
+<script src={{ crate::pages::assets::SWAGGER_BUNDLE_JS }} defer></script>
+<script src={{ crate::pages::assets::DOCS_JS }} defer></script>

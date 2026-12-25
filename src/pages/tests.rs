@@ -219,3 +219,84 @@ async fn a_page_says_how_many_of_the_known_editions_it_lists() {
     let (_, _, page) = get("/book/10/en").await;
     assert!(page.contains("34 editions, 1 listed"));
 }
+
+#[tokio::test]
+async fn endpoints_link_to_operations_of_the_reference() {
+    let (_, _, page) = get("/api").await;
+    let links = page.split("href=/docs#/").skip(1);
+    let links: Vec<_> = links.map(|rest| rest.split('>').next().unwrap()).collect();
+    assert!(!links.is_empty());
+    for link in links {
+        let (tag, operation) = link.split_once('/').unwrap();
+        let spec: Value = serde_json::from_str(crate::api::OPENAPI).unwrap();
+        let paths = spec["paths"].as_object().unwrap();
+        let is_known = paths.values().any(|path| {
+            path["get"]["operationId"] == operation && path["get"]["tags"][0] == tag
+        });
+        assert!(is_known, "{link}");
+    }
+}
+
+#[tokio::test]
+async fn the_guide_lists_the_fields_of_every_operation() {
+    let (_, _, page) = get("/api").await;
+    let spec: Value = serde_json::from_str(crate::api::OPENAPI).unwrap();
+    for address in spec["paths"].as_object().unwrap().keys() {
+        assert!(page.contains(&format!("<summary><code>{address}</code>")), "{address}");
+    }
+    for field in ["year_from", "authors.name", "stats.readers", "series.position"] {
+        assert!(page.contains(&format!("<code>{field}</code>")), "{field}");
+    }
+}
+
+#[tokio::test]
+async fn pages_are_markdown_for_those_who_ask() {
+    install(snapshot());
+    let settings =
+        Settings { directory: format!("{SCRATCH}/edits").into(), export: None };
+    let pages = router(Edits::open(settings).expect("edits"));
+    for (address, accepted, kind) in [
+        ("/", "text/markdown, text/html;q=0.9", "text/markdown"),
+        ("/app", "text/markdown", "text/markdown"),
+        ("/book/10/en", "text/html;q=0.5, text/markdown", "text/markdown"),
+        ("/x", "text/markdown", "text/markdown"),
+        ("/index.md", "*/*", "text/markdown"),
+        ("/search.md?q=dune", "*/*", "text/markdown"),
+        ("/api", "text/html, text/markdown;q=0.5", "text/html"),
+        ("/api", "*/*", "text/html"),
+        ("/robots.txt", "text/markdown", "text/plain"),
+    ] {
+        let request = Request::get(address).header(header::ACCEPT, accepted);
+        let request = request.body(Body::empty()).unwrap();
+        let response = pages.clone().oneshot(request).await.unwrap();
+        let found = response.headers()[header::CONTENT_TYPE].to_str().unwrap();
+        assert!(found.starts_with(kind), "{address} {accepted}: {found}");
+    }
+}
+
+#[tokio::test]
+async fn markdown_addresses_move_to_markdown() {
+    for (address, target) in [
+        ("/book/10.md", "/book/10/en.md"),
+        ("/search.md?q=dune&x=1", "/search.md?q=dune"),
+        ("/books.md", "/index.md"),
+    ] {
+        assert_eq!(get(address).await.1, target, "{address}");
+    }
+}
+
+#[tokio::test]
+async fn markdown_keeps_what_the_pages_say() {
+    for (address, text) in [
+        ("/index.md", "# Find any book"),
+        ("/app.md", "# The free book app for Android"),
+        ("/book/10/en.md", "by [J. K. Rowling](https://shlf.bid/author/100/en)"),
+        ("/api.md", "| `year_from` | *integer* |"),
+        ("/docs.md", "# Free Book API"),
+    ] {
+        let (status, _, page) = get(address).await;
+        assert_eq!(status, 200, "{address}");
+        assert!(page.contains(text), "{address} {text}");
+        assert!(!page.contains("<a ") && !page.contains("&#10;"), "{address}");
+    }
+}
