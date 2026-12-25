@@ -264,9 +264,13 @@ const start = () => {
     open(`page=${kind === 'author' ? `/author/${id}` : `/book/${id}/${language}`}`);
   const sent = own.all().reverse().slice(0, 10);
   main.replaceChildren(
+    element(
+      'section',
+      { className: 'poster gold' },
+      element('h1', {}, say('Improve the library')),
+      element('p', {}, say('Fix a mistake, write a description, add a cover. No account needed.')),
+    ),
     ...(key ? [signedIn()] : []),
-    element('h1', {}, say('Improve the library')),
-    element('p', { className: 'sub' }, say('Fix a mistake, write a description, add a cover. No account needed.')),
     search(say('Which book or author?'), choose),
     element(
       'p',

@@ -1,8 +1,11 @@
-use super::*;
+use super::{
+    home::{current_year, first_volumes},
+    *,
+};
 use crate::{
     data::Kind,
     edits::{NEW, SERIES, tag},
-    views::{Book, IsbnMatch, Options, Sort},
+    views::{Book, CatalogueTag, IsbnMatch, Options, Sort},
 };
 use books::{POPULAR, isbn::isbn_key};
 
@@ -83,8 +86,9 @@ struct List {
     link: String,
     name: String,
     note: String,
+    drawing: String,
     start: usize,
-    tags: Vec<Item>,
+    tags: Vec<(String, Item)>,
     rows: Vec<Row>,
     previous: Option<String>,
     next: Option<String>,
@@ -259,6 +263,7 @@ pub async fn language(
         link: pager.link,
         name: native_name(&code).to_string(),
         note: texts.count("books_in_language", listed.len()),
+        drawing: "languages".to_string(),
         start: pager.shown.start,
         tags: if page == 0 { tags(&snapshot, &code) } else { Vec::new() },
         rows: shown.map(|&number| row(&snapshot, number, texts)).collect(),
@@ -267,10 +272,14 @@ pub async fn language(
     })
 }
 
-fn tags(snapshot: &Snapshot, code: &str) -> Vec<Item> {
+fn tags(snapshot: &Snapshot, code: &str) -> Vec<(String, Item)> {
     let options = Options { language: Some(code), ..Options::default() };
     let tags = snapshot.tags(options).unwrap_or_default().into_iter();
-    tags.map(|tag| Item { link: tag_link(&tag.slug, code), text: tag.label }).collect()
+    let item = |tag: CatalogueTag| {
+        let link = tag_link(&tag.slug, code);
+        (tag.slug, Item { link, text: tag.label })
+    };
+    tags.map(item).collect()
 }
 
 pub async fn tag_in_english(
@@ -306,11 +315,70 @@ pub async fn tagged_books(
         link: pager.link,
         name: tag.label.clone(),
         note: texts.count("books_in_language", tagged.len()),
+        drawing: slug,
         start: pager.shown.start,
         tags: Vec::new(),
         rows: shown.map(|number| row(&snapshot, number, texts)).collect(),
         previous: pager.previous,
         next: pager.next,
+    })
+}
+
+pub async fn chosen_books(
+    Extension(snapshot): Loaded,
+    Path((list, code)): Path<(String, String)>,
+    Query(parameters): Query<Parameters>,
+) -> Response {
+    if snapshot.books.language(&code).is_none() {
+        return not_found();
+    }
+    let texts = Texts::of(&code);
+    let page = parameters.p.min(MAX_PAGE);
+    let start = page * PER_PAGE;
+    let options = Options {
+        language: Some(&code),
+        limit: Some(PER_PAGE as u32),
+        page: Some(page as u32 + 1),
+        ..Options::default()
+    };
+    let search = |options| {
+        let found = snapshot.search("", options).unwrap_or_default();
+        let rows = found.results.into_iter().map(|book| book_row(book, texts));
+        (rows.collect::<Vec<_>>(), found.more)
+    };
+    let (name, (rows, has_more)) = match list.as_str() {
+        "recent" => {
+            let year_from = Some(current_year() - 1);
+            (texts.get("home_recent"), search(Options { year_from, ..options }))
+        }
+        "rated" => {
+            let sort = Some(Sort::Rating);
+            (texts.get("home_highest_rated"), search(Options { sort, ..options }))
+        }
+        "series" => {
+            let first = first_volumes(&snapshot, &code, start + PER_PAGE + 1);
+            let shown = first.iter().skip(start).take(PER_PAGE);
+            let rows = shown.map(|&number| row(&snapshot, number, texts));
+            let has_more = first.len() > start + PER_PAGE;
+            (texts.get("home_start_series"), (rows.collect(), has_more))
+        }
+        _ => return not_found(),
+    };
+    let base = format!("/books/{list}/{code}");
+    if page > 0 && rows.is_empty() {
+        return moved(base);
+    }
+    render(List {
+        texts,
+        link: page_link(&base, page),
+        name: name.to_string(),
+        note: native_name(&code).to_string(),
+        drawing: list,
+        start,
+        tags: Vec::new(),
+        rows,
+        previous: page.checked_sub(1).map(|page| page_link(&base, page)),
+        next: (has_more && page < MAX_PAGE).then(|| page_link(&base, page + 1)),
     })
 }
 

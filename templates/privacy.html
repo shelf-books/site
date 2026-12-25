@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "drawn.html" as art %}
 {% block title %}Privacy – Shelf{% endblock %}
 {% block description %}What happens to your data at Shelf: no accounts, ads or tracking, what is kept, for how long, and your rights.{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/privacy><meta property=og:type content=website><meta property=og:title content="Privacy – Shelf"><meta property=og:url content=https://shlf.bid/privacy>{% endblock %}
-{% block body %}<main lang=en dir=ltr><h1>Privacy</h1>
+{% block body %}<main lang=en dir=ltr><section class="poster {{ crate::pages::drawings::tone("privacy") }}">{{ art::drawn("privacy") }}<h1>Privacy</h1>
 <p>No accounts, no ads, no cookies of ours, no tracking. What still happens to data on
-shlf.bid, app.shlf.bid and dl.shlf.bid:</p>
+shlf.bid, app.shlf.bid and dl.shlf.bid:</p></section>
 <h2 id=who-runs-this>Who runs this</h2>
 <p>Shelf is run from Germany, on servers in Germany. For anything about your
 data, in English or German: <a href="mailto:hi@tn3w.dev">hi@tn3w.dev</a>.</p>

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% import "drawn.html" as art %}
 {% block title %}Terms of use – Shelf{% endblock %}
 {% block description %}The rules for the free Shelf book catalogue, its API, downloads and edits: limits, data licences and liability.{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/terms><meta property=og:type content=website><meta property=og:title content="Terms of use – Shelf"><meta property=og:url content=https://shlf.bid/terms>{% endblock %}
-{% block body %}<main lang=en dir=ltr><h1>Terms of use</h1>
+{% block body %}<main lang=en dir=ltr><section class="poster {{ crate::pages::drawings::tone("terms") }}">{{ art::drawn("terms") }}<h1>Terms of use</h1></section>
 <h2 id=the-service>The service</h2>
 <p>Shelf is a book catalogue with pages, an API and downloads. These terms are for
 shlf.bid, app.shlf.bid and dl.shlf.bid. It is free, needs no account and no key, for

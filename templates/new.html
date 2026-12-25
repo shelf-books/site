@@ -3,5 +3,8 @@
 {% block language %}{% endblock %}
 {% block title %}{{ title }} – Shelf{% endblock %}
 {% block head %}<link rel=canonical href="https://shlf.bid/new/{{ id }}"><script type=application/ld+json>{{ data|safe }}</script>{% endblock %}
-{% block body %}<main data-page="/new/{{ id }}"><div class=head>{% if !cover.is_empty() %}<img src={{ cover }} width=160 height=240 alt="{{ texts.with("cover_of", title) }}">{% endif %}<div><h1>{{ title }}</h1><p>{% let (before, after) = texts.around("by_line") %}{{ before }}{% for author in authors %}{% if !loop.first %}, {% endif %}{% if author.link.is_empty() %}{{ author.text }}{% else %}<a href={{ author.link }}>{{ author.text }}</a>{% endif %}{% endfor %}{{ after }}</p><p class=muted>{{ overview }}</p><p class=muted>{{ texts.get("added_by_reader") }}</p><p><a class="button edit" href="/edit#page=/new/{{ id }}" rel=nofollow>{{ texts.get("edit_book") }}</a></p></div></div>
-{% if !description.is_empty() %}<p>{{ description }}</p>{% endif %}{% include "details.html" %}</main>{% endblock %}
+{% block body %}<main data-page="/new/{{ id }}"><section class="poster about">{% if !cover.is_empty() %}<div class=glow><img src={{ cover }} alt=""></div><img src={{ cover }} width=160 height=240 alt="{{ texts.with("cover_of", title) }}">{% endif %}
+<div><h1>{{ title }}</h1><p class=sub>{% let (before, after) = texts.around("by_line") %}{{ before }}{% for author in authors %}{% if !loop.first %}, {% endif %}{% if author.link.is_empty() %}{{ author.text }}{% else %}<a href={{ author.link }}>{{ author.text }}</a>{% endif %}{% endfor %}{{ after }}</p>
+<p>{{ overview }}</p><p class=muted>{{ texts.get("added_by_reader") }}</p>
+<div class=actions><a class="button edit" href="/edit#page=/new/{{ id }}" rel=nofollow>{{ texts.get("edit_book") }}</a></div></div></section>
+<div class=story>{% if !description.is_empty() %}<p>{{ description }}</p>{% endif %}<aside>{% include "details.html" %}</aside></div></main>{% endblock %}

@@ -1,0 +1,1 @@
+{% macro drawn(name) %}{% if let Some([dark, light]) = crate::pages::drawings::drawing(name) %}<picture><source data-theme=light srcset={{ light }} media="(prefers-color-scheme: light)"><img src={{ dark }} width=480 height=480 loading=lazy alt=""></picture>{% endif %}{% endmacro %}

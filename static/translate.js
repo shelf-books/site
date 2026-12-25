@@ -65,9 +65,8 @@ const home = async () => {
   const lists = Object.keys(PROJECTS).filter((name) => projects[name]).flatMap((name) => languageList(name, projects[name]));
   const intro = say('Choose your language and improve or add texts of the app and this website. No account needed. Every text is checked by a person before it is used.');
   main.replaceChildren(
+    element('section', { className: 'poster violet' }, element('h1', {}, say('Translate Shelf')), element('p', {}, intro)),
     ...(reviewer ? [signedIn(), await queue()] : []),
-    element('h1', {}, say('Translate Shelf')),
-    element('p', {}, intro),
     ...(lists.length ? lists : [element('p', {}, LOADING)]),
   );
 };

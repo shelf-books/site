@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% import "drawn.html" as art %}
 {% block title %}{{ texts.get("lost_page_how_books_get_lost_fire") }}{% endblock %}
 {% block description %}{{ texts.get("lost_about_books_vanish_in_fires_wars") }}{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/lost-books><meta property=og:type content=article><meta property=og:title content="How books get lost"><meta property=og:url content=https://shlf.bid/lost-books><meta property=og:image content=https://shlf.bid{{ crate::pages::assets::BERLIN_BOOK_BURNING_WEBP }}>
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"Article","headline":"How books get lost","image":"https://shlf.bid{{ crate::pages::assets::BERLIN_BOOK_BURNING_WEBP }}","inLanguage":"en","publisher":{"@type":"Organization","name":"Shelf","url":"https://shlf.bid/"},"url":"https://shlf.bid/lost-books"}</script>{% endblock %}
-{% block body %}<main class=lost><h1>{{ texts.get("home_lost_link") }}</h1>
-<p>{{ texts.get("lost_most_lost_books_were_not") }}</p>
+{% block body %}<main class=lost><section class="poster {{ crate::pages::drawings::tone("lost") }}">{{ art::drawn("lost") }}<h1>{{ texts.get("home_lost_link") }}</h1>
+<p>{{ texts.get("lost_most_lost_books_were_not") }}</p></section>
 
 <h2 id=burned>{{ texts.get("lost_burned") }}</h2>
 <figure><img src={{ crate::pages::assets::ALEXANDRIA_LIBRARY_WEBP }} width=640 height=651 loading=lazy alt="{{ texts.get("lost_19th_century_engraving_of_scholars") }}"><figcaption>{{ texts.get("lost_the_library_of_alexandria_as") }}</figcaption></figure>

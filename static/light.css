@@ -38,8 +38,6 @@
   --wave-far: #fbdcc8;
   --wave: #f6c6a9;
   --wave-near: #efae8b;
-  --image: url(/assets/library_wide.avif);
-  --scrim: linear-gradient(rgb(233 223 208 / 0.5), rgb(233 223 208 / 0) 40%);
   color-scheme: light;
 }
 
@@ -50,6 +48,15 @@ h2 {
 
 .button {
   background: rgb(233 223 208 / 0.7);
+}
+
+.front {
+  --image: url(/assets/home_wide.avif);
+  --scrim: linear-gradient(
+    to right,
+    rgb(233 223 208 / 0.7) 20%,
+    rgb(233 223 208 / 0) 52%
+  );
 }
 
 .cabinet {
@@ -66,14 +73,8 @@ h2 {
 }
 
 @media (max-aspect-ratio: 5/6) {
-  :root {
-    --image: url(/assets/library_tall.avif);
-    --scrim: linear-gradient(
-      rgb(233 223 208 / 0.45),
-      rgb(233 223 208 / 0) 38%,
-      rgb(43 36 32 / 0) 74%,
-      rgb(43 36 32 / 0.6)
-    );
+  .front {
+    --image: url(/assets/home_tall.avif);
   }
 
   .cabinet {

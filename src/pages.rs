@@ -1,6 +1,7 @@
 mod assets;
 mod author;
 mod book;
+mod drawings;
 mod home;
 mod lists;
 mod markdown;
@@ -96,6 +97,7 @@ pub fn router(edits: Arc<Edits>) -> Router {
         .route("/language/{code}", get(lists::language))
         .route("/tag/{slug}", get(lists::tag_in_english))
         .route("/tag/{slug}/{code}", get(lists::tagged_books))
+        .route("/books/{list}/{code}", get(lists::chosen_books))
         .route("/isbn/{isbn}", get(lists::isbn))
         .route("/random", get(lists::random))
         .layer(middleware::from_fn(prepare));

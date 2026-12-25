@@ -1,23 +1,44 @@
 {% extends "base.html" %}
+{% import "drawn.html" as art %}
+{% macro shelf(title, name, rows) %}{% if !rows.is_empty() %}<h2 class=drawn>{{ art::drawn(name) }}<a href=/books/{{ name }}/en>{{ title }}</a></h2>{% include "shelf.html" %}{% endif %}{% endmacro %}
 {% block scripts %}<script src={{ crate::pages::assets::FILTER_JS }} defer></script>{% endblock %}
 {% block title %}{{ texts.sized(texts.get("catalogue_title")) }}{% endblock %}
 {% block description %}{{ texts.sized(texts.get("catalogue_lead")) }}{% endblock %}
 {% block head %}<meta http-equiv=Content-Security-Policy content="img-src 'self' data:"><link rel=canonical href=https://shlf.bid/><link rel=service-desc type=application/json href=/openapi.json><link rel=service-doc href=/api><meta property=og:title content="{{ texts.sized(texts.get("catalogue_title")) }}"><meta property=og:description content="{{ texts.sized(texts.get("catalogue_lead")) }}"><meta property=og:url content=https://shlf.bid/><meta property=og:type content=website>
 <script type=application/ld+json>{"@context":"https://schema.org","@type":"WebSite","name":"Shelf","potentialAction":{"@type":"SearchAction","query-input":"required name=search_term_string","target":"https://shlf.bid/search?q={search_term_string}"},"url":"https://shlf.bid/"}</script>
-<link rel=preload as=image href={{ crate::pages::assets::LIBRARY_DARK_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::LIBRARY_DARK_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (max-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::LIBRARY_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::LIBRARY_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (max-aspect-ratio: 5/6)">{% endblock %}
-{% block hero %}<div class=hero>{% endblock %}
+<link rel=preload as=image href={{ crate::pages::assets::HOME_DARK_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::HOME_DARK_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: dark) and (max-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::HOME_WIDE_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (min-aspect-ratio: 5/6)"><link rel=preload as=image href={{ crate::pages::assets::HOME_TALL_AVIF }} fetchpriority=high media="(prefers-color-scheme: light) and (max-aspect-ratio: 5/6)">{% endblock %}
+{% block hero %}<div class="hero front">{% endblock %}
 {% block search %}{% endblock %}
 {% block download %}<a class=button href=https://dl.shlf.bid/latest/shelf.apk>{{ texts.get("home_download") }}</a>{% endblock %}
 {% block body %}<div class=copy><h1>{{ texts.get("home_find") }}</h1>
 <p class=lede>{{ texts.sized(texts.get("catalogue_lead")) }}</p>
-<div class=actions><a class="button go" href=#subjects>{{ texts.get("browse_subjects") }}</a><a class=button href=/random>{{ texts.get("random_book") }}</a></div>
-<form action=/search role=search><input name=q type=search placeholder="{{ texts.get("search_hint") }}" aria-label="{{ texts.get("search_catalogue") }}" data-author="{{ texts.get("author") }}" autocomplete=off><button>{{ texts.get("search") }}</button></form></div>
-{% if !popular.is_empty() %}<section class=picks><h2>{{ texts.get("home_popular") }}</h2>{% let rows = popular %}{% include "shelf.html" %}</section>{% endif %}</div>
-<main class=home>{% for shelf in shelves %}<h2{% if loop.first %} id=books{% endif %}>{% if shelf.link.is_empty() %}{{ shelf.name }}{% else %}<a href={{ shelf.link }}>{{ shelf.name }}</a>{% endif %}</h2>{% let rows = shelf.rows %}{% include "shelf.html" %}{% endfor %}
-<h2 id=subjects>{{ texts.get("browse_subjects") }}</h2><div class=subjects>{% for (tag, count) in subjects %}<a href=/tag/{{ tag.slug }}/en><b>{{ tag.label }}</b> <small>{{ count }}</small></a>{% endfor %}</div>
+<form action=/search role=search><input name=q type=search placeholder="{{ texts.get("search_hint") }}" aria-label="{{ texts.get("search_catalogue") }}" data-author="{{ texts.get("author") }}" autocomplete=off><button>{{ texts.get("search") }}</button></form>
+<div class=actions><a class=button href=#subjects>{{ texts.get("browse_subjects") }}</a><a class=button href=/random>{{ texts.get("random_book") }}</a></div></div></div>
+<main class=home>
+{% if !popular.is_empty() %}<h2 id=books><a href=/language/en>{{ texts.get("home_popular") }}</a></h2>{% let rows = popular %}{% include "shelf.html" %}{% endif %}
+<h2 id=subjects>{{ texts.get("browse_subjects") }}</h2>
+<div class=pictures>
+{%- for subject in pictures %}
+<a href=/tag/{{ subject.slug }}/en><b>{{ subject.label }}</b> <small>{{ subject.count }}</small>{{ art::drawn(subject.slug) }}</a>
+{%- endfor %}
+</div>
+<details><summary>{{ texts.get("all_subjects") }}</summary>
+<div class=subjects data-filter="{{ texts.get("filter_subjects") }}">{% for (tag, count) in subjects %}<a href=/tag/{{ tag.slug }}/en><b>{{ tag.label }}</b> <small>{{ count }}</small></a>{% endfor %}</div>
+</details>
+{% for pair in genres.chunks(2) %}
+<div class=genres>
+{%- for genre in pair %}
+<section class="poster {{ crate::pages::drawings::tone(genre.slug) }}">{{ art::drawn(genre.slug) }}<h2><a href=/tag/{{ genre.slug }}/en>{{ genre.label }}</a></h2><small>{{ genre.count }}</small>{% let rows = genre.rows %}{% include "shelf.html" %}</section>
+{%- endfor %}
+</div>
+{% if loop.index == 1 %}{{ shelf(texts.get("home_recent"), "recent", recent) }}
+{% else if loop.index == 2 %}<a class=promo href=https://app.shlf.bid/><h2>{{ texts.get("shelf_app") }}</h2><p>{{ texts.get("home_get_text") }}</p>{{ art::drawn("app") }}</a>
+{{ shelf(texts.get("home_start_series"), "series", series) }}
+{% else %}{{ shelf(texts.get("home_highest_rated"), "rated", rated) }}
+{% endif %}
+{% endfor %}
+<section class=cards><a href=/edit rel=nofollow>{{ art::drawn("edit") }}<h3>{{ texts.get("add_or_edit") }}</h3><p>{{ texts.get("home_edit_text") }}</p></a><a href=/api>{{ art::drawn("api") }}<h3>{{ texts.get("book_api") }}</h3><p>{{ texts.get("home_api_text") }}</p></a><a href=/lost-books>{{ art::drawn("lost") }}<h3>{{ texts.get("home_lost_link") }}</h3><p>{{ texts.get("home_lost_books") }}</p></a></section>
 <h2>{{ texts.get("home_browse") }}</h2><div class=languages data-filter="{{ texts.get("filter_languages") }}">{% for (language, count) in languages %}<a href=/language/{{ language.language }} lang={{ language.language }} title="{{ language.name }}"><b>{{ crate::pages::lists::native_name(&language.language) }}</b> <small>{{ count }}</small></a>{% endfor %}</div>
-<section class=cards><a href=/edit rel=nofollow><h3>{{ texts.get("add_or_edit") }}</h3><p>{{ texts.get("home_edit_text") }}</p></a><a href=/api><h3>{{ texts.get("book_api") }}</h3><p>{{ texts.get("home_api_text") }}</p></a><a id=get href=https://app.shlf.bid/><h3>{{ texts.get("shelf_app") }}</h3><p>{{ texts.get("home_get_text") }}</p></a></section>
-<p class=banner>{{ texts.get("home_lost_books") }} <a href=/lost-books>{{ texts.get("home_lost_link") }}</a></p>
 <p id=credits class=muted>Book data:
 <a href=https://openlibrary.org>Open Library</a> (CC0) ·
 <a href=https://www.wikidata.org>Wikidata</a> (CC0) ·

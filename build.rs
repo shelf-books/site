@@ -62,6 +62,9 @@ fn main() {
              plain: include_bytes!({file:?}), brotli: {brotli}, gzip: {gzip} }},"
         )
         .unwrap();
+        if name.starts_with("art_") {
+            continue;
+        }
         let constant = name.to_uppercase().replace('.', "_");
         writeln!(constants, "pub const {constant}: &str = \"/assets/{hashed}\";")
             .unwrap();

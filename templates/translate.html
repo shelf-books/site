@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% import "drawn.html" as art %}
 {% block title %}{{ texts.get("translate_page_translate_shelf") }}{% endblock %}
 {% block description %}{{ texts.get("translate_about_help_translate_shelf_the_free") }}{% endblock %}
 {% block head %}<link rel=canonical href=https://shlf.bid/translate>{% endblock %}
 {% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><link rel=prefetch href={{ crate::pages::assets::POW_JS }}><script type=module src={{ crate::pages::assets::TRANSLATE_JS }}></script>{% endblock %}
 {% block search %}{% endblock %}
-{% block body %}<main id=translate><h1>{{ texts.get("translate_page_translate_shelf") }}</h1><p>{{ texts.get("translate_choose_your_language_and_improve") }}</p><noscript><p>{{ texts.get("translate_translating_needs_javascript") }}</p></noscript></main>{% endblock %}
+{% block body %}<main class=tool><div id=translate><section class="poster violet"><h1>{{ texts.get("translate_page_translate_shelf") }}</h1><p>{{ texts.get("translate_choose_your_language_and_improve") }}</p></section><noscript><p>{{ texts.get("translate_translating_needs_javascript") }}</p></noscript></div>{{ art::drawn("translate") }}</main>{% endblock %}

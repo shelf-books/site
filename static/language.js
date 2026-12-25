@@ -24,7 +24,7 @@ const translate = () => {
 
 /** The server moves a book or subject that has no page in the language to an existing one. */
 const linkOwnEditions = () => {
-  for (const link of document.querySelectorAll('.shelf a, .home h2 a, .subjects a')) {
+  for (const link of document.querySelectorAll('.shelf a, .home h2 a, .pictures a, .subjects a')) {
     link.href = link.href.replace(/\/en$/, `/${language}`);
   }
 };

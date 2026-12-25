@@ -84,6 +84,9 @@ async fn pages_show_the_catalogue() {
         ("/language/en", "most read first"),
         ("/language/en", "<a href=/tag/fantasy/en>"),
         ("/tag/fantasy/en", "popular English books"),
+        ("/books/recent/en", "<h1>Recent books</h1>"),
+        ("/books/series/en", "/book/10/en"),
+        ("/books/rated/de", "<h1>Am besten bewertet</h1>"),
         ("/book/10/en", "<a href=/tag/fantasy/en>"),
         ("/search?q=harry+potter", "Harry Potter"),
         ("/", "Find any book"),
@@ -166,6 +169,8 @@ async fn missing_pages_are_not_on_the_shelf() {
         "/tag/xx",
         "/tag/xx/en",
         "/tag/fantasy/xx",
+        "/books/rated/xx",
+        "/books/x/en",
         "/x",
     ] {
         let (status, _, page) = get(address).await;

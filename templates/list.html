@@ -1,7 +1,11 @@
 {% extends "base.html" %}
+{% import "drawn.html" as art %}
 {% block scripts %}<script src={{ crate::pages::assets::FILTER_JS }} defer></script>{% endblock %}
 {% block language %}{% endblock %}
 {% block title %}{{ name }}: {{ texts.get("popular_in_language") }} – Shelf{% endblock %}
 {% block description %}{{ name }}: {{ note }}.{% endblock %}
 {% block head %}<link rel=canonical href="https://shlf.bid{{ link }}">{% endblock %}
-{% block body %}<main><h1>{{ name }}</h1><p class=muted>{{ note }}</p>{% if !tags.is_empty() %}<p class=tags>{% for tag in tags %}<a href={{ tag.link }}>{{ tag.text }}</a>{% endfor %}</p>{% endif %}<ol class=ranked data-filter="{{ texts.get("filter_page") }}" style="counter-reset:rank {{ start }}">{% include "rows.html" %}</ol>{% include "pager.html" %}</main>{% endblock %}
+{% block body %}<main><section class="poster {{ crate::pages::drawings::tone(drawing) }}">{{ art::drawn(drawing) }}<h1>{{ name }}</h1><p>{{ note }}</p></section>
+{% if !tags.is_empty() %}<div class=pictures>{% for (slug, tag) in tags.iter().take(8) %}<a href={{ tag.link }}><b>{{ tag.text }}</b>{{ art::drawn(slug) }}</a>{% endfor %}</div>
+<details><summary>{{ texts.get("all_subjects") }}</summary><p class=tags>{% for (_, tag) in tags.iter().skip(8) %}<a href={{ tag.link }}>{{ tag.text }}</a>{% endfor %}</p></details>{% endif %}
+<ol class="ranked books" data-filter="{{ texts.get("filter_page") }}" style="counter-reset:rank {{ start }}">{% include "rows.html" %}</ol>{% include "pager.html" %}</main>{% endblock %}

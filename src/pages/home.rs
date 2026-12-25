@@ -9,12 +9,15 @@ const LANGUAGE: &str = "en";
 const BOOKS_PER_SHELF: usize = 12;
 const FETCHED: u32 = 100;
 const SECONDS_PER_YEAR: u64 = 31_556_952;
-const SUBJECTS: [&str; 6] =
+const GENRES: [&str; 6] =
     ["classics", "fantasy", "mystery", "romance", "science-fiction", "childrens"];
+const PICTURED: [&str; 8] =
+    ["fiction", "history", "biography", "science", "art", "nature", "cooking", "travel"];
 
-struct Shelf {
-    name: String,
-    link: String,
+struct Subject {
+    slug: &'static str,
+    label: String,
+    count: String,
     rows: Vec<Row>,
 }
 
@@ -23,7 +26,11 @@ struct Shelf {
 struct Home {
     texts: Texts,
     popular: Vec<Row>,
-    shelves: Vec<Shelf>,
+    recent: Vec<Row>,
+    series: Vec<Row>,
+    rated: Vec<Row>,
+    genres: Vec<Subject>,
+    pictures: Vec<Subject>,
     subjects: Vec<(CatalogueTag, String)>,
     languages: Vec<(LanguageView, String)>,
 }
@@ -57,15 +64,21 @@ impl Shelves<'_> {
 
     fn first_volumes(&mut self) -> Vec<Row> {
         let (snapshot, texts) = (self.snapshot, self.texts);
-        let options =
-            Options { language: Some(LANGUAGE), cover: Some(true), ..Options::default() };
-        let Ok(filter) = snapshot.filter(&options) else { return Vec::new() };
-        let first = snapshot.browse(&filter).filter(|&number| {
-            let edition = snapshot.books.edition(number);
-            edition.series().is_some() && edition.position == 1
-        });
-        self.fill(first.map(|number| row(snapshot, number, texts)))
+        let first = first_volumes(snapshot, LANGUAGE, FETCHED as usize);
+        self.fill(first.into_iter().map(|number| row(snapshot, number, texts)))
     }
+}
+
+/// The first books of series, most read first.
+pub fn first_volumes(snapshot: &Snapshot, code: &str, count: usize) -> Vec<u32> {
+    let options =
+        Options { language: Some(code), cover: Some(true), ..Options::default() };
+    let Ok(filter) = snapshot.filter(&options) else { return Vec::new() };
+    let first = snapshot.browse(&filter).filter(|&number| {
+        let edition = snapshot.books.edition(number);
+        edition.series().is_some() && edition.position == 1
+    });
+    first.take(count).collect()
 }
 
 pub async fn home() -> Response {
@@ -77,29 +90,25 @@ pub async fn home() -> Response {
     let popular = filled.books(Options::default());
 
     let last_year = Some(current_year() - 1);
-    let mut shelves = vec![
-        named(
-            texts.get("home_recent"),
-            filled.books(Options { year_from: last_year, ..Options::default() }),
-        ),
-        named(texts.get("home_start_series"), filled.first_volumes()),
-        named(
-            texts.get("home_highest_rated"),
-            filled.books(Options { sort: Some(Sort::Rating), ..Options::default() }),
-        ),
-    ];
-    let english = Options { language: Some(LANGUAGE), ..Options::default() };
-    let tags = snapshot.tags(english).unwrap_or_default();
-    for slug in SUBJECTS {
-        let Some(tag) = tags.iter().find(|tag| tag.slug == slug) else { continue };
-        shelves.push(Shelf {
-            name: tag.label.clone(),
-            link: tag_link(slug, LANGUAGE),
-            rows: filled.books(Options { tag: Some(slug), ..Options::default() }),
-        });
-    }
-    shelves.retain(|shelf| !shelf.rows.is_empty());
+    let recent = filled.books(Options { year_from: last_year, ..Options::default() });
+    let series = filled.first_volumes();
+    let rated = filled.books(Options { sort: Some(Sort::Rating), ..Options::default() });
 
+    let english = Options { language: Some(LANGUAGE), ..Options::default() };
+    let mut tags = snapshot.tags(english).unwrap_or_default();
+    let subject = |slug| {
+        let tag = tags.iter().find(|tag| tag.slug == slug)?;
+        let count = texts.rounded(tag.work_count as usize);
+        Some(Subject { slug, label: tag.label.clone(), count, rows: Vec::new() })
+    };
+    let pictures = PICTURED.into_iter().filter_map(subject).collect();
+    let genres = GENRES.into_iter().filter_map(subject).map(|genre| {
+        let tag = Some(genre.slug);
+        Subject { rows: filled.books(Options { tag, ..Options::default() }), ..genre }
+    });
+    let genres = genres.collect();
+
+    tags.sort_by(|left, right| left.label.cmp(&right.label));
     let subjects = tags.into_iter().map(|tag| {
         let count = texts.rounded(tag.work_count as usize);
         (tag, count)
@@ -111,17 +120,17 @@ pub async fn home() -> Response {
     cached(render(Home {
         texts,
         popular,
-        shelves,
+        recent,
+        series,
+        rated,
+        genres,
+        pictures,
         subjects: subjects.collect(),
         languages: languages.collect(),
     }))
 }
 
-fn named(name: &str, rows: Vec<Row>) -> Shelf {
-    Shelf { name: name.to_string(), link: String::new(), rows }
-}
-
-fn current_year() -> u32 {
+pub fn current_year() -> u32 {
     let passed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     1970 + (passed.as_secs() / SECONDS_PER_YEAR) as u32
 }
