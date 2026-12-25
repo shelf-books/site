@@ -7,9 +7,15 @@ use unic_langid::LanguageIdentifier;
 include!(concat!(env!("OUT_DIR"), "/texts.rs"));
 
 const ENGLISH: &str = "en";
+const COUNTRY_AND_STATE: &str = "Georgia";
+/// Its towns are named like countries: Lebanon, Mexico, Cuba.
+const UNITED_STATES: [&str; 3] = ["United States", "United States of America", "USA"];
 
 static LANGUAGES: LazyLock<BTreeMap<&str, Language>> = LazyLock::new(|| {
-    FILES.iter().map(|&(code, file)| (code, Language::new(code, file))).collect()
+    let languages = FILES.iter();
+    languages
+        .map(|&(code, texts, names)| (code, Language::new(code, texts, names)))
+        .collect()
 });
 
 type Entries = BTreeMap<String, String>;
@@ -17,16 +23,18 @@ type Entries = BTreeMap<String, String>;
 struct Language {
     code: &'static str,
     entries: Entries,
+    names: Entries,
     plurals: PluralRules,
 }
 
 impl Language {
-    fn new(code: &'static str, file: &str) -> Language {
+    fn new(code: &'static str, texts: &str, names: &str) -> Language {
         let language: LanguageIdentifier = code.parse().expect("codes are valid");
         let plurals = PluralRules::create(language, PluralRuleType::CARDINAL);
         Language {
             code,
-            entries: serde_json::from_str(file).expect("texts are strings"),
+            entries: serde_json::from_str(texts).expect("texts are strings"),
+            names: serde_json::from_str(names).expect("names are strings"),
             plurals: plurals.expect("languages have plural rules"),
         }
     }
@@ -114,6 +122,35 @@ impl Texts {
 
     pub fn language(&self, code: &str) -> &'static str {
         self.find(&format!("language_{code}")).unwrap_or("Other")
+    }
+
+    /// The name of an occupation, country, language or form, as it is if unknown.
+    pub fn name<'a>(&self, name: &'a str) -> &'a str {
+        self.0.names.get(name).map_or(name, String::as_str)
+    }
+
+    pub fn capitalized(&self, name: &str) -> String {
+        let mut letters = self.name(name).chars();
+        let first = letters.next().into_iter().flat_map(char::to_uppercase);
+        first.chain(letters).collect()
+    }
+
+    pub fn place(&self, place: &str) -> String {
+        if place.ends_with(COUNTRY_AND_STATE) {
+            return place.to_string();
+        }
+        let translated = |part| {
+            let name = str::strip_prefix(part, "The ").unwrap_or(part);
+            Some(self.name(name)).filter(|found| *found != name).unwrap_or(part)
+        };
+        match place.rsplit_once(", ") {
+            Some((town, country))
+                if UNITED_STATES.iter().any(|end| country.ends_with(end)) =>
+            {
+                format!("{town}, {}", translated(country))
+            }
+            _ => place.split(", ").map(translated).collect::<Vec<_>>().join(", "),
+        }
     }
 
     pub fn date(&self, day: &str, month: usize, year: &str) -> String {
@@ -249,6 +286,28 @@ mod tests {
         let rounded = |count| Texts::of("de").rounded(count);
         assert_eq!([0, 999, 4699].map(rounded), ["0", "999", "4.690"]);
         assert_eq!(rounded(13_819_451), "13.800.000");
+    }
+
+    #[test]
+    fn names_follow_the_language() {
+        let (german, english) = (Texts::of("de"), Texts::of("en"));
+        assert_eq!(german.name("political scientist"), "Politikwissenschaftler");
+        assert_eq!(german.name("Hogwarts"), "Hogwarts");
+        assert_eq!(Texts::of("es").capitalized("poet"), "Poeta");
+        assert_eq!([german.name("en"), english.name("en")], ["Englisch", "English"]);
+        assert_eq!(english.capitalized("writer"), "Writer");
+    }
+
+    #[test]
+    fn places_follow_the_language() {
+        let place = |place| Texts::of("de").place(place);
+        assert_eq!(place("Yate, The United Kingdom"), "Yate, Vereinigtes Königreich");
+        assert_eq!(place("Rome, Italy"), "Rom, Italien");
+        assert_eq!(place("Lebanon, Ohio, USA"), "Lebanon, Ohio, Vereinigte Staaten");
+        assert_eq!(place("Atlanta, Georgia"), "Atlanta, Georgia");
+        assert_eq!(place("The Hague, Netherlands"), "The Hague, Niederlande");
+        let english = Texts::of("en").place("Boston, The United States");
+        assert_eq!(english, "Boston, The United States");
     }
 
     #[test]

@@ -361,6 +361,17 @@ fn year(year: impl Into<i64>) -> String {
     }
 }
 
+/// Without links, each text once.
+fn plain(texts: Vec<String>) -> Vec<Item> {
+    let mut found: Vec<Item> = Vec::new();
+    for text in texts.into_iter().filter(|text| !text.is_empty()) {
+        if !found.iter().any(|known| known.text == text) {
+            found.push(Item { text, link: String::new() });
+        }
+    }
+    found
+}
+
 fn joined(texts: &[&str]) -> String {
     let texts = texts.iter().copied().filter(|text| !text.is_empty());
     texts.collect::<Vec<_>>().join(" · ")

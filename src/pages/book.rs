@@ -358,23 +358,23 @@ fn stores(offers: &[Offer]) -> Vec<Item> {
 }
 
 fn details(work: &WorkView, texts: Texts) -> Vec<Detail> {
-    let all = |label: &str, found: Vec<String>| {
-        let items = found.into_iter().filter(|text| !text.is_empty());
-        Detail {
-            label: texts.get(&format!("detail_{label}")),
-            items: items.map(|text| Item { text, link: String::new() }).collect(),
-        }
+    let all = |label: &str, found: Vec<String>| Detail {
+        label: texts.get(&format!("detail_{label}")),
+        items: plain(found),
     };
     let one = |label, text: Option<String>| all(label, text.into_iter().collect());
+    let named = |label, names: &[String]| {
+        all(label, names.iter().map(|name| texts.capitalized(name)).collect())
+    };
     let number = |label, number: Option<u32>| {
         one(label, number.map(|number| texts.number(number as usize)))
     };
     let contributors = crate::views::other_contributors(work)
-        .map(|person| format!("{} ({})", person.name, person.role));
+        .map(|person| format!("{} ({})", person.name, texts.name(&person.role)));
     let adaptations = work.adaptations.iter().map(|adaptation| {
         let year = adaptation.year.map(|year| year.to_string()).unwrap_or_default();
-        let medium = adaptation.medium.clone().unwrap_or_default();
-        let detail = joined(&[&medium, &year]);
+        let medium = adaptation.medium.as_deref().map(|name| texts.name(name));
+        let detail = joined(&[medium.unwrap_or_default(), &year]);
         if detail.is_empty() {
             adaptation.title.clone()
         } else {
@@ -382,10 +382,13 @@ fn details(work: &WorkView, texts: Texts) -> Vec<Detail> {
         }
     });
     let awards = work.awards.iter().map(|award| {
-        let result = award.result.clone().unwrap_or_default();
+        let result = award.result.as_deref().map(|name| texts.name(name));
         let year = award.year.map(|year| year.to_string()).unwrap_or_default();
-        joined(&[&award.name, &result, &year])
+        joined(&[&award.name, result.unwrap_or_default(), &year])
     });
+    let form = work.form.as_deref().and_then(|form| form.split(" [").next());
+    let form = form.map(str::to_string);
+    let settings = work.settings.iter().map(|place| texts.place(place));
     let related = work.related.iter().map(|related| related.title.clone());
     let found = [
         one(
@@ -395,16 +398,16 @@ fn details(work: &WorkView, texts: Texts) -> Vec<Detail> {
         all("translated_by", work.translators.clone()),
         all("contributors", contributors.collect()),
         one("first_published", work.first_published.map(|year| year.to_string())),
-        one("form", work.form.clone()),
-        one("audience", work.audience.clone()),
+        named("form", form.as_slice()),
+        named("audience", work.audience.as_slice()),
         number("pages", work.pages),
         number("words", work.words),
-        one("narration", work.narration.clone()),
-        one("pace", work.pace.clone()),
-        all("setting", work.settings.clone()),
-        all("period", work.periods.clone()),
+        named("narration", work.narration.as_slice()),
+        named("pace", work.pace.as_slice()),
+        all("setting", settings.collect()),
+        named("period", &work.periods),
         all("characters", work.characters.clone()),
-        all("content_notes", work.content_notes.clone()),
+        named("content_notes", &work.content_notes),
         all("awards", awards.collect()),
         all("adaptations", adaptations.collect()),
         all("related_books", related.collect()),

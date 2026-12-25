@@ -23,6 +23,7 @@ const MONTHS: [&str; 12] = [
     "December",
 ];
 const RUSSIAN_LABELS: &str = "fantlab";
+const UNKNOWN: [&str; 2] = ["unknown value", "no value"];
 
 const WORK_FIELDS: [(&str, &str); 15] = [
     ("first_published", "first_published"),
@@ -114,7 +115,8 @@ impl About {
                 let (_, field) = fields.iter().find(|(name, _)| *name == fact.field)?;
                 let is_russian = row.site == RUSSIAN_LABELS && LABELLED.contains(field);
                 let value = fact.value.trim();
-                let is_kept = !is_russian && !value.is_empty() && value.len() <= MAX_TEXT;
+                let is_known = !value.is_empty() && !UNKNOWN.contains(&value);
+                let is_kept = !is_russian && is_known && value.len() <= MAX_TEXT;
                 is_kept.then(|| read(field, value, &fact.detail, fact.sites))
             });
             let found =

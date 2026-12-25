@@ -4,6 +4,7 @@ use crate::{
     edits::{AUTHOR, tag},
     views::{AuthorView, Options},
 };
+use std::collections::HashSet;
 
 const SERIES_WORKS: usize = 100;
 
@@ -129,7 +130,7 @@ fn author(snapshot: &Snapshot, number: u32, code: Option<&str>, page: usize) -> 
         is_translated: view.translated,
         details: details(snapshot, &view, texts),
         links: record_links(&view.records, &view.links),
-        awards: awards(&view),
+        awards: awards(&view, texts),
         series,
         alternates: alternates.collect(),
         link: pager.link,
@@ -161,7 +162,8 @@ fn series(snapshot: &Snapshot, works: &[u32], language: u8, texts: Texts) -> Vec
 fn details(snapshot: &Snapshot, view: &AuthorView, texts: Texts) -> Vec<Detail> {
     let life = |date: &Option<String>, place: &Option<String>| {
         let date = date.as_deref().map(|date| date_text(date, texts)).unwrap_or_default();
-        let parts = [date.as_str(), place.as_deref().unwrap_or_default()];
+        let place = place.as_deref().map(|place| texts.place(place)).unwrap_or_default();
+        let parts = [date, place];
         vec![
             parts
                 .into_iter()
@@ -170,22 +172,28 @@ fn details(snapshot: &Snapshot, view: &AuthorView, texts: Texts) -> Vec<Detail> 
                 .join(", "),
         ]
     };
+    let named = |names: &[String]| -> Vec<String> {
+        names.iter().map(|name| texts.capitalized(name)).collect()
+    };
     let found = [
         ("detail_born", life(&view.birth_date, &view.birthplace)),
         ("detail_died", life(&view.death_date, &view.deathplace)),
         ("detail_legal_name", view.legal_name.clone().into_iter().collect()),
-        ("detail_nationality", view.nationality.clone()),
-        ("detail_writes_in", view.writing_languages.clone()),
-        ("detail_movement", view.movements.clone()),
-        ("detail_occupations", view.occupations.clone()),
+        ("detail_nationality", named(&view.nationality)),
+        ("detail_writes_in", named(&view.writing_languages)),
+        ("detail_movement", named(&view.movements)),
+        ("detail_occupations", named(&view.occupations)),
         ("detail_education", view.education.clone()),
     ];
-    let found = found.into_iter().map(|(label, found)| {
-        let found = found.into_iter().filter(|text| !text.is_empty());
-        let items = found.map(|text| Item { text, link: String::new() });
-        Detail { label: texts.get(label), items: items.collect() }
+    let found = found
+        .into_iter()
+        .map(|(label, found)| Detail { label: texts.get(label), items: plain(found) });
+    let mut spellings = HashSet::new();
+    let influences = view.influences.iter().filter(|name| {
+        let letters = name.chars().filter(|letter| letter.is_alphabetic());
+        spellings.insert(letters.collect::<String>().to_lowercase())
     });
-    let influences = view.influences.iter().map(|name| Item {
+    let influences = influences.map(|name| Item {
         text: name.clone(),
         link: author_link(snapshot, name).unwrap_or_default(),
     });
@@ -201,7 +209,7 @@ fn author_link(snapshot: &Snapshot, name: &str) -> Option<String> {
     Some(format!("/author/{}/{code}", snapshot.author_number(index)))
 }
 
-fn awards(view: &AuthorView) -> Vec<String> {
+fn awards(view: &AuthorView, texts: Texts) -> Vec<String> {
     type Results<'a> = Vec<(&'a str, Option<i32>)>;
     let mut groups: Vec<(&str, Results)> = Vec::new();
     for award in view.awards.iter().filter(|award| !award.name.contains(": ")) {
@@ -218,7 +226,7 @@ fn awards(view: &AuthorView) -> Vec<String> {
             let years =
                 same.iter().filter_map(|(_, year)| year.map(|year| year.to_string()));
             let years = years.collect::<Vec<_>>().join(", ");
-            format!("{} {years}", same[0].0).trim().to_string()
+            format!("{} {years}", texts.name(same[0].0)).trim().to_string()
         });
         format!("{name} — {}", summaries.collect::<Vec<_>>().join("; "))
     });

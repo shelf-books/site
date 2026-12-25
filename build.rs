@@ -8,8 +8,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const PAGES: [&str; 11] = [
+const PAGES: [&str; 12] = [
     "Cargo.toml",
+    "names",
     "src/about.rs",
     "src/openapi.json",
     "src/pages",
@@ -77,11 +78,12 @@ fn write_texts() {
     let files = fs::read_dir("texts").unwrap().map(|entry| entry.unwrap().path());
     let files = files.map(|path| {
         let code = path.file_stem().unwrap().to_str().unwrap();
-        let path = path.canonicalize().unwrap();
-        format!("    ({code:?}, include_str!({path:?})),\n")
+        let names = Path::new("names").join(path.file_name().unwrap());
+        let [texts, names] = [&path, &names].map(|path| path.canonicalize().unwrap());
+        format!("    ({code:?}, include_str!({texts:?}), include_str!({names:?})),\n")
     });
     let files: String = files.collect();
-    let code = format!("static FILES: &[(&str, &str)] = &[\n{files}];\n");
+    let code = format!("static FILES: &[(&str, &str, &str)] = &[\n{files}];\n");
     fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("texts.rs"), code).unwrap();
 }
 
