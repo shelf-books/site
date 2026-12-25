@@ -293,6 +293,7 @@ mod tests {
         let (german, english) = (Texts::of("de"), Texts::of("en"));
         assert_eq!(german.name("political scientist"), "Politikwissenschaftler");
         assert_eq!(german.name("Hogwarts"), "Hogwarts");
+        assert_eq!(german.name("listed"), "auf der Liste");
         assert_eq!(Texts::of("es").capitalized("poet"), "Poeta");
         assert_eq!([german.name("en"), english.name("en")], ["Englisch", "English"]);
         assert_eq!(english.capitalized("writer"), "Writer");
