@@ -152,6 +152,7 @@ footer a {
 form {
   position: relative;
   flex: 1;
+  min-width: 0;
   max-width: 520px;
   border: var(--stroke) solid color-mix(in srgb, var(--text) 80%, transparent);
   border-radius: var(--radius);
@@ -933,6 +934,13 @@ main > .about h1 {
   margin-top: 1rem;
 }
 
+.about .actions .button {
+  min-height: 48px;
+  padding: 8px 20px;
+  font-size: 15px;
+  white-space: normal;
+}
+
 .shops {
   position: relative;
 }
@@ -959,20 +967,34 @@ main > .about h1 {
 }
 
 .story {
-  display: grid;
-  grid-template-columns: minmax(0, 65ch) minmax(0, 24rem);
-  gap: 1rem clamp(24px, 5vw, 80px);
-  justify-content: space-between;
   min-height: 5rem;
 }
 
 .about:has(> img) + .story {
-  padding-inline-start: calc(clamp(9rem, 17vw, 15rem) + clamp(40px, 5.2vw, 80px));
+  --indent: calc(clamp(9rem, 17vw, 15rem) + clamp(40px, 5.2vw, 80px));
 }
 
-.story > :first-child {
+.story > div {
+  display: flow-root;
+  margin-inline-start: var(--indent);
+  max-width: 65ch;
   font-size: 1.08rem;
   line-height: 1.7;
+}
+
+.story:has(> div) > aside {
+  float: inline-end;
+  width: min(24rem, 30vw);
+  margin-inline-start: clamp(24px, 5vw, 80px);
+  margin-bottom: 1rem;
+}
+
+.story > aside:only-child {
+  margin-inline-start: var(--indent);
+}
+
+.below {
+  clear: both;
 }
 
 .story aside {
@@ -1001,7 +1023,14 @@ main > .about h1 {
 
 @media (max-width: 1100px) {
   .story {
-    grid-template-columns: minmax(0, 1fr);
+    display: grid;
+  }
+
+  .story:has(> div) > aside {
+    order: 1;
+    float: none;
+    width: auto;
+    margin: 0;
   }
 }
 
@@ -1040,7 +1069,7 @@ main > .about h1 {
   }
 
   .about:has(> img) + .story {
-    padding: 0;
+    --indent: 0;
   }
 
   .pictures {
