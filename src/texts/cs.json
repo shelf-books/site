@@ -66,7 +66,7 @@
   "api_official_clients": "Oficiální klienti",
   "api_one_call_per_endpoint_typed": "Jedno volání na koncový bod, typované výsledky, automatické opakování a málo nebo žádné závislosti. Všichni jsou v jednom repozitáři:",
   "api_open_an_issue": "Založit hlášení",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Knihovna Kongresu a národní knihovny, spojené do jednoho katalogu, který se aktualizuje každý měsíc. Tentýž katalog funguje offline v aplikaci Shelf. Při dalším použití uveďte zdroje: CiNii, NDL, BAnQ, BnF, NLK, NCL a KB žádají o uvedení.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Knihovna Kongresu a národní knihovny, spojené do jednoho katalogu, který se aktualizuje každý měsíc. Tentýž katalog funguje offline v aplikaci Shelf. Při dalším použití uveďte zdroje.",
   "api_openapi_spec": "Specifikace OpenAPI",
   "api_page_free_book_api_search_6": "Bezplatné knižní API: %b knih, autoři a série – Shelf",
   "api_page_of_the_author": "Stránka autora",

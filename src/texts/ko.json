@@ -64,7 +64,7 @@
   "api_official_clients": "공식 클라이언트",
   "api_one_call_per_endpoint_typed": "엔드포인트마다 호출 하나, 타입이 있는 결과, 자동 재시도, 의존성은 적거나 없음. 모두 한 저장소에 있습니다:",
   "api_open_an_issue": "이슈 열기",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, 미국 의회도서관, 여러 국립도서관을 매달 갱신되는 하나의 카탈로그로 합쳤습니다. 같은 카탈로그가 Shelf 앱에서 오프라인으로도 작동합니다. 다시 쓸 때는 출처를 밝혀 주세요. CiNii, NDL, BAnQ, BnF, NLK, NCL, KB는 출처 표시를 요청합니다.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, 미국 의회도서관, 여러 국립도서관을 매달 갱신되는 하나의 카탈로그로 합쳤습니다. 같은 카탈로그가 Shelf 앱에서 오프라인으로도 작동합니다. 다시 쓸 때는 출처를 밝혀 주세요.",
   "api_openapi_spec": "OpenAPI 명세",
   "api_page_free_book_api_search_6": "무료 도서 API: 책 %b 권, 저자, 시리즈 검색 – Shelf",
   "api_page_of_the_author": "저자 페이지",

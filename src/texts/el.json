@@ -65,7 +65,7 @@
   "api_official_clients": "Επίσημοι πελάτες",
   "api_one_call_per_endpoint_typed": "Μία κλήση ανά σημείο πρόσβασης, αποτελέσματα με τύπους, αυτόματες επαναλήψεις και λίγες ή καθόλου εξαρτήσεις. Όλοι βρίσκονται σε ένα αποθετήριο:",
   "api_open_an_issue": "Άνοιγμα αιτήματος",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, η Βιβλιοθήκη του Κογκρέσου και εθνικές βιβλιοθήκες, ενωμένα σε έναν κατάλογο που ενημερώνεται κάθε μήνα. Ο ίδιος κατάλογος λειτουργεί εκτός σύνδεσης στην εφαρμογή Shelf. Όταν τον χρησιμοποιείτε, αναφέρετε τις πηγές: CiNii, NDL, BAnQ, BnF, NLK, NCL και KB ζητούν αναφορά.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, η Βιβλιοθήκη του Κογκρέσου και εθνικές βιβλιοθήκες, ενωμένα σε έναν κατάλογο που ενημερώνεται κάθε μήνα. Ο ίδιος κατάλογος λειτουργεί εκτός σύνδεσης στην εφαρμογή Shelf. Όταν τον χρησιμοποιείτε, αναφέρετε τις πηγές.",
   "api_openapi_spec": "Προδιαγραφή OpenAPI",
   "api_page_free_book_api_search_6": "Δωρεάν API βιβλίων: %b βιβλία, συγγραφείς και σειρές – Shelf",
   "api_page_of_the_author": "Σελίδα του συγγραφέα",

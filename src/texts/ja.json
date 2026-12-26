@@ -64,7 +64,7 @@
   "api_official_clients": "公式クライアント",
   "api_one_call_per_endpoint_typed": "エンドポイントごとに1つの呼び出し、型つきの結果、自動の再試行、依存はわずかまたはなし。すべて1つのリポジトリにあります：",
   "api_open_an_issue": "イシューを開く",
-  "api_open_library_wikidata_project_gutenberg": "Open Library、Wikidata、Project Gutenberg、米国議会図書館、各国の国立図書館を、毎月更新される1つのカタログにまとめています。同じカタログがShelfアプリでオフラインでも動きます。再利用するときは出典を示してください。CiNii、NDL、BAnQ、BnF、NLK、NCL、KBは出典の表示を求めています。",
+  "api_open_library_wikidata_project_gutenberg": "Open Library、Wikidata、Project Gutenberg、米国議会図書館、各国の国立図書館を、毎月更新される1つのカタログにまとめています。同じカタログがShelfアプリでオフラインでも動きます。再利用するときは出典を示してください。",
   "api_openapi_spec": "OpenAPI仕様",
   "api_page_free_book_api_search_6": "無料の本API：%b冊の本、著者、シリーズを検索 – Shelf",
   "api_page_of_the_author": "著者のページ",

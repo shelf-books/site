@@ -65,7 +65,7 @@
   "api_official_clients": "Clients oficials",
   "api_one_call_per_endpoint_typed": "Una crida per punt d'accés, resultats tipats, reintents automàtics i poques dependències o cap. Tots són en un sol repositori:",
   "api_open_an_issue": "Obre una incidència",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, la Biblioteca del Congrés i biblioteques nacionals, units en un catàleg que s'actualitza cada mes. El mateix catàleg funciona sense connexió a l'aplicació Shelf. Si el reutilitzes, cita les fonts: CiNii, NDL, BAnQ, BnF, NLK, NCL i KB demanen atribució.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, la Biblioteca del Congrés i biblioteques nacionals, units en un catàleg que s'actualitza cada mes. El mateix catàleg funciona sense connexió a l'aplicació Shelf. Si el reutilitzes, cita les fonts.",
   "api_openapi_spec": "Especificació OpenAPI",
   "api_page_free_book_api_search_6": "API de llibres gratuïta: %b llibres, autors i sèries – Shelf",
   "api_page_of_the_author": "Pàgina de l'autor",

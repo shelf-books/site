@@ -66,7 +66,7 @@
   "api_official_clients": "לקוחות רשמיים",
   "api_one_call_per_endpoint_typed": "קריאה אחת לכל נקודת קצה, תוצאות עם טיפוסים, ניסיונות חוזרים אוטומטיים ומעט תלויות או בכלל לא. כולם נמצאים במאגר אחד:",
   "api_open_an_issue": "פתיחת פנייה",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, ‏Wikidata, ‏Project Gutenberg, ספריית הקונגרס וספריות לאומיות, מאוחדים בקטלוג אחד שמתעדכן כל חודש. אותו קטלוג פועל בלי רשת באפליקציית Shelf. בשימוש חוזר ציינו את המקורות: CiNii, ‏NDL, ‏BAnQ, ‏BnF, ‏NLK, ‏NCL ו-KB מבקשים ייחוס.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, ‏Wikidata, ‏Project Gutenberg, ספריית הקונגרס וספריות לאומיות, מאוחדים בקטלוג אחד שמתעדכן כל חודש. אותו קטלוג פועל בלי רשת באפליקציית Shelf. בשימוש חוזר ציינו את המקורות.",
   "api_openapi_spec": "מפרט OpenAPI",
   "api_page_free_book_api_search_6": "API ספרים חינמי: %b ספרים, סופרים וסדרות – Shelf",
   "api_page_of_the_author": "עמוד הסופר",

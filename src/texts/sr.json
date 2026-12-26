@@ -66,7 +66,7 @@
   "api_official_clients": "Званични клијенти",
   "api_one_call_per_endpoint_typed": "Један позив по приступној тачки, типизирани резултати, аутоматски поновни покушаји и мало зависности или ниједна. Сви су у једном репозиторијуму:",
   "api_open_an_issue": "Отвори пријаву",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Конгресна библиотека и националне библиотеке, спојени у један каталог који се ажурира сваког месеца. Исти каталог ради без мреже у апликацији Shelf. Када га користите, наведите изворе: CiNii, NDL, BAnQ, BnF, NLK, NCL и KB траже навођење.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Конгресна библиотека и националне библиотеке, спојени у један каталог који се ажурира сваког месеца. Исти каталог ради без мреже у апликацији Shelf. Када га користите, наведите изворе.",
   "api_openapi_spec": "Спецификација OpenAPI",
   "api_page_free_book_api_search_6": "Бесплатан API за књиге: %b књига, аутори и серијали – Shelf",
   "api_page_of_the_author": "Страница аутора",

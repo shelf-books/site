@@ -65,7 +65,7 @@
   "api_official_clients": "అధికారిక క్లయింట్‌లు",
   "api_one_call_per_endpoint_typed": "ప్రతి ఎండ్‌పాయింట్‌కు ఒక కాల్, టైప్ చేసిన ఫలితాలు, స్వయంచాలక పునఃప్రయత్నాలు, కొద్ది లేదా సున్నా డిపెండెన్సీలు. అన్నీ ఒకే రిపాజిటరీలో ఉన్నాయి:",
   "api_open_an_issue": "ఇష్యూ తెరవండి",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, లైబ్రరీ ఆఫ్ కాంగ్రెస్, జాతీయ గ్రంథాలయాలు కలిసి ప్రతి నెలా నవీకరించే ఒకే కేటలాగ్. అదే కేటలాగ్ Shelf యాప్‌లో ఆఫ్‌లైన్‌లో పనిచేస్తుంది. తిరిగి వాడేటప్పుడు మూలాలను పేర్కొనండి: CiNii, NDL, BAnQ, BnF, NLK, NCL, KB గుర్తింపు కోరుతున్నాయి.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, లైబ్రరీ ఆఫ్ కాంగ్రెస్, జాతీయ గ్రంథాలయాలు కలిసి ప్రతి నెలా నవీకరించే ఒకే కేటలాగ్. అదే కేటలాగ్ Shelf యాప్‌లో ఆఫ్‌లైన్‌లో పనిచేస్తుంది. తిరిగి వాడేటప్పుడు మూలాలను పేర్కొనండి.",
   "api_openapi_spec": "OpenAPI వివరణ",
   "api_page_free_book_api_search_6": "ఉచిత పుస్తక API: %b పుస్తకాలు, రచయితలు, సిరీస్‌లు – Shelf",
   "api_page_of_the_author": "రచయిత పేజీ",

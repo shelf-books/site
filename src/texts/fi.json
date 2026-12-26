@@ -65,7 +65,7 @@
   "api_official_clients": "Viralliset asiakaskirjastot",
   "api_one_call_per_endpoint_typed": "Yksi kutsu päätepistettä kohti, tyypitetyt tulokset, automaattiset uudelleenyritykset ja vain vähän tai ei lainkaan riippuvuuksia. Kaikki ovat samassa tietovarastossa:",
   "api_open_an_issue": "Avaa tiketti",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Yhdysvaltain kongressin kirjasto ja kansalliskirjastot yhdistettynä luetteloksi, joka päivittyy joka kuukausi. Sama luettelo toimii ilman verkkoa Shelf-sovelluksessa. Mainitse lähteet, kun käytät sitä: CiNii, NDL, BAnQ, BnF, NLK, NCL ja KB pyytävät mainintaa.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Yhdysvaltain kongressin kirjasto ja kansalliskirjastot yhdistettynä luetteloksi, joka päivittyy joka kuukausi. Sama luettelo toimii ilman verkkoa Shelf-sovelluksessa. Mainitse lähteet, kun käytät sitä.",
   "api_openapi_spec": "OpenAPI-määrittely",
   "api_page_free_book_api_search_6": "Ilmainen kirja-API: %b kirjaa, kirjailijat ja sarjat – Shelf",
   "api_page_of_the_author": "Kirjailijan sivu",

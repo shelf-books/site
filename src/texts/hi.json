@@ -65,7 +65,7 @@
   "api_official_clients": "आधिकारिक क्लाइंट",
   "api_one_call_per_endpoint_typed": "हर एंडपॉइंट के लिए एक कॉल, टाइप वाले परिणाम, अपने आप दोबारा कोशिश और बहुत कम या शून्य निर्भरताएँ। सभी एक ही रिपॉज़िटरी में हैं:",
   "api_open_an_issue": "इश्यू खोलें",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, लाइब्रेरी ऑफ़ कांग्रेस और राष्ट्रीय पुस्तकालय, हर महीने अपडेट होने वाले एक कैटलॉग में। यही कैटलॉग Shelf ऐप में ऑफ़लाइन चलता है। दोबारा उपयोग करते समय स्रोत बताएँ: CiNii, NDL, BAnQ, BnF, NLK, NCL और KB श्रेय माँगते हैं।",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, लाइब्रेरी ऑफ़ कांग्रेस और राष्ट्रीय पुस्तकालय, हर महीने अपडेट होने वाले एक कैटलॉग में। यही कैटलॉग Shelf ऐप में ऑफ़लाइन चलता है। दोबारा उपयोग करते समय स्रोत बताएँ।",
   "api_openapi_spec": "OpenAPI विनिर्देश",
   "api_page_free_book_api_search_6": "मुफ़्त पुस्तक API: %b पुस्तकें, लेखक और शृंखलाएँ – Shelf",
   "api_page_of_the_author": "लेखक का पृष्ठ",

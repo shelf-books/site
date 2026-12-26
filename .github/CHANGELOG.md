@@ -6,7 +6,9 @@ programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days be
 
 ## 2026-12-26
 
-- The start page credits the new sources of the catalogue.
+- The start page credits the new sources of the catalogue, with links and licences as in the
+  app.
+- The API page asks to credit all sources instead of naming only some of them.
 - Search suggestions are no longer hidden behind other parts of the page.
 - Security: after a change to a series, the editor links only to pages of this site.
 - Security: every change is checked by CodeQL and Semgrep, uploaded images and edits are

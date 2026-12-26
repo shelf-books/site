@@ -69,7 +69,7 @@
   "api_official_clients": "العملاء الرسميون",
   "api_one_call_per_endpoint_typed": "استدعاء واحد لكل نقطة وصول، ونتائج محددة الأنواع، وإعادة محاولة تلقائية، واعتماديات قليلة أو معدومة. كلها في مستودع واحد:",
   "api_open_an_issue": "فتح بلاغ",
-  "api_open_library_wikidata_project_gutenberg": "تُدمج Open Library وWikidata وProject Gutenberg ومكتبة الكونغرس والمكتبات الوطنية في فهرس واحد يُحدَّث كل شهر. ويعمل الفهرس نفسه دون اتصال في تطبيق Shelf. عند إعادة استخدامه اذكر المصادر: تطلب CiNii وNDL وBAnQ وBnF وNLK وNCL وKB الإسناد.",
+  "api_open_library_wikidata_project_gutenberg": "تُدمج Open Library وWikidata وProject Gutenberg ومكتبة الكونغرس والمكتبات الوطنية في فهرس واحد يُحدَّث كل شهر. ويعمل الفهرس نفسه دون اتصال في تطبيق Shelf. عند إعادة استخدامه اذكر المصادر.",
   "api_openapi_spec": "مواصفات OpenAPI",
   "api_page_free_book_api_search_6": "واجهة API مجانية للكتب: %b كتاب ومؤلفون وسلاسل – Shelf",
   "api_page_of_the_author": "صفحة المؤلف",
