@@ -5,9 +5,9 @@
 {% block icon %}{% if icon.is_empty() %}{{ crate::pages::assets::FAVICON_SVG }}{% else %}{{ icon }}{% endif %}{% endblock %}
 {% block language %}{% endblock %}
 {% block title %}{{ headline }} – Shelf{% endblock %}
-{% block head %}<link rel=canonical href="https://shlf.bid{{ link }}"><meta property=og:type content=book><meta property=og:title content="{{ title }}"><meta property=og:url content="https://shlf.bid{{ link }}">{% if !cover.is_empty() %}<meta property=og:image content="https://shlf.bid{{ cover }}">{% endif %}
+{% block head %}<link rel=canonical href=https://shlf.bid{{ link }}><meta property=og:type content=book><meta property=og:title content="{{ title }}"><meta property=og:url content="https://shlf.bid{{ link }}">{% if !cover.is_empty() %}<meta property=og:image content="https://shlf.bid{{ cover }}">{% endif %}
 <meta property=og:description content="{{ description|truncate(200) }}"><meta property=og:site_name content=Shelf><meta name=twitter:card content=summary><meta name=twitter:title content="{{ title }}"><meta name=twitter:description content="{{ summary|truncate(200) }}">
-<link rel=alternate hreflang={{ code }} href="https://shlf.bid{{ link }}">{% for other in others %}{% if !other.link.is_empty() %}<link rel=alternate hreflang={{ other.code }} href="https://shlf.bid{{ other.link }}">{% endif %}{% endfor %}
+<link rel=alternate hreflang={{ code }} href=https://shlf.bid{{ link }}>{% for other in others %}{% if !other.link.is_empty() %}<link rel=alternate hreflang={{ other.code }} href=https://shlf.bid{{ other.link }}>{% endif %}{% endfor %}
 <script type=application/ld+json>{{ data|safe }}</script><script type=application/ld+json>{{ crumbs|safe }}</script>{% endblock %}
 {% block description %}{{ summary|truncate(200) }}{% endblock %}
 {% block body %}<main data-page="{{ link }}"><section class="poster about {{ tone }}">{% if !cover.is_empty() %}<div class=glow><img src={{ cover }} alt=""></div><img src={{ cover }} width=160 height=240 alt="{{ texts.with("cover_of", title) }}">{% endif %}
