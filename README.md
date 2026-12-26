@@ -43,6 +43,13 @@ rewrites such requests to `/markdown/…`, and nginx sends only those with `Acce
 claude mcp add --transport http shelf https://shlf.bid/mcp
 ```
 
+## F-Droid repository
+
+The proxy in front serves `/fdroid/repo/`, the F-Droid repository of the app, from the
+`fdroid-repo.tar.gz` that each release of
+[shelf-books/android](https://github.com/shelf-books/android) signs. Its address, QR code and
+fingerprint are in `templates/app.html` and `templates/agents/llms.txt`.
+
 ## Edits
 
 `/edit` changes books, authors and series and adds new books without an account; `/review`
