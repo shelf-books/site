@@ -132,7 +132,7 @@
   "crypto_used_network_status": "Met",
   "crypto_used_network_justification": "The site is only reachable over HTTPS, and it reads its sources over HTTPS: https://github.com/shelf-books/site/blob/main/src/edits/page.rs",
   "crypto_tls12_status": "Met",
-  "crypto_tls12_justification": "rustls supports only TLS 1.2 and 1.3, and shlf.bid answers with TLS 1.3.",
+  "crypto_tls12_justification": "rustls supports only TLS 1.2 and 1.3, and https://shlf.bid answers with TLS 1.3: https://github.com/shelf-books/site/blob/main/Cargo.toml",
   "crypto_certificate_verification_status": "Met",
   "crypto_certificate_verification_justification": "rustls verifies certificates, and the site does not change that: https://github.com/shelf-books/site/blob/main/src/edits/page.rs",
   "crypto_verification_private_status": "Met",
