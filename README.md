@@ -8,20 +8,21 @@ shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/andro
 
 <p align="center">
 <picture>
-<source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark.webp">
-<img src=".github/assets/light.webp" alt="Start page of shlf.bid: book search and popular books">
+<source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/home.webp">
+<img src=".github/assets/light/home.webp" alt="Start page of shlf.bid: book search and popular books">
 </picture>
 </p>
 
 <p align="center">
-<a href="https://shlf.bid/tag/fiction/en"><img src=".github/assets/tags/fiction.svg" alt="Fiction"></a>
-<a href="https://shlf.bid/tag/fantasy/en"><img src=".github/assets/tags/fantasy.svg" alt="Fantasy"></a>
-<a href="https://shlf.bid/tag/history/en"><img src=".github/assets/tags/history.svg" alt="History"></a>
-<a href="https://shlf.bid/tag/biography/en"><img src=".github/assets/tags/biography.svg" alt="Biography"></a>
-<a href="https://shlf.bid/tag/science/en"><img src=".github/assets/tags/science.svg" alt="Science"></a>
-<a href="https://shlf.bid/tag/art/en"><img src=".github/assets/tags/art.svg" alt="Art"></a>
-<a href="https://shlf.bid/tag/nature/en"><img src=".github/assets/tags/nature.svg" alt="Nature"></a>
-<a href="https://shlf.bid/tag/cooking/en"><img src=".github/assets/tags/cooking.svg" alt="Cooking"></a>
+<a href="https://shlf.bid/tag/fiction/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/fiction.webp"><img src=".github/assets/light/fiction.webp" width="24%" alt="Fiction"></picture></a>
+<a href="https://shlf.bid/tag/history/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/history.webp"><img src=".github/assets/light/history.webp" width="24%" alt="History"></picture></a>
+<a href="https://shlf.bid/tag/biography/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/biography.webp"><img src=".github/assets/light/biography.webp" width="24%" alt="Biography"></picture></a>
+<a href="https://shlf.bid/tag/science/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/science.webp"><img src=".github/assets/light/science.webp" width="24%" alt="Science"></picture></a>
+<br>
+<a href="https://shlf.bid/tag/art/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/art.webp"><img src=".github/assets/light/art.webp" width="24%" alt="Art"></picture></a>
+<a href="https://shlf.bid/tag/nature/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/nature.webp"><img src=".github/assets/light/nature.webp" width="24%" alt="Nature"></picture></a>
+<a href="https://shlf.bid/tag/cooking/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/cooking.webp"><img src=".github/assets/light/cooking.webp" width="24%" alt="Cooking"></picture></a>
+<a href="https://shlf.bid/tag/travel/en"><picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark/travel.webp"><img src=".github/assets/light/travel.webp" width="24%" alt="Travel"></picture></a>
 </p>
 
 ## Run
