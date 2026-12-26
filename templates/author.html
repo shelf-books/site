@@ -6,7 +6,7 @@
 {% block language %}{% endblock %}
 {% block title %}{{ texts.with("author_title", name) }}: {{ all_books }} – Shelf{% endblock %}
 {% block description %}{{ name }}{% if !dates.is_empty() %} ({{ dates }}){% endif %}: {{ contents }}. {{ bio|truncate(200) }}{% endblock %}
-{% block head %}<link rel=canonical href="https://shlf.bid{{ link }}">{% include "alternates.html" %}<meta property=og:type content=profile><meta property=og:title content="{{ name }}"><meta property=og:url content="https://shlf.bid{{ link }}">{% if !photo.is_empty() %}<meta property=og:image content="https://shlf.bid{{ photo }}">{% endif %}<meta property=og:description content="{{ bio|truncate(200) }}"><meta name=twitter:card content=summary><meta name=twitter:title content="{{ name }}">
+{% block head %}<link rel=canonical href=https://shlf.bid{{ link }}>{% include "alternates.html" %}<meta property=og:type content=profile><meta property=og:title content="{{ name }}"><meta property=og:url content="https://shlf.bid{{ link }}">{% if !photo.is_empty() %}<meta property=og:image content="https://shlf.bid{{ photo }}">{% endif %}<meta property=og:description content="{{ bio|truncate(200) }}"><meta name=twitter:card content=summary><meta name=twitter:title content="{{ name }}">
 <script type=application/ld+json>{{ data|safe }}</script>{% endblock %}
 {% block body %}<main data-page="{{ link }}"><section class="poster about">{% if !photo.is_empty() %}<img src={{ photo }} width=160 height=160 alt="{{ name }}">{% else %}{{ art::drawn("person") }}{% endif %}
 <div><h1>{{ name }}</h1>{% if !dates.is_empty() %}<p class=sub>{{ dates }}</p>{% endif %}<p>{{ in_catalogue }}</p>
