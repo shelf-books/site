@@ -8,6 +8,7 @@ programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days be
 
 - The start page credits the new sources of the catalogue.
 - Search suggestions are no longer hidden behind other parts of the page.
+- Security: after a change to a series, the editor links only to pages of this site.
 - Security: every change is checked by CodeQL and Semgrep, uploaded images and edits are
   fuzzed, and there is a [security policy](SECURITY.md).
 

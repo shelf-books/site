@@ -556,7 +556,7 @@ const addBook = (title) => {
 };
 
 const editSeries = async (page) => {
-  const [, id, language] = page.match(/\/series\/(\d+)(?:\/(\w+))?/) ?? [];
+  const [link, id, language] = page.match(/\/series\/(\d+)(?:\/(\w+))?/) ?? [];
   const series = await ask(`/edits/page?kind=series&id=${id}&language=${language ?? ''}`);
   const name = element('input', { value: series.name });
   const text = element('textarea', { value: series.summary, rows: 4, placeholder: say('What the series is about, in your own words') });
@@ -594,7 +594,7 @@ const editSeries = async (page) => {
         found.push([row, edit]);
       }
       if (found.length > BATCH) return sendMany(found.map(([, edit]) => edit), note, status);
-      return submit(found, page, series.name, note, status);
+      return submit(found, link, series.name, note, status);
     }),
   );
 };
