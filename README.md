@@ -6,6 +6,24 @@
 
 shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/android), in one Rust binary.
 
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/assets/dark.webp">
+<img src=".github/assets/light.webp" alt="Start page of shlf.bid: book search and popular books">
+</picture>
+</p>
+
+<p align="center">
+<a href="https://shlf.bid/tag/fiction/en"><img src=".github/assets/tags/fiction.svg" alt="Fiction"></a>
+<a href="https://shlf.bid/tag/fantasy/en"><img src=".github/assets/tags/fantasy.svg" alt="Fantasy"></a>
+<a href="https://shlf.bid/tag/history/en"><img src=".github/assets/tags/history.svg" alt="History"></a>
+<a href="https://shlf.bid/tag/biography/en"><img src=".github/assets/tags/biography.svg" alt="Biography"></a>
+<a href="https://shlf.bid/tag/science/en"><img src=".github/assets/tags/science.svg" alt="Science"></a>
+<a href="https://shlf.bid/tag/art/en"><img src=".github/assets/tags/art.svg" alt="Art"></a>
+<a href="https://shlf.bid/tag/nature/en"><img src=".github/assets/tags/nature.svg" alt="Nature"></a>
+<a href="https://shlf.bid/tag/cooking/en"><img src=".github/assets/tags/cooking.svg" alt="Cooking"></a>
+</p>
+
 ## Run
 
 ```sh
