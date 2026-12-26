@@ -17,8 +17,8 @@ jobs:
       - name: Write the accepted translations
         id: apply
         run: |
-          node scripts/translations.mjs
-          git add texts
+          node .github/scripts/translations.mjs
+          git add src/texts
           git diff --cached --quiet || echo "changed=true" >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.apply.outputs.changed

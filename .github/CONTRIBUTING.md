@@ -49,8 +49,9 @@ The settings are in the [README](../README.md#run).
 | `src/edits/` | Edits, translations, their checks, limits and log |
 | `src/covers.rs` | Fetching, checking and encoding images |
 | `static/` | Scripts, styles and pictures |
-| `texts/`, `names/` | Texts of the site and names of countries, languages and so on |
-| `fuzz/` | Fuzzing of images and edits |
+| `src/texts/`, `src/names/` | Texts of the site and names of countries, languages and so on |
+| `tests/fuzz/` | Fuzzing of images and edits |
+| `.github/scripts/` | Sending many edits at once and fetching accepted translations |
 
 ## Workflow
 
@@ -67,7 +68,7 @@ The settings are in the [README](../README.md#run).
 
    For a single test: `cargo test --locked <part of its name>`
 
-5. Update the README if behaviour changed, and [CHANGELOG.md](../CHANGELOG.md) if visitors
+5. Update the README if behaviour changed, and [CHANGELOG.md](CHANGELOG.md) if visitors
    or users of the API notice it.
 6. Open the pull request. Say what changed and how you tested it, with light and dark
    screenshots if it is visible.
@@ -76,8 +77,9 @@ If you change how images or edits are read, fuzz them too, with
 [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) and nightly Rust:
 
 ```sh
-mkdir -p fuzz/corpus/edit
-cargo +nightly fuzz run --dev edit fuzz/corpus/edit fuzz/seeds/edit
+mkdir -p tests/fuzz/corpus/edit
+cargo +nightly fuzz run --fuzz-dir tests/fuzz --dev edit \
+  tests/fuzz/corpus/edit tests/fuzz/seeds/edit
 ```
 
 ### Review
@@ -103,8 +105,8 @@ accepted when:
 ## Translations
 
 A person checks every text sent on [shlf.bid/translate](https://shlf.bid/translate), then
-the `Translations` workflow commits it within a day. Don't edit other languages in `texts/`
-by hand. Add new texts to `texts/en.json`; they show up for translation by themselves.
+the `Translations` workflow commits it within a day. Don't edit other languages in `src/texts/`
+by hand. Add new texts to `src/texts/en.json`; they show up for translation by themselves.
 
 ## License
 

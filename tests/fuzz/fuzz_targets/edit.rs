@@ -4,7 +4,9 @@ use libfuzzer_sys::fuzz_target;
 use site::{Edit, Source};
 
 fuzz_target!(|data: &[u8]| {
-    let Ok(edit) = serde_json::from_slice::<Edit>(data) else { return };
+    let Ok(edit) = serde_json::from_slice::<Edit>(data) else {
+        return;
+    };
     let _ = edit.flaw();
     let _ = Source::parse(&edit.source);
 });

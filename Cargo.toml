@@ -6,9 +6,10 @@ description = "shlf.bid: Shelf book pages and API"
 repository = "https://github.com/shelf-books/site"
 license = "MIT"
 publish = false
+build = "src/build.rs"
 
 [workspace]
-members = ["fuzz"]
+members = ["tests/fuzz"]
 
 [dependencies]
 arc-swap = "1.9.5"

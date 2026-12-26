@@ -9,7 +9,7 @@ programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days be
 - The start page credits the new sources of the catalogue.
 - Search suggestions are no longer hidden behind other parts of the page.
 - Security: every change is checked by CodeQL and Semgrep, uploaded images and edits are
-  fuzzed, and there is a [security policy](.github/SECURITY.md).
+  fuzzed, and there is a [security policy](SECURITY.md).
 
 ## 2026-12-25
 

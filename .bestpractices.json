@@ -34,7 +34,7 @@
   "version_tags_status": "Unmet",
   "version_tags_justification": "The site has no releases, so there are no tags.",
   "release_notes_status": "Met",
-  "release_notes_justification": "A written summary of what changed for visitors and API users: https://github.com/shelf-books/site/blob/main/CHANGELOG.md",
+  "release_notes_justification": "A written summary of what changed for visitors and API users: https://github.com/shelf-books/site/blob/main/.github/CHANGELOG.md",
   "release_notes_vulns_status": "N/A",
   "release_notes_vulns_justification": "No publicly known vulnerability of the site has a CVE.",
   "report_tracker_status": "Met",
