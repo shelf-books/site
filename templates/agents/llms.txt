@@ -37,10 +37,26 @@ https://shlf.bid/index.md for the start page, or send `Accept: text/markdown`.
   gathers and the edits of readers, for offline use
   ([about the files](https://dl.shlf.bid/llms.txt))
 
+## Shelf app
+
+Free, open source book app for Android 8 or newer, package `dev.tn3w.shelf`. All of these are
+signed with the same key, so a user can switch between them without losing the library.
+
+- [App page](https://app.shlf.bid/): features, questions and every way to install it
+- [APK](https://dl.shlf.bid/latest/shelf.apk): the newest version, with the English catalogue
+- F-Droid repository `https://shlf.bid/fdroid/repo`: the newest version within minutes of its
+  release, also where GitHub or f-droid.org are blocked. To add it, scan the code on
+  https://app.shlf.bid/#fdroid, or in F-Droid open Settings, Repositories, +, and enter
+  `https://shlf.bid/fdroid/repo?fingerprint=9D4AB99301BC7F7C99078DF59EED9539B6DDCE6372B9056A6A61EAEBE6524DD0`
+- The same repository over Tor:
+  `http://shlfbid237cbe77jqdrs37bj5iuws4b427sbvslxkhwhjgw3yeqxbmyd.onion/fdroid/repo`
+- [f-droid.org](https://f-droid.org/packages/dev.tn3w.shelf/): needs no extra repository, but
+  gets new versions days later
+- [Source code](https://github.com/shelf-books/android)
+
 ## Optional
 
 - [Status](https://status.shlf.bid/): uptime, response times and traffic, with an API and MCP server
 - [Privacy](https://shlf.bid/privacy) and [terms of use](https://shlf.bid/terms)
 - [How books get lost](https://shlf.bid/lost-books): fire, war and copyright
-- [Shelf app](https://github.com/shelf-books/android): the Android app this catalogue belongs to
 - [Source code](https://github.com/shelf-books/site): this site, API and MCP server

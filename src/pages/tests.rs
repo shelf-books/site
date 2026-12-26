@@ -92,6 +92,7 @@ async fn pages_show_the_catalogue() {
         ("/", "Find any book"),
         ("/", "<a href=/tag/fantasy/en><b>Fantasy</b>"),
         ("/app", "The free book app for Android"),
+        ("/app", "https://shlf.bid/fdroid/repo?fingerprint="),
     ] {
         let (status, _, page) = get(address).await;
         assert_eq!(status, 200, "{address}");
