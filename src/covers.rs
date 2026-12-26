@@ -34,6 +34,7 @@ const EDITED: &str = "public, max-age=3600, s-maxage=604800";
 const RETRY_AFTER: &str = "2";
 const MISSING: &str = "public, max-age=86400, s-maxage=604800";
 const DAY: Duration = Duration::from_secs(86_400);
+const NOT_ASKED: &str = "public, max-age=86400";
 const MISSING_FOR: Duration = DAY.saturating_mul(30);
 const UNAVAILABLE_FOR: Duration = Duration::from_secs(900);
 const TIMEOUT: Duration = Duration::from_secs(6);
@@ -42,6 +43,8 @@ const SECOND_TRY_WAIT: Duration = Duration::from_secs(1);
 const PREPARE_INTERVAL: Duration = Duration::from_secs(1);
 const KNOWN_INTERVAL: Duration = Duration::from_millis(1);
 const COVERS_AT_ONCE: usize = 128;
+const LIMITED_COVERS: usize = 50;
+const LIMITED_PERIOD: Duration = Duration::from_secs(300);
 const MAX_WAIT: Duration = Duration::from_secs(10);
 const MAX_DECODED_BYTES: u64 = 64 << 20;
 const MAX_RATIO: u32 = 4;
@@ -65,6 +68,7 @@ pub const OPEN_LIBRARY: u8 = 5;
 
 static ENCODERS: Semaphore = Semaphore::const_new(2);
 static DECODERS: Semaphore = Semaphore::const_new(2);
+static LIMITED: Semaphore = Semaphore::const_new(LIMITED_COVERS);
 
 const PLACEHOLDERS: [&str; 9] = [
     "8bf2a9cd37b94da1ed83f086f43a738f1f019deb65cf985e3e0e3c67c1cccfdf",
@@ -115,6 +119,7 @@ impl Shape {
 #[derive(Clone, Copy)]
 enum Failure {
     Missing,
+    NotAsked,
     Unavailable,
 }
 
@@ -186,6 +191,7 @@ fn missing() -> Response {
 }
 
 /// The cover the catalogue chose, then those of other editions in the same language.
+/// The first address also names the stored files, even if it is asked last.
 pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
     let key = isbn13(cover);
     let open_library = "https://covers.openlibrary.org/b";
@@ -277,6 +283,7 @@ impl Covers {
     fn known_failure(&self, source: &str) -> Option<Failure> {
         let failures = [
             (Failure::Missing, "absent", MISSING_FOR),
+            (Failure::NotAsked, "unasked", DAY),
             (Failure::Unavailable, "unavailable", UNAVAILABLE_FOR),
         ];
         let mut failures = failures.into_iter();
@@ -300,6 +307,10 @@ impl Covers {
                 (headers, image).into_response()
             }
             Ok(Err(Failure::Missing)) => missing(),
+            Ok(Err(Failure::NotAsked)) => {
+                (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, NOT_ASKED)])
+                    .into_response()
+            }
             Ok(Err(Failure::Unavailable)) | Err(_) => later(),
         }
     }
@@ -350,6 +361,7 @@ impl Covers {
         let name = match sizes {
             Ok(_) => return sizes,
             Err(Failure::Missing) => "absent",
+            Err(Failure::NotAsked) => "unasked",
             Err(Failure::Unavailable) => "unavailable",
         };
         let marker = self.file(first, name);
@@ -364,21 +376,42 @@ impl Covers {
         sources: Vec<Vec<String>>,
         shape: Shape,
     ) -> Result<DynamicImage, Failure> {
-        for group in sources {
+        for mut group in sources {
+            group.sort_by_key(|address| is_limited(address));
             let mut failure = Failure::Missing;
             for address in group {
+                if is_limited(&address) && !may_ask_limited() {
+                    return Err(match failure {
+                        Failure::Missing => Failure::NotAsked,
+                        other => other,
+                    });
+                }
                 match fetch_twice(&self.client, &address, shape).await {
                     Err(Failure::Missing) => {}
-                    Err(Failure::Unavailable) => failure = Failure::Unavailable,
+                    Err(other) => failure = other,
                     found => return found,
                 }
             }
-            if matches!(failure, Failure::Unavailable) {
+            if !matches!(failure, Failure::Missing) {
                 return Err(failure);
             }
         }
         Err(Failure::Missing)
     }
+}
+
+/// Open Library allows 100 requests by ISBN in 5 minutes, then refuses all others too.
+fn is_limited(address: &str) -> bool {
+    address.contains("/b/isbn/")
+}
+
+fn may_ask_limited() -> bool {
+    let Ok(permit) = LIMITED.try_acquire() else { return false };
+    tokio::spawn(async move {
+        sleep(LIMITED_PERIOD).await;
+        drop(permit);
+    });
+    true
 }
 
 async fn encoded(
@@ -816,6 +849,32 @@ pub mod tests {
         assert!(matches!(width(["down", "chosen"]).await, Ok(200)));
         assert!(matches!(width(["missing", "missing"]).await, Ok(150)));
         assert!(matches!(width(["down", "missing"]).await, Err(Failure::Unavailable)));
+    }
+
+    #[tokio::test]
+    async fn the_limited_source_is_asked_last_and_rarely() {
+        use axum::{Router, routing::get};
+        let site = Router::new()
+            .route("/b/isbn/both", get(|| async { png(&gradient(150, 300)) }))
+            .route("/b/isbn/alone", get(|| async { png(&gradient(150, 300)) }))
+            .route("/other", get(|| async { png(&gradient(200, 300)) }))
+            .route("/down", get(|| async { StatusCode::SERVICE_UNAVAILABLE }));
+        let address = serve(site).await;
+        let covers = Covers::new(scratch("limited"));
+        let width = async |chosen: [&str; 2]| {
+            let chosen = chosen.map(|name| format!("{address}/{name}")).to_vec();
+            covers.download(vec![chosen], Shape::Book).await.map(|image| image.width())
+        };
+        assert!(matches!(width(["b/isbn/both", "other"]).await, Ok(200)));
+        assert_eq!(LIMITED.available_permits(), LIMITED_COVERS);
+        assert!(matches!(width(["b/isbn/alone", "missing"]).await, Ok(150)));
+        assert_eq!(LIMITED.available_permits(), LIMITED_COVERS - 1);
+
+        let _all = LIMITED.try_acquire_many(LIMITED_COVERS as u32 - 1).unwrap();
+        let refused = width(["b/isbn/alone", "missing"]).await;
+        assert!(matches!(refused, Err(Failure::NotAsked)));
+        let down = width(["b/isbn/alone", "down"]).await;
+        assert!(matches!(down, Err(Failure::Unavailable)));
     }
 
     #[tokio::test]
