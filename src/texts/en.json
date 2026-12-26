@@ -78,7 +78,7 @@
   "api_official_clients": "Official clients",
   "api_one_call_per_endpoint_typed": "One call per endpoint, typed results, automatic retries and few or no dependencies. All of them live in one repository:",
   "api_open_an_issue": "Open an issue",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, the Library of Congress and national libraries, merged into one catalogue that updates every month. The same catalogue runs offline in the Shelf app. When you reuse it, credit the sources: CiNii, NDL, BAnQ, BnF, NLK, NCL and KB ask for attribution.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, the Library of Congress and national libraries, merged into one catalogue that updates every month. The same catalogue runs offline in the Shelf app. When you reuse it, credit the sources.",
   "api_openapi_spec": "OpenAPI spec",
   "api_page_free_book_api_search_6": "Free Book API: search %b books, authors and series – Shelf",
   "api_page_of_the_author": "Page of the author",

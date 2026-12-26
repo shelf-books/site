@@ -65,7 +65,7 @@
   "api_official_clients": "Officielle klienter",
   "api_one_call_per_endpoint_typed": "Ét kald pr. endepunkt, typede resultater, automatiske genforsøg og få eller ingen afhængigheder. De ligger alle i ét arkiv:",
   "api_open_an_issue": "Opret en sag",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Library of Congress og nationalbiblioteker, samlet i ét katalog, der opdateres hver måned. Det samme katalog virker offline i appen Shelf. Angiv kilderne, når du genbruger det: CiNii, NDL, BAnQ, BnF, NLK, NCL og KB beder om at blive nævnt.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Library of Congress og nationalbiblioteker, samlet i ét katalog, der opdateres hver måned. Det samme katalog virker offline i appen Shelf. Angiv kilderne, når du genbruger det.",
   "api_openapi_spec": "OpenAPI-specifikation",
   "api_page_free_book_api_search_6": "Gratis bog-API: søg i %b bøger, forfattere og serier – Shelf",
   "api_page_of_the_author": "Forfatterens side",

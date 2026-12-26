@@ -64,7 +64,7 @@
   "api_official_clients": "官方客户端",
   "api_one_call_per_endpoint_typed": "每个端点一个调用，结果带类型，自动重试，依赖很少或没有。它们都在同一个仓库中：",
   "api_open_an_issue": "提交议题",
-  "api_open_library_wikidata_project_gutenberg": "Open Library、Wikidata、Project Gutenberg、美国国会图书馆和各国国家图书馆，合并为一个每月更新的目录。同一目录也在Shelf应用中离线运行。再利用时请注明来源：CiNii、NDL、BAnQ、BnF、NLK、NCL和KB要求署名。",
+  "api_open_library_wikidata_project_gutenberg": "Open Library、Wikidata、Project Gutenberg、美国国会图书馆和各国国家图书馆，合并为一个每月更新的目录。同一目录也在Shelf应用中离线运行。再利用时请注明来源。",
   "api_openapi_spec": "OpenAPI规范",
   "api_page_free_book_api_search_6": "免费图书API：搜索%b本图书、作者和系列 – Shelf",
   "api_page_of_the_author": "作者页面",

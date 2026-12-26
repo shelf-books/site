@@ -65,7 +65,7 @@
   "api_official_clients": "Официални клиенти",
   "api_one_call_per_endpoint_typed": "Едно извикване за всяка точка, типизирани резултати, автоматични нови опити и малко или никакви зависимости. Всички са в едно хранилище:",
   "api_open_an_issue": "Отваряне на тема",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Библиотеката на Конгреса и национални библиотеки, обединени в каталог, който се обновява всеки месец. Същият каталог работи без мрежа в приложението Shelf. Когато го използвате, посочете източниците: CiNii, NDL, BAnQ, BnF, NLK, NCL и KB молят за това.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Библиотеката на Конгреса и национални библиотеки, обединени в каталог, който се обновява всеки месец. Същият каталог работи без мрежа в приложението Shelf. Когато го използвате, посочете източниците.",
   "api_openapi_spec": "Спецификация OpenAPI",
   "api_page_free_book_api_search_6": "Безплатен API за книги: %b книги, автори и поредици – Shelf",
   "api_page_of_the_author": "Страница на автора",

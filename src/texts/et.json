@@ -65,7 +65,7 @@
   "api_official_clients": "Ametlikud kliendid",
   "api_one_call_per_endpoint_typed": "Üks kutse otspunkti kohta, tüübitud tulemused, automaatsed korduskatsed ja vähe või üldse mitte sõltuvusi. Kõik on ühes hoidlas:",
   "api_open_an_issue": "Ava teade",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, USA Kongressi Raamatukogu ja rahvusraamatukogud, ühendatud kataloogiks, mis uueneb iga kuu. Sama kataloog töötab võrguta Shelfi rakenduses. Kasutamisel märgi allikad: CiNii, NDL, BAnQ, BnF, NLK, NCL ja KB paluvad viidata.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, USA Kongressi Raamatukogu ja rahvusraamatukogud, ühendatud kataloogiks, mis uueneb iga kuu. Sama kataloog töötab võrguta Shelfi rakenduses. Kasutamisel märgi allikad.",
   "api_openapi_spec": "OpenAPI kirjeldus",
   "api_page_free_book_api_search_6": "Tasuta raamatu-API: %b raamatut, autorid ja sarjad – Shelf",
   "api_page_of_the_author": "Autori leht",

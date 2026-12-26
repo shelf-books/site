@@ -65,7 +65,7 @@
   "api_official_clients": "Resmî istemciler",
   "api_one_call_per_endpoint_typed": "Uç nokta başına tek çağrı, türleri belli sonuçlar, otomatik yeniden deneme ve az sayıda bağımlılık ya da hiç bağımlılık yok. Hepsi tek bir depoda:",
   "api_open_an_issue": "Kayıt aç",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Kongre Kütüphanesi ve ulusal kütüphaneler, her ay güncellenen tek bir katalogda birleşir. Aynı katalog Shelf uygulamasında çevrimdışı çalışır. Yeniden kullanırken kaynakları belirtin: CiNii, NDL, BAnQ, BnF, NLK, NCL ve KB atıf ister.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Kongre Kütüphanesi ve ulusal kütüphaneler, her ay güncellenen tek bir katalogda birleşir. Aynı katalog Shelf uygulamasında çevrimdışı çalışır. Yeniden kullanırken kaynakları belirtin.",
   "api_openapi_spec": "OpenAPI tanımı",
   "api_page_free_book_api_search_6": "Ücretsiz kitap API'si: %b kitap, yazarlar ve seriler – Shelf",
   "api_page_of_the_author": "Yazarın sayfası",

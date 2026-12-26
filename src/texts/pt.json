@@ -65,7 +65,7 @@
   "api_official_clients": "Clientes oficiais",
   "api_one_call_per_endpoint_typed": "Uma chamada por endpoint, resultados tipados, novas tentativas automáticas e poucas ou nenhuma dependência. Todos ficam em um só repositório:",
   "api_open_an_issue": "Abrir uma issue",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, a Biblioteca do Congresso e bibliotecas nacionais, reunidos em um catálogo atualizado todo mês. O mesmo catálogo funciona offline no aplicativo Shelf. Ao reutilizá-lo, cite as fontes: CiNii, NDL, BAnQ, BnF, NLK, NCL e KB pedem atribuição.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, a Biblioteca do Congresso e bibliotecas nacionais, reunidos em um catálogo atualizado todo mês. O mesmo catálogo funciona offline no aplicativo Shelf. Ao reutilizá-lo, cite as fontes.",
   "api_openapi_spec": "Especificação OpenAPI",
   "api_page_free_book_api_search_6": "API de livros gratuita: %b livros, autores e séries – Shelf",
   "api_page_of_the_author": "Página do autor",

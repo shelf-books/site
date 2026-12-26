@@ -65,7 +65,7 @@
   "api_official_clients": "Hivatalos kliensek",
   "api_one_call_per_endpoint_typed": "Végpontonként egy hívás, típusos eredmények, automatikus újrapróbálás és kevés vagy nulla függőség. Mind egyetlen tárolóban van:",
   "api_open_an_issue": "Hibajegy nyitása",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, a Kongresszusi Könyvtár és nemzeti könyvtárak egyetlen, havonta frissülő katalógusba egyesítve. Ugyanez a katalógus offline is fut a Shelf alkalmazásban. Ha felhasználod, tüntesd fel a forrásokat: a CiNii, NDL, BAnQ, BnF, NLK, NCL és KB kéri a megnevezést.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, a Kongresszusi Könyvtár és nemzeti könyvtárak egyetlen, havonta frissülő katalógusba egyesítve. Ugyanez a katalógus offline is fut a Shelf alkalmazásban. Ha felhasználod, tüntesd fel a forrásokat.",
   "api_openapi_spec": "OpenAPI-specifikáció",
   "api_page_free_book_api_search_6": "Ingyenes könyv-API: %b könyv, szerzők és sorozatok – Shelf",
   "api_page_of_the_author": "A szerző oldala",

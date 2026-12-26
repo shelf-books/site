@@ -66,7 +66,7 @@
   "api_official_clients": "Oficialūs klientai",
   "api_one_call_per_endpoint_typed": "Vienas kvietimas kiekvienam prieigos taškui, tipizuoti rezultatai, automatiniai pakartojimai ir mažai arba jokių priklausomybių. Visi yra vienoje saugykloje:",
   "api_open_an_issue": "Sukurti pranešimą",
-  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Kongreso biblioteka ir nacionalinės bibliotekos, sujungtos į vieną kas mėnesį atnaujinamą katalogą. Tas pats katalogas veikia neprisijungus programėlėje „Shelf“. Naudodami jį nurodykite šaltinius: CiNii, NDL, BAnQ, BnF, NLK, NCL ir KB to prašo.",
+  "api_open_library_wikidata_project_gutenberg": "Open Library, Wikidata, Project Gutenberg, Kongreso biblioteka ir nacionalinės bibliotekos, sujungtos į vieną kas mėnesį atnaujinamą katalogą. Tas pats katalogas veikia neprisijungus programėlėje „Shelf“. Naudodami jį nurodykite šaltinius.",
   "api_openapi_spec": "OpenAPI specifikacija",
   "api_page_free_book_api_search_6": "Nemokama knygų API: %b knygų, autoriai ir serijos – Shelf",
   "api_page_of_the_author": "Autoriaus puslapis",
