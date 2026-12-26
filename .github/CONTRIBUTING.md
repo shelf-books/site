@@ -76,7 +76,8 @@ If you change how images or edits are read, fuzz them too, with
 [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz) and nightly Rust:
 
 ```sh
-cargo +nightly fuzz run edit fuzz/corpus/edit fuzz/seeds/edit
+mkdir -p fuzz/corpus/edit
+cargo +nightly fuzz run --dev edit fuzz/corpus/edit fuzz/seeds/edit
 ```
 
 ### Review
