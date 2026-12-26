@@ -11,14 +11,14 @@ jobs:
   apply:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Write the accepted translations
         id: apply
         run: |
           node scripts/translations.mjs
           git add texts
           git diff --cached --quiet || echo "changed=true" >> "$GITHUB_OUTPUT"
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: steps.apply.outputs.changed
       - name: Test and commit them
         if: steps.apply.outputs.changed
