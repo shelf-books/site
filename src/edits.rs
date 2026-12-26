@@ -17,8 +17,8 @@ use axum::{
 };
 use guard::Guard;
 pub use guard::hex;
-pub use page::normalized;
-use page::{Page, Reader, Source};
+use page::{Page, Reader};
+pub use page::{Source, normalized};
 pub use rules::{AUTHOR, EDITION, Edit, MERGED, NEW, NO_IMAGE, SERIES, WORK};
 use rules::{Check, MAX_EDITS, NEEDED, OTHER, is_image, isbn13};
 pub use rules::{ROLES, fields, guide, is_single, is_written};

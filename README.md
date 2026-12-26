@@ -2,6 +2,7 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/shelf-books/site)](https://m8ven.ai/mcp/shelf-books/site?s=readme)
 [![mcptry](https://mcptry.com/badge/bid.shlf/books)](https://mcptry.com/servers/bid.shlf/books)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18790/badge)](https://www.bestpractices.dev/projects/18790)
 
 shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/android), in one Rust binary.
 
@@ -183,3 +184,10 @@ catalogue is served or the code, templates or assets that make the pages changed
 (`PAGES_HASH` in `build.rs`; noted in `purged`, so a restart, a new crawl or any other build
 purges nothing, and the sitemaps note the same in `sitemaps/written`), and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
 after an edit. Pages and covers carry these tags in `Cache-Tag`.
+
+## Contributing
+
+Bugs and ideas go to the [issues](https://github.com/shelf-books/site/issues). How to build,
+test and send changes is in [CONTRIBUTING.md](.github/CONTRIBUTING.md), how to report a
+vulnerability in [SECURITY.md](.github/SECURITY.md), and what changed in
+[CHANGELOG.md](CHANGELOG.md).

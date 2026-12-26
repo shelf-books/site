@@ -7,6 +7,9 @@ repository = "https://github.com/shelf-books/site"
 license = "MIT"
 publish = false
 
+[workspace]
+members = ["fuzz"]
+
 [dependencies]
 arc-swap = "1.9.5"
 askama = { version = "0.16", default-features = false, features = ["derive", "std"] }
