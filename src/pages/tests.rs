@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::*;
 use crate::{data::install, edits::Settings, tests::snapshot};
 use axum::body::{Body, to_bytes};

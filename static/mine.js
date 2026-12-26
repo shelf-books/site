@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 import { ask, celebrate, element, own } from '/assets/common.js';
 
 const page = document.querySelector('main[data-page]');

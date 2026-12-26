@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 import { language, texts } from '/assets/texts.js';
 
 const ATTRIBUTES = ['placeholder', 'aria-label', 'alt', 'data-filter', 'data-author'];

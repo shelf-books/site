@@ -1,3 +1,6 @@
+# Copyright the Shelf contributors
+# SPDX-License-Identifier: MIT
+
 name: CI
 
 on:
@@ -20,6 +23,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Copyright and license lines
+        run: |
+          for line in "Copyright the Shelf contributors" "SPDX-License-Identifier: MIT"; do
+            ! git grep -L "$line" -- "*.rs" "*.js" "*.mjs" "*.css" "*.html" \
+              .github/workflows ":!static/swagger_*" | grep . || exit 1
+          done
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: sudo apt-get install -y --no-install-recommends nasm
       - run: cargo fmt --all --check

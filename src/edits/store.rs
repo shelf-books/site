@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::{
     guard::{hex, random_bytes},
     page::normalized,

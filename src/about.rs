@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::data::Edit;
 use crate::edits::{AUTHOR, WORK, fields, is_single};
 use facts::{Kind, Row};

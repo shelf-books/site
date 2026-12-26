@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::{book::record_links, *};
 use crate::{
     data::Kind,

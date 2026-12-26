@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use reqwest::Client;
 use serde_json::json;
 use std::{env, fs, path::Path, sync::LazyLock, time::Duration};

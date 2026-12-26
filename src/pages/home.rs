@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::{lists::book_row, *};
 use crate::views::{CatalogueTag, LanguageView, Options, Sort};
 use std::{

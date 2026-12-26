@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::{
     Edits, Outcome, Site, Submission, answer, check_origin, either, expired, guard,
     invalid, now, refused, saved,

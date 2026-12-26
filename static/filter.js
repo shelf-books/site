@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 for (const list of document.querySelectorAll('[data-filter]')) {
   const input = Object.assign(document.createElement('input'), {
     type: 'search',

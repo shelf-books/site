@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use arc_swap::ArcSwapOption;
 use books::{Books, Mapping};
 use serde::{Deserialize, Serialize};

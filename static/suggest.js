@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const input = self.document?.querySelector('[name=q]');
 if (input) {
   const list = input.form.appendChild(document.createElement('div'));

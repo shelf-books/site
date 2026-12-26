@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::{edits::Edits, texts::Texts};
 use axum::{Router, body::Body, body::to_bytes, http::header, response::Response};
 use base64::{Engine, engine::general_purpose::STANDARD};

@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const CONSTANTS = new Uint32Array(64);
 const START = new Uint32Array(8);
 const isPrime = (number) => {

@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,

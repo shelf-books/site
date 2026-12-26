@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::page::{Page, has_compact_script, is_mark};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};

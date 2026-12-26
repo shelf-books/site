@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const address = new URLSearchParams(location.hash.slice(1));
 if (address.has('key')) {
   localStorage.editKey = address.get('key');

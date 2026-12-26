@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 // Writes the translations accepted on shlf.bid/translate into src/texts/.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 

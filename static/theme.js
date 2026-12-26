@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const root = document.documentElement;
 const light = document.querySelector('#light');
 const system = matchMedia('(prefers-color-scheme: light)');

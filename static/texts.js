@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const root = document.documentElement;
 const open = document.querySelector('[data-languages]')?.dataset.languages.split(' ');
 const spoken = navigator.languages.map((tag) => tag.split('-')[0].replace(/^n[bn]$/, 'no'));

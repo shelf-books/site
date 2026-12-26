@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::about::{About, WEBSITE, is_broken};
 use crate::data::{Change, Edit, FactKind, Kind, Snapshot};
 use crate::edits::{AUTHOR, WORK};

@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::{GRACE, now};
 use reqwest::{Client, Response, Url, redirect};
 use serde_json::Value;
