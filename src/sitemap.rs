@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::{data, data::Snapshot, pages::not_found, purge};
 use axum::{
     extract::Path,

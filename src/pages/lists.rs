@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::{
     home::{current_year, first_volumes},
     *,

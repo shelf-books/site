@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const card = (book) => {
   const link = Object.assign(document.createElement('a'), {
     href: `/book/${book.id}/${book.language}`,

@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 /** A cover that is still being made is asked for once more, then left out. */
 const retry = (image) => {
   if (image.dataset.retried) return image.replaceWith(document.createElement('i'));

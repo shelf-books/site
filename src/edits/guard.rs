@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::now;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::{Digest, Sha256};

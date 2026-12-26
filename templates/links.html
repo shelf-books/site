@@ -1,1 +1,3 @@
+{#- Copyright the Shelf contributors -#}
+{#- SPDX-License-Identifier: MIT -#}
 {% if !links.is_empty() %}<p class=muted>{% for link in links %}{% if !loop.first %} · {% endif %}<a href="{{ link.link }}" rel="nofollow noopener">{{ link.text }}</a>{% endfor %}</p>{% endif %}

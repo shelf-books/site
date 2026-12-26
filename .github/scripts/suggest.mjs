@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 // Sends changes to the review queue of shlf.bid, like the editor in a browser does.
 //
 //   node suggest.mjs changes.json [--site https://shlf.bid] [--dry-run]

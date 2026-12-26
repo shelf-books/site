@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 import { ask, celebrate, element, key, languageName, signedIn } from '/assets/common.js';
 
 const main = document.querySelector('#review');

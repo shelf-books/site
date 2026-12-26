@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::data::{NoEdits, Snapshot};
 use crate::views::{Options, Sort};
 use serde_json::Value;

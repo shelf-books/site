@@ -100,6 +100,7 @@ accepted when:
 - Follow the surrounding code. Less code beats more code.
 - Self-documenting names, early returns, shallow nesting, at most 90 characters per line.
 - No comments that repeat the code.
+- Every source file starts with the copyright and license lines the others have.
 - Tests use invented books and authors, or the small catalogue in `tests/`.
 
 ## Translations

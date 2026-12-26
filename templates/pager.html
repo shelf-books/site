@@ -1,1 +1,3 @@
+{#- Copyright the Shelf contributors -#}
+{#- SPDX-License-Identifier: MIT -#}
 {% if previous.is_some() || next.is_some() %}<nav>{% if let Some(link) = previous %}<a href="{{ link }}" rel=prev>{{ texts.get("previous") }}</a>{% endif %}{% if let Some(link) = next %}<a href="{{ link }}" rel=next>{{ texts.get("next") }}</a><script src={{ crate::pages::assets::PAGER_JS }} defer></script>{% endif %}</nav>{% endif %}

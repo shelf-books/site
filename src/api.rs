@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::data::FactKind;
 use crate::data::{self, Snapshot};
 use crate::edits::hex;

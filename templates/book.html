@@ -1,3 +1,5 @@
+{#- Copyright the Shelf contributors -#}
+{#- SPDX-License-Identifier: MIT -#}
 {% extends "base.html" %}
 {% block scripts %}<link rel=modulepreload href={{ crate::pages::assets::COMMON_JS }}><script type=module src={{ crate::pages::assets::MINE_JS }}></script><script src={{ crate::pages::assets::SHELF_JS }} defer></script>{% endblock %}
 {% block icon %}{% if icon.is_empty() %}{{ crate::pages::assets::FAVICON_SVG }}{% else %}{{ icon }}{% endif %}{% endblock %}

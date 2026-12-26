@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 import { say } from '/assets/texts.js';
 
 const TOKENS = {

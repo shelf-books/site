@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use super::assets::ASSETS;
 
 const PLAIN: &str = "brown";

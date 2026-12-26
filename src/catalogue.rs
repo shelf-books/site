@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use crate::data::{self, Kind, Snapshot};
 use crate::edits::{
     self, AUTHOR, EDITION, Edit, Edits, NEW, ROLES, SERIES, Target, WORK, fields,

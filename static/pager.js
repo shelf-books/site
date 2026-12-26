@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 const PLACEHOLDERS = 6;
 const list = [...document.querySelectorAll('.books')].at(-1);
 const filter = document.querySelector('.filter');

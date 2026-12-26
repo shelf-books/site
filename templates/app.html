@@ -1,3 +1,5 @@
+{#- Copyright the Shelf contributors -#}
+{#- SPDX-License-Identifier: MIT -#}
 {% extends "base.html" %}
 {% macro phone(dark, light, alt) %}<picture><source data-theme=light srcset={{ light }} media="(prefers-color-scheme: light)"><img src={{ dark }} width=600 height=1333 loading=lazy alt="{{ alt }}"></picture>{% endmacro %}
 {% block title %}{{ texts.sized(texts.get("home_page_title")) }}{% endblock %}

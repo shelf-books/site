@@ -1,3 +1,5 @@
+{#- Copyright the Shelf contributors -#}
+{#- SPDX-License-Identifier: MIT -#}
 {% extends "base.html" %}
 {% import "drawn.html" as art %}
 {% macro shelf(title, name, rows) %}{% if !rows.is_empty() %}<h2 class=drawn>{{ art::drawn(name) }}<a href=/books/{{ name }}/en>{{ title }}</a></h2>{% include "shelf.html" %}{% endif %}{% endmacro %}

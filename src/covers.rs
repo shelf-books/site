@@ -1,3 +1,6 @@
+// Copyright the Shelf contributors
+// SPDX-License-Identifier: MIT
+
 use axum::{
     body::Bytes,
     http::{StatusCode, header},
