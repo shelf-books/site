@@ -1,11 +1,11 @@
-// Writes the translations accepted on shlf.bid/translate into texts/.
+// Writes the translations accepted on shlf.bid/translate into src/texts/.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const ACCEPTED = 'https://shlf.bid/translations/site/accepted';
 const LANGUAGE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
 const FORM = /#(zero|one|two|few|many)$/;
 
-const fileOf = (language) => new URL(`../texts/${language}.json`, import.meta.url);
+const fileOf = (language) => new URL(`../../src/texts/${language}.json`, import.meta.url);
 const read = (language) => JSON.parse(readFileSync(fileOf(language), 'utf8'));
 const english = read('en');
 const isInUse = (key) =>

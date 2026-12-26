@@ -1,0 +1,26 @@
+[package]
+name = "site-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+serde_json = "1"
+site = { path = "../.." }
+tokio = { version = "1", features = ["rt"] }
+
+[[bin]]
+name = "edit"
+path = "fuzz_targets/edit.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "image"
+path = "fuzz_targets/image.rs"
+test = false
+bench = false

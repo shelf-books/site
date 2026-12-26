@@ -1,1 +1,3 @@
 target/
+tests/fuzz/artifacts/
+tests/fuzz/corpus/

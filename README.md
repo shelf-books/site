@@ -2,6 +2,7 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/shelf-books/site)](https://m8ven.ai/mcp/shelf-books/site?s=readme)
 [![mcptry](https://mcptry.com/badge/bid.shlf/books)](https://mcptry.com/servers/bid.shlf/books)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18790/badge)](https://www.bestpractices.dev/projects/18790)
 
 shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/android), in one Rust binary.
 
@@ -121,13 +122,13 @@ books have kind `new` and numbers from 1000.
 `/translate` is for the texts of the app and of this site, without an account and with the same
 puzzle, limits and key as the edits. With the key the page also shows what waits. The repository
 of a project stays the source of its texts. The app publishes one JSON file, listed in `PROJECTS`
-(`src/edits/translations.rs`) and read every ten minutes. This site has its own in `texts/`, one
+(`src/edits/translations.rs`) and read every ten minutes. This site has its own in `src/texts/`, one
 file per language, built into the binary.
 
 Pages with a language in their address (`/book/27482/de`) are written in that language. All others
 are English, and `static/language.js` puts in the texts of the visitor's language. Templates and
 code use `texts.get("key")` and its siblings in `src/texts.rs`; a new text needs only its key in
-`texts/en.json`, and English fills in until it is translated. Scripts look texts up by the
+`src/texts/en.json`, and English fills in until it is translated. Scripts look texts up by the
 English text, `say('Books: %s', count)` from `static/texts.js`, and so do the field names of the
 schema and the refusals of the server. `/docs`, `/review` and source lists stay English.
 
@@ -145,8 +146,8 @@ project.
 ### Many changes at once
 
 ```sh
-node scripts/suggest.mjs --show /b/151919/en             # what a page has now
-node scripts/suggest.mjs changes.json [--dry-run]        # send changes and their images
+node .github/scripts/suggest.mjs --show /b/151919/en             # what a page has now
+node .github/scripts/suggest.mjs changes.json [--dry-run]        # send changes and their images
 ```
 
 Sends a JSON file of changes to the review queue, without a key. A second run sends only
@@ -180,6 +181,13 @@ and a week at Cloudflare.
 
 `src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` when a new
 catalogue is served or the code, templates or assets that make the pages changed
-(`PAGES_HASH` in `build.rs`; noted in `purged`, so a restart, a new crawl or any other build
+(`PAGES_HASH` in `src/build.rs`; noted in `purged`, so a restart, a new crawl or any other build
 purges nothing, and the sitemaps note the same in `sitemaps/written`), and `w<id>`, `a<id>`, `s<id>` and `n<id>` for books, authors, series and new books
 after an edit. Pages and covers carry these tags in `Cache-Tag`.
+
+## Contributing
+
+Bugs and ideas go to the [issues](https://github.com/shelf-books/site/issues). How to build,
+test and send changes is in [CONTRIBUTING.md](.github/CONTRIBUTING.md), how to report a
+vulnerability in [SECURITY.md](.github/SECURITY.md), and what changed in
+[CHANGELOG.md](.github/CHANGELOG.md).

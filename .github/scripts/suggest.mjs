@@ -32,7 +32,7 @@ if (!shown && (!file || file.startsWith('--'))) {
 
 const page = { postMessage: (counter) => (page.counter = counter) };
 globalThis.self = page;
-await import('../static/pow.js');
+await import('../../static/pow.js');
 
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 
@@ -112,6 +112,15 @@ const batched = (edits) => {
   });
 };
 
+const sentBefore = (log) => {
+  try {
+    return JSON.parse(readFileSync(log, 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+};
+
 if (shown) {
   console.log(JSON.stringify(await show(shown), null, 2));
   process.exit();
@@ -119,7 +128,7 @@ if (shown) {
 
 const { edits, note = '' } = JSON.parse(readFileSync(file, 'utf8'));
 const log = `${file}.sent`;
-const sent = new Set(existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : []);
+const sent = new Set(sentBefore(log));
 const waiting = edits.filter((edit) => !sent.has(hash(JSON.stringify(edit))));
 console.log(`${waiting.length} of ${edits.length} changes to send`);
 

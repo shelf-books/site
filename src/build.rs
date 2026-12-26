@@ -10,23 +10,23 @@ use std::{
 
 const PAGES: [&str; 12] = [
     "Cargo.toml",
-    "names",
     "src/about.rs",
+    "src/names",
     "src/openapi.json",
     "src/pages",
     "src/pages.rs",
     "src/sitemap.rs",
+    "src/texts",
     "src/texts.rs",
     "src/views.rs",
     "static",
     "templates",
-    "texts",
 ];
 const COMPRESSED: [&str; 3] = ["css", "js", "svg"];
 
 fn main() {
     write_texts();
-    println!("cargo::rerun-if-changed=build.rs");
+    println!("cargo::rerun-if-changed=src/build.rs");
     println!("cargo::rustc-env=PAGES_HASH={}", pages_hash());
     let output = Path::new(&env::var("OUT_DIR").unwrap()).join("assets");
     fs::create_dir_all(&output).unwrap();
@@ -75,10 +75,10 @@ fn main() {
 }
 
 fn write_texts() {
-    let files = fs::read_dir("texts").unwrap().map(|entry| entry.unwrap().path());
+    let files = fs::read_dir("src/texts").unwrap().map(|entry| entry.unwrap().path());
     let files = files.map(|path| {
         let code = path.file_stem().unwrap().to_str().unwrap();
-        let names = Path::new("names").join(path.file_name().unwrap());
+        let names = Path::new("src/names").join(path.file_name().unwrap());
         let [texts, names] = [&path, &names].map(|path| path.canonicalize().unwrap());
         format!("    ({code:?}, include_str!({texts:?}), include_str!({names:?})),\n")
     });
