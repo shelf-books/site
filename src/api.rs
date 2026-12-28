@@ -38,9 +38,17 @@ pub static SPECIFICATION: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(OPENAPI).expect("the description is JSON"));
 pub const CACHE_TAG: HeaderName = HeaderName::from_static("cache-tag");
 
-type Answer = Result<Response, Error>;
+type Answer = Result<Response, Refused>;
 type Loaded = Extension<Arc<Snapshot>>;
 type Given = Query<Parameters>;
+
+struct Refused(Error);
+
+impl From<Error> for Refused {
+    fn from(error: Error) -> Refused {
+        Refused(error)
+    }
+}
 
 pub fn router() -> Router {
     let api = Router::new()
@@ -68,7 +76,7 @@ pub fn router() -> Router {
         .nest("/api/v1", api)
         .route(
             "/api/{*path}",
-            get(|| async { Error::not_found("Endpoint").into_response() }),
+            get(|| async { Refused(Error::not_found("Endpoint")).into_response() }),
         )
         .route("/suggest", get(suggest))
         .layer(middleware::from_fn(prepare))
@@ -81,17 +89,18 @@ fn shelf_1_9() -> Router {
         .route("/catalogue/{language}", get(catalogue))
 }
 
-impl IntoResponse for Error {
+impl IntoResponse for Refused {
     fn into_response(self) -> Response {
-        let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::BAD_REQUEST);
-        let error = json!({ "code": self.code, "message": self.message });
+        let Refused(Error { status, code, message }) = self;
+        let status = StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_REQUEST);
+        let error = json!({ "code": code, "message": message });
         (status, Json(json!({ "error": error }))).into_response()
     }
 }
 
 fn unavailable() -> Response {
     let message = "Catalogue is loading".to_string();
-    Error { status: 503, code: "unavailable", message }.into_response()
+    Refused(Error { status: 503, code: "unavailable", message }).into_response()
 }
 
 async fn prepare(mut request: Request, next: Next) -> Response {
@@ -114,7 +123,7 @@ async fn prepare(mut request: Request, next: Next) -> Response {
     {
         let route = route.as_ref().map(MatchedPath::as_str).unwrap_or_default();
         if let Err(error) = check_fields(route, &fields) {
-            return error.into_response();
+            return Refused(error).into_response();
         }
         let headers = response.headers().clone();
         response = only(&fields, response).await;
@@ -450,7 +459,7 @@ async fn similar(
 async fn recommend(Extension(data): Loaded, Query(given): Given) -> Answer {
     let ids = given.ids()?;
     if ids.len() > MAX_SEEDS {
-        return Err(Error::invalid(format!("ids needs 1-{MAX_SEEDS} values")));
+        return Err(Error::invalid(format!("ids needs 1-{MAX_SEEDS} values")).into());
     }
     results(data.recommend(&ids, given.limited(MAX_SIMILAR)?)?)
 }

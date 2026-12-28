@@ -2,27 +2,27 @@
 // SPDX-License-Identifier: MIT
 
 use crate::about::{About, WEBSITE, is_broken};
-use crate::data::{Change, Edit, FactKind, Kind, Snapshot};
 use crate::edits::{AUTHOR, WORK};
+use crate::{Change, Edit, FactKind, Kind, Snapshot};
 use books::isbn::{isbn_key, isbn10, isbn13};
 use books::search::Query;
 use books::words::tokenize;
 use books::{
     COVERED, Card, Details, Edition as BookEdition, Language, Person, Printing, THEME,
 };
-use serde::{Serialize, Serializer};
+use serde::{Deserialize, Serialize, Serializer};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::ops::RangeInclusive;
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct AuthorRef {
     pub id: u32,
     pub name: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Stats {
     pub readers: u32,
     pub ratings: u32,
@@ -31,7 +31,7 @@ pub struct Stats {
     pub editions: u32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Book {
     pub id: u32,
     pub language: String,
@@ -41,7 +41,7 @@ pub struct Book {
     pub authors: Vec<AuthorRef>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub year: Option<i32>,
-    #[serde(skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "is_false")]
     pub cover: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stats: Option<Stats>,
@@ -1547,7 +1547,9 @@ impl Snapshot {
     fn found_added(&self, query: &str, accepts: impl Fn(&Book) -> bool) -> [Vec<u32>; 2] {
         let wanted = tokenize(query);
         let mut found = [Vec::new(), Vec::new()];
-        let Some((last, others)) = wanted.split_last() else { return found };
+        let Some((last, others)) = wanted.split_last() else {
+            return found;
+        };
         for number in self.edits.new_books() {
             let book = self.added_book(number);
             let title = tokenize(&book.title);

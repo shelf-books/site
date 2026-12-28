@@ -1,7 +1,11 @@
 // Copyright the Shelf contributors
 // SPDX-License-Identifier: MIT
 
-use super::page::{Page, has_compact_script, is_mark};
+use super::page::{Page, has_compact_script};
+use reader::edits::{
+    AUTHOR, DELETED, Detail, EDITION, Edit, MERGED, NO_IMAGE, OTHER, ROLES, RULES,
+    SERIES, Shape, WORK, is_mark, is_written,
+};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use std::ops::RangeInclusive;
@@ -16,186 +20,15 @@ const PAGE_WORDS: [&str; 9] = [
     "page", "pages", "seiten", "páginas", "pagine", "paginas", "pagina", "sidor", "stron",
 ];
 
-#[derive(Clone, Copy, PartialEq)]
-enum Shape {
-    Name,
-    Title,
-    Text,
-    Pages,
-    Year,
-    Date,
-    Language,
-    Audience,
-    Address,
-    Isbn,
-    Format,
-    Number,
-    Yes,
-    Image,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-enum Detail {
-    None,
-    Volume,
-    Language,
-    Site,
-    Role,
-    Author,
-    OneOf(&'static [&'static str]),
-}
-
-struct Rule {
-    kind: &'static str,
-    field: &'static str,
-    shape: Shape,
-    detail: Detail,
-    single: bool,
-}
-
-const RESULTS: Detail = Detail::OneOf(&["won", "shortlisted", "nominated"]);
-const ADAPTATIONS: Detail =
-    Detail::OneOf(&["film", "tv", "play", "opera", "musical", "comic", "game"]);
-
-const fn rule(
-    kind: &'static str,
-    field: &'static str,
-    shape: Shape,
-    detail: Detail,
-    single: bool,
-) -> Rule {
-    Rule { kind, field, shape, detail, single }
-}
-
-const RULES: [Rule; 70] = [
-    rule("work", "title", Shape::Title, Detail::None, true),
-    rule("work", "author", Shape::Name, Detail::Author, false),
-    rule("work", "summary", Shape::Text, Detail::None, true),
-    rule("work", "first_published", Shape::Year, Detail::None, true),
-    rule("work", "series", Shape::Name, Detail::Volume, true),
-    rule("work", "original_title", Shape::Title, Detail::None, true),
-    rule("work", "original_language", Shape::Language, Detail::None, true),
-    rule("work", "title_translation", Shape::Title, Detail::Language, false),
-    rule("work", "translator", Shape::Name, Detail::Language, false),
-    rule("work", "illustrator", Shape::Name, Detail::None, false),
-    rule("work", "contributor", Shape::Name, Detail::Role, false),
-    rule("work", "page_count", Shape::Pages, Detail::None, true),
-    rule("work", "main_character", Shape::Name, Detail::None, false),
-    rule("work", "setting_place", Shape::Name, Detail::None, false),
-    rule("work", "setting_period", Shape::Name, Detail::None, false),
-    rule("work", "tag", Shape::Name, Detail::None, false),
-    rule("work", "theme", Shape::Name, Detail::None, false),
-    rule("work", "form", Shape::Name, Detail::None, true),
-    rule("work", "audience", Shape::Audience, Detail::None, true),
-    rule("work", "award", Shape::Name, RESULTS, false),
-    rule("work", "adaptation", Shape::Title, ADAPTATIONS, false),
-    rule("work", "related_work", Shape::Title, Detail::None, false),
-    rule("work", "link", Shape::Address, Detail::Site, false),
-    rule("work", "cover", Shape::Image, Detail::None, true),
-    rule("work", MERGED, Shape::Number, Detail::None, true),
-    rule("work", "other", Shape::Text, Detail::None, false),
-    rule("author", "name", Shape::Name, Detail::None, true),
-    rule("author", "bio", Shape::Text, Detail::None, true),
-    rule("author", "born", Shape::Date, Detail::None, true),
-    rule("author", "birthplace", Shape::Name, Detail::None, true),
-    rule("author", "died", Shape::Date, Detail::None, true),
-    rule("author", "deathplace", Shape::Name, Detail::None, true),
-    rule("author", "nationality", Shape::Name, Detail::None, false),
-    rule("author", "occupation", Shape::Name, Detail::None, false),
-    rule("author", "education", Shape::Name, Detail::None, false),
-    rule("author", "writing_language", Shape::Language, Detail::None, false),
-    rule("author", "movement", Shape::Name, Detail::None, false),
-    rule("author", "influence", Shape::Name, Detail::None, false),
-    rule("author", "pseudonym", Shape::Name, Detail::None, false),
-    rule("author", "legal_name", Shape::Name, Detail::None, true),
-    rule("author", "award", Shape::Name, RESULTS, false),
-    rule("author", "missing_work", Shape::Title, Detail::None, false),
-    rule("author", "link", Shape::Address, Detail::Site, false),
-    rule("author", "photo", Shape::Image, Detail::None, true),
-    rule("author", MERGED, Shape::Number, Detail::None, true),
-    rule("author", "other", Shape::Text, Detail::None, false),
-    rule(SERIES, "name", Shape::Title, Detail::None, true),
-    rule(SERIES, "summary", Shape::Text, Detail::None, true),
-    rule(EDITION, "isbn", Shape::Isbn, Detail::None, true),
-    rule(EDITION, "year", Shape::Year, Detail::None, true),
-    rule(EDITION, "publisher", Shape::Title, Detail::None, true),
-    rule(EDITION, "format", Shape::Format, Detail::None, true),
-    rule(EDITION, "pages", Shape::Pages, Detail::None, true),
-    rule(EDITION, "language", Shape::Language, Detail::None, true),
-    rule(EDITION, "translator", Shape::Name, Detail::None, true),
-    rule(EDITION, "narrator", Shape::Name, Detail::None, true),
-    rule("new", "title", Shape::Title, Detail::None, true),
-    rule("new", "author", Shape::Name, Detail::None, false),
-    rule("new", "language", Shape::Language, Detail::None, true),
-    rule("new", "first_published", Shape::Year, Detail::None, true),
-    rule("new", "summary", Shape::Text, Detail::None, true),
-    rule("new", "cover", Shape::Image, Detail::None, true),
-    rule("new", "isbn", Shape::Isbn, Detail::None, false),
-    rule("new", "publisher", Shape::Name, Detail::None, false),
-    rule("new", "page_count", Shape::Pages, Detail::None, true),
-    rule("new", "series", Shape::Name, Detail::Volume, true),
-    rule("new", "translator", Shape::Name, Detail::Language, false),
-    rule("new", "original_title", Shape::Title, Detail::None, true),
-    rule("new", "tag", Shape::Name, Detail::None, false),
-    rule("new", DELETED, Shape::Yes, Detail::None, true),
-];
-const WRITTEN: [&str; 5] = ["title", "summary", "cover", "name", "bio"];
-pub const WORK: &str = "work";
-pub const AUTHOR: &str = "author";
-pub const NEW: &str = "new";
-pub const SERIES: &str = "series";
-pub const EDITION: &str = "edition";
-pub const DELETED: &str = "deleted";
-pub const MERGED: &str = "merged_into";
-pub const NO_IMAGE: &str = "none";
-pub const ROLES: [(&str, &str); 6] = [
-    ("editor", "Edited by"),
-    ("narrator", "Narrated by"),
-    ("foreword", "Foreword by"),
-    ("afterword", "Afterword by"),
-    ("cover artist", "Cover by"),
-    ("photographer", "Photographs by"),
-];
 const FORMATS: [&str; 6] =
     ["Hardcover", "Paperback", "Ebook", "Audiobook", "Comic", "Mass market"];
 pub const NEEDED: [&str; 3] = ["title", "author", "language"];
-pub const OTHER: &str = "other";
-
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields, default)]
-pub struct Edit {
-    pub kind: String,
-    pub id: u32,
-    pub field: String,
-    pub value: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub old: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub detail: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub year: Option<i32>,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub language: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub source: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub edition: String,
-}
-
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Check {
     Proven,
     Doubtful,
     Open,
-}
-
-pub fn fields(kind: &str) -> impl Iterator<Item = &'static str> {
-    RULES.iter().filter(move |rule| rule.kind == kind).map(|rule| rule.field)
-}
-
-pub fn is_written(kind: &str, field: &str) -> bool {
-    [WORK, AUTHOR, SERIES].contains(&kind) && WRITTEN.contains(&field)
 }
 
 fn can_be_written(kind: &str, field: &str) -> bool {
@@ -230,17 +63,16 @@ pub fn guide() -> serde_json::Value {
     })
 }
 
-pub fn is_single(kind: &str, field: &str) -> bool {
-    let mut rules = RULES.iter();
-    rules.any(|rule| rule.kind == kind && rule.field == field && rule.single)
+/// Whether an edit of a reader can be right.
+pub trait Checked {
+    fn flaw(&self) -> Option<&'static str>;
+    fn needs_source(&self) -> bool;
+    fn can_be_proven(&self) -> bool;
+    fn is_proven(&self, page: &Page) -> bool;
 }
 
-impl Edit {
-    fn rule(&self) -> Option<&'static Rule> {
-        RULES.iter().find(|rule| rule.kind == self.kind && rule.field == self.field)
-    }
-
-    pub fn flaw(&self) -> Option<&'static str> {
+impl Checked for Edit {
+    fn flaw(&self) -> Option<&'static str> {
         let Some(rule) = self.rule() else { return Some("this field cannot be edited") };
         let is_source = self.source.is_empty() || is_address(&self.source);
         if !is_source {
@@ -316,13 +148,13 @@ impl Edit {
         }
     }
 
-    pub fn needs_source(&self) -> bool {
+    fn needs_source(&self) -> bool {
         let is_own_text = ["summary", "cover", "photo", MERGED, DELETED, OTHER]
             .contains(&self.field.as_str());
         !is_own_text && !self.value.is_empty()
     }
 
-    pub fn can_be_proven(&self) -> bool {
+    fn can_be_proven(&self) -> bool {
         let shape = self.rule().map(|rule| rule.shape);
         let is_known = [WORK, AUTHOR].contains(&self.kind.as_str());
         let shape = shape.filter(|_| is_known && !self.value.is_empty());
@@ -331,7 +163,7 @@ impl Edit {
         shape.is_some_and(|shape| !is_judged.contains(&shape))
     }
 
-    pub fn is_proven(&self, page: &Page) -> bool {
+    fn is_proven(&self, page: &Page) -> bool {
         let Some(rule) = self.rule() else { return false };
         let states_value = match rule.shape {
             Shape::Pages => page.states_near(&self.value, &PAGE_WORDS),
@@ -524,6 +356,7 @@ fn date(text: &str) -> Option<(&str, Option<&str>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use reader::edits::NEW;
     use serde_json::Value;
 
     fn edit(kind: &str, field: &str, value: &str, detail: &str) -> Edit {

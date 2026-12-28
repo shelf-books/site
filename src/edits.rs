@@ -20,11 +20,11 @@ use axum::{
 };
 use guard::Guard;
 pub use guard::hex;
+pub use page::Source;
 use page::{Page, Reader};
-pub use page::{Source, normalized};
-pub use rules::{AUTHOR, EDITION, Edit, MERGED, NEW, NO_IMAGE, SERIES, WORK};
-use rules::{Check, MAX_EDITS, NEEDED, OTHER, is_image, isbn13};
-pub use rules::{ROLES, fields, guide, is_single, is_written};
+pub use reader::edits::*;
+use rules::{Check, MAX_EDITS, NEEDED, is_image, isbn13};
+pub use rules::{Checked, guide};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -39,8 +39,8 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
+pub use store::migrate;
 use store::{Entry, Record, Store, random_hex};
-pub use store::{Overlay, migrate};
 use tokio::{
     sync::{Mutex, Notify, Semaphore},
     task::spawn_blocking,
@@ -485,22 +485,6 @@ fn publish_dump(directory: &Path, temporary: &Path) -> io::Result<()> {
         }
     }
     Ok(())
-}
-
-pub fn date(seconds: u64) -> String {
-    let days = (seconds / 86_400) as i64 + 719_468;
-    let era = days.div_euclid(146_097);
-    let day_of_era = days.rem_euclid(146_097);
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524
-        - day_of_era / 146_096)
-        / 365;
-    let day_of_year =
-        day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = if shifted_month < 10 { shifted_month + 3 } else { shifted_month - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}")
 }
 
 fn delete_old_uploads(directory: &Path) {

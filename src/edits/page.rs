@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 use super::{GRACE, now};
+use reader::edits::normalized;
 use reqwest::{Client, Response, Url, redirect};
 use serde_json::Value;
 use std::time::Duration;
@@ -183,22 +184,6 @@ fn holds(text: &str, value: &str) -> bool {
         true => text.contains(&wanted),
         false => text.contains(&format!(" {wanted} ")),
     }
-}
-
-pub fn is_mark(character: char) -> bool {
-    matches!(character, '\u{300}'..='\u{36f}' | '\u{900}'..='\u{dff}')
-}
-
-pub fn normalized(text: &str) -> String {
-    let mut words = String::with_capacity(text.len());
-    for character in text.chars().filter(|character| !"'’ʼ`".contains(*character)) {
-        if character.is_alphanumeric() || is_mark(character) {
-            words.extend(character.to_lowercase());
-        } else if !words.ends_with(' ') {
-            words.push(' ');
-        }
-    }
-    words.trim().to_string()
 }
 
 fn visible(html: &str) -> String {
