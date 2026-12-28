@@ -4,6 +4,11 @@ What changed for visitors of [shlf.bid](https://shlf.bid) and users of its API. 
 no version numbers: `main` is what runs, so changes are listed by day. Changes that break
 programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days before.
 
+## 2026-12-28
+
+- The start page credits two new sources of the next catalogue: the publications of the
+  Catalan government and the Latvian union catalogue.
+
 ## 2026-12-26
 
 - The start page credits the new sources of the catalogue, with links and licences as in the
