@@ -3,14 +3,10 @@
 
 use super::{
     guard::{hex, random_bytes},
-    page::normalized,
-    rules::is_single,
-    rules::{AUTHOR, Check, DELETED, EDITION, Edit, MERGED, NEW, OTHER, SERIES, WORK},
+    rules::Check,
 };
-use crate::{
-    data::{self, Kind},
-    views::ADDED,
-};
+use crate::{data, views::ADDED};
+use reader::edits::{AUTHOR, EDITION, Edit, NEW, OTHER, Overlay, SERIES, WORK};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -22,7 +18,6 @@ use std::{
 
 pub const LOG: &str = "edits.log.jsonl";
 const FIRST_NEW: u32 = 1000;
-const MAX_MERGES: usize = 8;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -235,10 +230,10 @@ impl Store {
         let changes = self.changes.iter();
         let changes =
             changes.map(|(&(kind, id), &changed)| data::Change { kind, id, changed });
-        Overlay {
-            changes: changes.collect(),
-            ..Overlay::of(self.active().map(|entry| entry.edit.clone()))
-        }
+        let edits = self.active().map(|entry| entry.edit.clone());
+        let mut overlay = Overlay::of(edits);
+        overlay.changes = changes.collect();
+        overlay
     }
 
     pub fn export(&self) -> String {
@@ -267,157 +262,6 @@ fn object(edit: &Edit) -> serde_json::Map<String, Value> {
     match json!(edit) {
         Value::Object(map) => map,
         _ => serde_json::Map::new(),
-    }
-}
-
-type Target = (String, u32);
-type Place = (Target, String, String, String);
-
-#[derive(Default)]
-pub struct Overlay {
-    added: BTreeMap<Target, Vec<Edit>>,
-    removed: HashMap<(Place, String), Edit>,
-    shown: HashMap<(Kind, u32), Vec<data::Edit>>,
-    changes: Vec<data::Change>,
-}
-
-fn target(kind: &str, id: u32) -> Target {
-    (kind.to_string(), id)
-}
-
-fn place(edit: &Edit) -> Place {
-    let target = target(&edit.kind, edit.id);
-    (target, edit.field.clone(), edit.language.clone(), edit.edition.clone())
-}
-
-fn kind(name: &str) -> Option<Kind> {
-    match name {
-        WORK => Some(Kind::Work),
-        AUTHOR => Some(Kind::Author),
-        SERIES => Some(Kind::Series),
-        EDITION => Some(Kind::Edition),
-        NEW => Some(Kind::New),
-        _ => None,
-    }
-}
-
-fn shown(edit: &Edit, removed: bool) -> data::Edit {
-    let detail = if edit.kind == EDITION { &edit.edition } else { &edit.detail };
-    data::Edit {
-        field: edit.field.clone(),
-        value: if removed { edit.old.clone() } else { edit.value.clone() },
-        detail: detail.clone(),
-        year: edit.year,
-        language: edit.language.clone(),
-        removed,
-    }
-}
-
-impl Overlay {
-    pub fn of(edits: impl Iterator<Item = Edit>) -> Overlay {
-        let mut overlay = Overlay::default();
-        for edit in edits.filter(|edit| edit.field != OTHER) {
-            overlay.add(edit);
-        }
-        let added = overlay.added.values().flatten().map(|edit| (edit, false));
-        let removed = overlay.removed.values().map(|edit| (edit, true));
-        for (edit, is_removal) in added.chain(removed) {
-            let Some(kind) = kind(&edit.kind) else { continue };
-            let list = overlay.shown.entry((kind, edit.id)).or_default();
-            list.push(shown(edit, is_removal));
-        }
-        overlay
-    }
-
-    fn add(&mut self, edit: Edit) {
-        let place = place(&edit);
-        if edit.field == DELETED {
-            self.added.remove(&place.0);
-            return;
-        }
-        let old = normalized(&edit.old);
-        let is_single = is_single(&edit.kind, &edit.field);
-        let added = self.added.entry(place.0.clone()).or_default();
-        added.retain(|known| {
-            let is_replaced = is_single || normalized(&known.value) == old;
-            self::place(known) != place || !is_replaced
-        });
-        if !old.is_empty() {
-            self.removed.insert((place.clone(), old), edit.clone());
-        }
-        if !edit.value.is_empty() {
-            self.removed.remove(&(place, normalized(&edit.value)));
-            added.push(edit);
-        }
-    }
-
-    pub fn about(&self, kind: &str, id: u32) -> impl Iterator<Item = &Edit> {
-        self.added.get(&target(kind, id)).into_iter().flatten()
-    }
-
-    pub fn all(&self, kind: &str) -> impl Iterator<Item = &Edit> {
-        let kinds = target(kind, 0)..=target(kind, u32::MAX);
-        self.added.range(kinds).flat_map(|(_, edits)| edits)
-    }
-
-    pub fn text(&self, kind: &str, id: u32, field: &str, language: &str) -> Option<&str> {
-        let mut edits = self.about(kind, id);
-        let found = edits.find(|edit| edit.field == field && edit.language == language);
-        found.map(|edit| edit.value.as_str())
-    }
-
-    pub fn merged(&self, kind: &str, id: u32) -> Option<u32> {
-        let next = |id| self.text(kind, id, MERGED, "")?.parse::<u32>().ok();
-        let mut found = next(id)?;
-        for _ in 0..MAX_MERGES {
-            let Some(further) = next(found) else { return Some(found) };
-            found = further;
-        }
-        None
-    }
-}
-
-impl data::Overlay for Overlay {
-    fn edits(&self, kind: Kind, id: u32) -> &[data::Edit] {
-        self.shown.get(&(kind, id)).map_or(&[], Vec::as_slice)
-    }
-
-    fn merged_into(&self, kind: Kind, id: u32) -> Option<u32> {
-        let name = match kind {
-            Kind::Work => WORK,
-            Kind::Author => AUTHOR,
-            _ => return None,
-        };
-        self.merged(name, id)
-    }
-
-    fn new_books(&self) -> Vec<u32> {
-        let kinds = target(NEW, 0)..=target(NEW, u32::MAX);
-        let books = self.added.range(kinds).rev().filter(|(_, edits)| !edits.is_empty());
-        books.map(|((_, id), _)| *id).collect()
-    }
-
-    fn book_of(&self, isbn: &str) -> Option<u32> {
-        let mut edits = self.all(EDITION);
-        edits.find(|edit| edit.edition == isbn).map(|edit| edit.id)
-    }
-
-    fn volumes(&self) -> Vec<(u32, &data::Edit)> {
-        let works = self.shown.iter().filter(|((kind, _), _)| *kind == Kind::Work);
-        let edits =
-            works.flat_map(|((_, id), edits)| edits.iter().map(move |edit| (*id, edit)));
-        edits.filter(|(_, edit)| edit.field == SERIES && !edit.removed).collect()
-    }
-
-    fn works_with(&self, field: &str) -> Vec<u32> {
-        let is_wanted = |edit: &data::Edit| edit.field == field && !edit.removed;
-        let works = self.shown.iter().filter(|((kind, _), _)| *kind == Kind::Work);
-        let works = works.filter(|(_, edits)| edits.iter().any(is_wanted));
-        works.map(|((_, id), _)| *id).collect()
-    }
-
-    fn changes(&self) -> Vec<data::Change> {
-        self.changes.clone()
     }
 }
 

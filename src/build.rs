@@ -11,9 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const PAGES: [&str; 12] = [
+const PAGES: [&str; 11] = [
     "Cargo.toml",
-    "src/about.rs",
+    "reader/src",
     "src/names",
     "src/openapi.json",
     "src/pages",
@@ -21,7 +21,6 @@ const PAGES: [&str; 12] = [
     "src/sitemap.rs",
     "src/texts",
     "src/texts.rs",
-    "src/views.rs",
     "static",
     "templates",
 ];

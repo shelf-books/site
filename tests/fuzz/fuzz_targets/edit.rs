@@ -4,7 +4,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use site::{Edit, Source};
+use site::{Checked, Edit, Source};
 
 fuzz_target!(|data: &[u8]| {
     let Ok(edit) = serde_json::from_slice::<Edit>(data) else {

@@ -1,7 +1,6 @@
 // Copyright the Shelf contributors
 // SPDX-License-Identifier: MIT
 
-mod about;
 mod api;
 mod catalogue;
 mod covers;
@@ -14,11 +13,11 @@ mod sitemap;
 #[cfg(test)]
 mod tests;
 mod texts;
-mod views;
 
+use reader::views;
 pub use {
     covers::cleaned,
-    edits::{Edit, Source},
+    edits::{Checked, Edit, Source},
 };
 
 use axum::{Router, routing::get};

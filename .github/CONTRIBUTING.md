@@ -42,7 +42,7 @@ The settings are in the [README](../README.md#run).
 | Path | Holds |
 |---|---|
 | `src/data.rs`, `src/catalogue.rs` | Loading the catalogue and the crawl, and swapping in new ones |
-| `src/views.rs`, `src/about.rs` | What is known about a book, author or series, shared by pages and API |
+| `reader/` | What is known about a book, author or series, from the catalogue, the crawl and edits. Pages, API and Shelf for desktop share it |
 | `src/pages/`, `templates/` | The pages, also as markdown |
 | `src/api.rs`, `src/openapi.json` | The API and its description |
 | `src/mcp.rs`, `templates/agents/` | The MCP server and files for agents |
@@ -62,8 +62,8 @@ The settings are in the [README](../README.md#run).
 
    ```sh
    cargo fmt --check
-   cargo clippy --locked --all-targets -- -D warnings
-   cargo test --locked
+   cargo clippy --locked --workspace --all-targets -- -D warnings
+   cargo test --locked -p site -p reader
    ```
 
    For a single test: `cargo test --locked <part of its name>`

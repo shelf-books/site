@@ -1,7 +1,7 @@
 // Copyright the Shelf contributors
 // SPDX-License-Identifier: MIT
 
-use crate::data::Edit;
+use crate::Edit;
 use crate::edits::{AUTHOR, WORK, fields, is_single};
 use facts::{Kind, Row};
 
@@ -250,7 +250,9 @@ fn born_in(row: &Row) -> Option<i32> {
 }
 
 fn is_born_in(row: &Row, wanted: Option<i32>) -> bool {
-    let (Some(year), Some(wanted)) = (born_in(row), wanted) else { return true };
+    let (Some(year), Some(wanted)) = (born_in(row), wanted) else {
+        return true;
+    };
     year == wanted
 }
 
