@@ -280,6 +280,8 @@ struct Row {
     title: String,
     subtitle: String,
     author: String,
+    /// What it has in common with the book of the page.
+    shared: String,
     detail: String,
     rating: String,
     cover: String,
@@ -334,6 +336,7 @@ fn row(snapshot: &Snapshot, number: u32, texts: Texts) -> Row {
         title: card.title.to_string(),
         subtitle: card.subtitle.to_string(),
         author: names.first().copied().unwrap_or_default().to_string(),
+        shared: String::new(),
         detail: joined(&[
             &names.join(", "),
             &year,
