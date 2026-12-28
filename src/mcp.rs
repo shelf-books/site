@@ -93,7 +93,7 @@ struct Get {
 struct List {
     #[schemars(
         description = "author (all books of ids[0]), similar (books like ids[0]), \
-        recommend (for readers of up to 10 ids), random (one book) or language (the \
+        recommend (for readers of up to 10 ids, each with a reason), random (one book) or language (the \
         whole catalogue of filters.language, page by page)"
     )]
     list: String,

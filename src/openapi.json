@@ -729,7 +729,7 @@
           "Works"
         ],
         "summary": "Similar books and recommendations",
-        "description": "Books like one work, or for readers of up to 10. Similar books share weighted tags and are widely read; several lists are merged by reciprocal rank, so books close to several works lead. The given works are left out, and there is one book per author. 404 if none of the ids is known.",
+        "description": "Books like one work, or for readers of up to 10. What few books share counts most, so the list is not simply what everybody reads. Each has a `reason`: the next book of a series, or the tags it shares with one or two of the given works. The given works and more books of their authors are left out, except the next of a series, and there is one book per author. 404 if none of the ids is known.",
         "parameters": [
           {
             "name": "ids",
@@ -757,47 +757,61 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BookList"
+                  "$ref": "#/components/schemas/SuggestedBookList"
                 },
                 "example": {
                   "results": [
                     {
+                      "id": 82537,
+                      "language": "en",
+                      "title": "Harry Potter and the Chamber of Secrets",
                       "authors": [
                         {
-                          "id": 31574,
-                          "name": "C. S. Lewis"
+                          "id": 23919,
+                          "name": "J. K. Rowling"
                         }
                       ],
+                      "year": 1998,
                       "cover": true,
-                      "id": 71042,
-                      "language": "en",
                       "stats": {
-                        "editions": 196,
-                        "rating": 4.05,
-                        "ratings": 115,
-                        "readers": 1083
+                        "readers": 7717,
+                        "ratings": 549,
+                        "rating": 4.2,
+                        "editions": 384
                       },
-                      "title": "The Magician's Nephew",
-                      "year": 1955
+                      "reason": {
+                        "kind": "next",
+                        "series": "Harry Potter",
+                        "after": 82563
+                      }
                     },
                     {
+                      "id": 60115,
+                      "language": "en",
+                      "title": "Witch Week",
                       "authors": [
                         {
-                          "id": 2623461,
-                          "name": "Arthur C. Clarke"
+                          "id": 31384,
+                          "name": "Diana Wynne Jones"
                         }
                       ],
+                      "year": 1982,
                       "cover": true,
-                      "id": 17417,
-                      "language": "en",
                       "stats": {
-                        "editions": 73,
-                        "rating": 4.15,
-                        "ratings": 106,
-                        "readers": 556
+                        "readers": 58,
+                        "ratings": 6,
+                        "rating": 3.65,
+                        "editions": 45
                       },
-                      "title": "Rendezvous with Rama",
-                      "year": 1953
+                      "reason": {
+                        "kind": "alike",
+                        "to": 82563,
+                        "tags": [
+                          "witches",
+                          "school",
+                          "paranormal"
+                        ]
+                      }
                     }
                   ]
                 }
@@ -3196,6 +3210,83 @@
           }
         },
         "description": "Books, best first"
+      },
+      "SuggestedBookList": {
+        "type": "object",
+        "required": [
+          "results"
+        ],
+        "properties": {
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SuggestedBook"
+            },
+            "description": "The books, the best first"
+          }
+        },
+        "description": "Suggested books"
+      },
+      "SuggestedBook": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Book"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/Reason",
+                "description": "Why it is suggested"
+              }
+            }
+          }
+        ],
+        "description": "A suggested book"
+      },
+      "Reason": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "next",
+              "alike",
+              "joins"
+            ],
+            "description": "`next`: the book after `after` in `series`. `alike`: shares `tags` with the work `to`. `joins`: shares the first of `tags` with the first of `both` and the second with the second"
+          },
+          "series": {
+            "type": "string",
+            "description": "Name of the series"
+          },
+          "after": {
+            "type": "integer",
+            "description": "Id of the given work before it"
+          },
+          "to": {
+            "type": "integer",
+            "description": "Id of the given work"
+          },
+          "both": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Ids of two given works"
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Slugs of shared tags, the rarest first. Names are in `/api/v1/tags`"
+          }
+        },
+        "description": "Why a book is suggested"
       },
       "BookBatch": {
         "type": "object",

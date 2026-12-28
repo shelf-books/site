@@ -144,6 +144,7 @@ pub fn book_row(book: Book, texts: Texts) -> Row {
             .first()
             .map(|author| author.name.clone())
             .unwrap_or_default(),
+        shared: String::new(),
         title: book.title,
         subtitle: book.subtitle.unwrap_or_default(),
         rating: rating.map(|rating| format!("★ {rating:.1}")).unwrap_or_default(),

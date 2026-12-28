@@ -3,6 +3,7 @@
 
 use crate::about::{About, WEBSITE, is_broken};
 use crate::edits::{AUTHOR, WORK};
+use crate::recommend::{self, InLanguage, Reading, Reason, State};
 use crate::{Change, Edit, FactKind, Kind, Snapshot};
 use books::isbn::{isbn_key, isbn10, isbn13};
 use books::search::Query;
@@ -12,7 +13,7 @@ use books::{
 };
 use serde::{Deserialize, Serialize, Serializer};
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::hash::{BuildHasher, RandomState};
 use std::ops::RangeInclusive;
 
@@ -47,6 +48,14 @@ pub struct Book {
     pub stats: Option<Stats>,
     #[serde(skip)]
     pub cover_path: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+pub struct Suggested {
+    #[serde(flatten)]
+    pub book: Book,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Reason>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
@@ -470,14 +479,10 @@ const COUNTED: usize = 1 << 15;
 const LAST_YEAR: u16 = COVERED - 1;
 const ALL_YEARS: RangeInclusive<u16> = 0..=LAST_YEAR;
 const FIRST_PUBLISHED: &str = "first_published";
-const SIMILARITY: f32 = 0.85;
 const NON_LATIN: [&str; 14] =
     ["ru", "uk", "bg", "be", "sr", "el", "zh", "ja", "ko", "hi", "te", "ar", "he", "fa"];
 const ENGLISH_WORDS: [&str; 12] =
     ["the", "and", "of", "was", "is", "in", "his", "her", "he", "she", "to", "a"];
-const SHARED_CATEGORIES: [&str; 2] = ["form", "genre"];
-const MIN_SIMILARITY: f32 = 0.2;
-const RANK_DAMPING: f64 = 10.0;
 const FIRST_LIBRARY_NUMBER: u32 = 500_000_000;
 const NO_IMAGE: &str = "none";
 const SERIES_HITS: usize = 20;
@@ -1811,88 +1816,12 @@ impl Snapshot {
         })
     }
 
-    pub fn similar_editions(
-        &self,
-        number: u32,
-        excluded: &[u32],
-        limit: usize,
-    ) -> Vec<u32> {
-        let (edition, card) = self.card(number);
-        let language = &self.books.languages[usize::from(edition.language)];
-        let mut own = [0.0; 256];
-        for &tag in card.tags {
-            own[usize::from(tag)] = language.importance(tag);
-        }
-        let own_norm = own.iter().sum::<f32>().sqrt();
-        let required = SHARED_CATEGORIES.map(|category| {
-            let is_category = |tag: &&u8| {
-                language
-                    .tag(u32::from(**tag))
-                    .is_some_and(|known| known.category == category)
-            };
-            card.tags.iter().filter(is_category).copied().collect::<Vec<u8>>()
-        });
-        let fits = |tags: &[u8]| {
-            let shares = |wanted: &Vec<u8>| wanted.iter().any(|tag| tags.contains(tag));
-            required.iter().all(|wanted| wanted.is_empty() || shares(wanted))
-        };
-        let others = self.books.popular(edition.language).iter();
-        let others = others.filter(|other| other.edition != number && fits(&other.tags));
-        let scored = others.filter_map(|other| {
-            let shared: f32 = other.tags.iter().map(|&tag| own[usize::from(tag)]).sum();
-            let similarity = shared / (own_norm * other.norm).max(f32::EPSILON);
-            let score = SIMILARITY * similarity + (1.0 - SIMILARITY) * other.popularity;
-            (similarity >= MIN_SIMILARITY)
-                .then_some((score.to_bits(), Reverse(other.edition)))
-        });
-        let mut scored: BinaryHeap<(u32, Reverse<u32>)> = scored.collect();
-        let mut authors: HashSet<u32> =
-            card.credits.iter().map(|&credit| self.books.credit_author(credit)).collect();
-        let mut titles = HashSet::from([card.title.to_lowercase()]);
-        let best = std::iter::from_fn(|| scored.pop()).map(|(_, Reverse(other))| other);
-        let fresh = best.filter(|&other| {
-            let edition = self.books.edition(other);
-            let card = self.books.card(edition);
-            let author = card.credits.first();
-            let author =
-                author.map_or(u32::MAX, |&credit| self.books.credit_author(credit));
-            !edition.is_companion()
-                && !excluded.contains(&edition.group)
-                && self.edits.merged_into(Kind::Work, self.id(edition)).is_none()
-                && authors.insert(author)
-                && titles.insert(card.title.to_lowercase())
-        });
-        fresh.take(limit).collect()
-    }
-
-    pub fn recommended_editions(
-        &self,
-        seeds: &[u32],
-        wanted: Option<u8>,
-        limit: usize,
-    ) -> Vec<u32> {
-        let groups: Vec<u32> =
-            seeds.iter().map(|&seed| self.books.edition(seed).group).collect();
-        let mut scores: HashMap<u32, (f64, u32)> = HashMap::new();
-        for &seed in seeds {
-            let similar = self.similar_editions(seed, &groups, limit.saturating_mul(3));
-            for (rank, other) in similar.into_iter().enumerate() {
-                let group = self.books.edition(other).group;
-                let shown =
-                    wanted.and_then(|language| self.books.member(group, language));
-                let entry = scores.entry(group).or_insert((0.0, shown.unwrap_or(other)));
-                entry.0 += 1.0 / (RANK_DAMPING + rank as f64);
-            }
-        }
-        let mut ranked: Vec<(f64, u32)> = scores.into_values().collect();
-        ranked.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        let mut authors = HashSet::new();
-        let fresh = ranked.into_iter().map(|(_, number)| number).filter(|&number| {
-            let credit =
-                self.books.card(self.books.edition(number)).credits.first().copied();
-            authors.insert(credit.map(|credit| self.books.credit_author(credit)))
-        });
-        fresh.take(limit).collect()
+    /// Books in the language of an edition for its readers.
+    pub fn similar(&self, number: u32, limit: usize) -> Vec<recommend::Suggestion> {
+        let edition = self.books.edition(number);
+        let source = InLanguage { snapshot: self, language: edition.language };
+        let reading = Reading { id: self.id(edition), ..Reading::default() };
+        recommend::recommend(&source, &[reading], limit)
     }
 
     pub fn named_authors(&self, found: &[u32], query: &str) -> Vec<(u32, &str)> {
@@ -2124,16 +2053,21 @@ impl Snapshot {
         }
     }
 
-    pub fn recommend(&self, ids: &[u32], options: Options) -> Answer<Vec<Book>> {
+    pub fn recommend(&self, ids: &[u32], options: Options) -> Answer<Vec<Suggested>> {
         let limit = limit(&options, DEFAULT_SIMILAR)?;
-        let language = self.wanted_language(&options)?;
-        let groups = ids.iter().filter_map(|&id| self.current_group(id));
-        let seeds: Vec<u32> =
-            groups.map(|group| self.books.shown(group, language)).collect();
-        if ids.iter().all(|&id| self.current_work(id).is_none()) {
+        let wanted = self.wanted_language(&options)?;
+        let ids: Vec<u32> = ids.iter().filter_map(|&id| self.current_work(id)).collect();
+        if ids.is_empty() {
             return Err(Error::not_found("Work"));
         }
-        Ok(self.list(&self.recommended_editions(&seeds, language, limit)))
+        let Some(group) = ids.iter().find_map(|&id| self.current_group(id)) else {
+            return Ok(Vec::new());
+        };
+        let shown = self.books.edition(self.books.shown(group, wanted));
+        let language = wanted.unwrap_or(shown.language);
+        let read = |&id: &u32| Reading { id, state: State::Read, ..Reading::default() };
+        let readings: Vec<Reading> = ids.iter().map(read).collect();
+        Ok(InLanguage { snapshot: self, language }.suggested(&readings, limit))
     }
 
     pub fn isbn(&self, isbn: &str) -> Answer<IsbnMatch> {

@@ -6,6 +6,9 @@ programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days be
 
 ## 2026-12-28
 
+- "You might also like" and `/api/v1/recommend` find books by what few books share instead of
+  repeating the most read ones, start a series at its first book, and say why each fits: the
+  API in the new field `reason`, the pages by the shared subjects.
 - The start page credits two new sources of the next catalogue: the publications of the
   Catalan government and the Latvian union catalogue.
 

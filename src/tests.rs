@@ -1,6 +1,7 @@
 // Copyright the Shelf contributors
 // SPDX-License-Identifier: MIT
 
+use crate::data::recommend::{InLanguage, Reason, Source};
 use crate::data::{NoEdits, Snapshot};
 use crate::views::{Options, Sort};
 use serde_json::Value;
@@ -803,27 +804,20 @@ async fn search_follows_the_asked_sort() {
 }
 
 #[test]
-fn similar_books_share_form_and_genre() {
+fn similar_books_share_the_tags_they_are_suggested_for() {
     let data = snapshot();
-    let books = &data.books;
-    let shares = |number: u32, other: u32, category: &str| {
-        let language = &books.languages[usize::from(books.edition(number).language)];
-        let tags = |number: u32| -> Vec<u8> {
-            let tags = books.card(books.edition(number)).tags.iter().copied();
-            let is_category = |tag: &u8| {
-                language
-                    .tag(u32::from(*tag))
-                    .is_some_and(|known| known.category == category)
-            };
-            tags.filter(is_category).collect()
-        };
-        let own = tags(number);
-        own.is_empty() || tags(other).iter().any(|tag| own.contains(tag))
-    };
     let mut checked = 0;
-    for number in 0..books.editions().len() as u32 {
-        for other in data.similar_editions(number, &[], 10) {
-            assert!(shares(number, other, "form") && shares(number, other, "genre"));
+    for number in 0..data.books.editions().len() as u32 {
+        let language = data.books.edition(number).language;
+        let source = InLanguage { snapshot: &data, language };
+        let all = source.tags();
+        let has = |id: u32, slug: &String| {
+            source.tags_of(id).iter().any(|&tag| all[tag as usize].0 == slug)
+        };
+        for found in data.similar(number, 10) {
+            let Reason::Alike { to, tags } = found.reason else { panic!("{found:?}") };
+            assert!(found.id != to && !tags.is_empty(), "{to} {tags:?}");
+            assert!(tags.iter().all(|slug| has(found.id, slug) && has(to, slug)));
             checked += 1;
         }
     }

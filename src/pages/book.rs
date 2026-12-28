@@ -4,7 +4,10 @@
 use super::*;
 use crate::{
     covers::{self, Covers},
-    data::Kind,
+    data::{
+        Kind,
+        recommend::{InLanguage, Reason, Suggestion},
+    },
     edits::{NEW, WORK, tag},
     views::{Offer, Options, WorkView, added_number},
 };
@@ -211,7 +214,6 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         let works = snapshot.author_editions(author, Some(edition.language)).into_iter();
         let works = works.filter(|&work| !excluded.contains(&books.edition(work).group));
         let works: Vec<u32> = works.take(SHELF_BOOKS).collect();
-        excluded.extend(works.iter().map(|&work| books.edition(work).group));
         Shown {
             link: format!("/author/{}/{code}", snapshot.author_number(author)),
             name: name.to_string(),
@@ -221,7 +223,7 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
             rows: works.iter().map(|&work| row(snapshot, work, texts)).collect(),
         }
     });
-    let similar = snapshot.similar_editions(number, &excluded, SIMILAR_BOOKS);
+    let similar = similar(snapshot, number, texts);
 
     let links = links(&work);
     let free = links.iter().find(|link| link.text == "Project Gutenberg");
@@ -288,7 +290,7 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
         others: others(&work, texts),
         series,
         more,
-        rows: similar.into_iter().map(|number| row(snapshot, number, texts)).collect(),
+        rows: similar,
         printings: printings(&work, texts),
         links,
         stores: stores(&work.buy),
@@ -298,6 +300,20 @@ fn page(snapshot: &Snapshot, number: u32, work: WorkView) -> Response {
     };
     let (data, crumbs) = (data(&page, &work), crumbs(&page));
     render(BookPage { data, crumbs, ..page })
+}
+
+fn similar(snapshot: &Snapshot, number: u32, texts: Texts) -> Vec<Row> {
+    let language = snapshot.books.edition(number).language;
+    let source = InLanguage { snapshot, language };
+    let similar = snapshot.similar(number, SIMILAR_BOOKS).into_iter();
+    let rows = similar.filter_map(|Suggestion { id, reason }| {
+        let Reason::Alike { tags, .. } = reason else { return None };
+        let shared = tags.iter().filter_map(|slug| snapshot.tag_of(language, slug));
+        let shared: Vec<&str> = shared.map(|tag| tag.label.as_str()).collect();
+        let row = row(snapshot, source.number(id)?, texts);
+        Some(Row { shared: shared.join(", "), ..row })
+    });
+    rows.collect()
 }
 
 fn stats(work: &WorkView, texts: Texts) -> String {

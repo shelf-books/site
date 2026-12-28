@@ -6,6 +6,7 @@
 
 pub mod about;
 pub mod edits;
+pub mod recommend;
 pub mod views;
 
 use books::{Books, Mapping};
