@@ -570,7 +570,7 @@ fn avif(image: &DynamicImage) -> Option<Vec<u8>> {
     let (width, height) = (image.width() as usize, image.height() as usize);
     let encoder = Encoder::new()
         .with_quality(if width <= 200 { 56.0 } else { 50.0 })
-        .with_speed(7)
+        .with_speed(9)
         .with_bit_depth(BitDepth::Eight)
         .with_num_threads(Some(1));
     let pixels = Img::new(image.as_raw().as_rgb(), width, height);
