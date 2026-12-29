@@ -10,8 +10,8 @@ use axum::{
 use std::{collections::HashSet, env, fs, io, path::PathBuf, time::Duration};
 
 const SITE: &str = "https://shlf.bid";
-const ENTRIES_PER_FILE: usize = 15_000;
-const BOOKS_PER_LANGUAGE: usize = 900_000;
+/// Google indexed at most 157,000 of the 15 million pages listed before.
+const BOOKS_PER_LANGUAGE: usize = 5_000;
 const PAGES: [&str; 7] =
     ["/", "/api", "/docs", "/lost-books", "/translate", "/privacy", "/terms"];
 const CACHE: &str = "public, max-age=600, s-maxage=86400";
@@ -88,7 +88,6 @@ pub fn write(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()>
     for language in 0..snapshot.books.languages.len() as u8 {
         let code = snapshot.books.code(language);
         let mut seen = HashSet::new();
-        let mut count = 0;
         let tags = snapshot.books.languages[usize::from(language)].tags.iter();
         let tags = tags.filter(|tag| tag.works > 0);
         let tags = tags.map(|tag| format!("/tag/{}/{code}", tag.slug));
@@ -97,24 +96,17 @@ pub fn write(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()>
                 ["recent", "series", "rated"].map(|list| format!("/books/{list}/{code}")),
             )
             .chain(tags);
-        let mut part: Vec<Entry> =
+        let mut listed_pages: Vec<Entry> =
             lists.map(|link| Entry { link, image: None }).collect();
         let listed = snapshot.books.listed(language).iter().take(BOOKS_PER_LANGUAGE);
-        for &number in listed {
-            for entry in entries(snapshot, number) {
-                if seen.insert(entry.link.clone()) {
-                    part.push(entry);
-                }
-            }
-            if part.len() >= ENTRIES_PER_FILE {
-                names.push(written(&files, code, count, &part)?);
-                count += 1;
-                part.clear();
+        for entry in listed.flat_map(|&number| entries(snapshot, number)) {
+            if seen.insert(entry.link.clone()) {
+                listed_pages.push(entry);
             }
         }
-        if !part.is_empty() {
-            names.push(written(&files, code, count, &part)?);
-        }
+        let name = format!("{code}-0.xml");
+        fs::write(files.join(&name), document("urlset", &listed_pages))?;
+        names.push(name);
     }
 
     let index =
@@ -124,17 +116,6 @@ pub fn write(snapshot: &Snapshot, directory: &std::path::Path) -> io::Result<()>
     let _ = fs::remove_dir_all(directory.join("sitemap"));
     fs::rename(&files, directory.join("sitemap"))?;
     fs::rename(directory.join("sitemap.xml.new"), directory.join("sitemap.xml"))
-}
-
-fn written(
-    files: &std::path::Path,
-    code: &str,
-    count: usize,
-    part: &[Entry],
-) -> io::Result<String> {
-    let name = format!("{code}-{count}.xml");
-    fs::write(files.join(&name), document("urlset", part))?;
-    Ok(name)
 }
 
 fn entries(snapshot: &Snapshot, number: u32) -> Vec<Entry> {
