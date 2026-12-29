@@ -62,6 +62,9 @@ const MIN_GROWTH: f64 = 1.3;
 const MIN_SIDE: u32 = 60;
 const MIN_CONTRAST: f32 = 6.0;
 const OPEN_LIBRARY_AUTHORS: u32 = 1_000_000_000;
+const OPEN_LIBRARY_COVERS: &str = "https://covers.openlibrary.org/b/id/";
+const FIRST_ARCHIVED: u32 = 8_000_000;
+const MEDIUM_WIDTH: u32 = 180;
 
 pub const DNB: u8 = 1;
 pub const DIGAR: u8 = 2;
@@ -201,7 +204,9 @@ pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
     let key = isbn13(cover);
     let open_library = "https://covers.openlibrary.org/b";
     let catalogue = match source {
-        OPEN_LIBRARY => vec![format!("{open_library}/id/{cover}-L.jpg"), archived(cover)],
+        OPEN_LIBRARY => {
+            vec![format!("{OPEN_LIBRARY_COVERS}{cover}-L.jpg"), archived(cover)]
+        }
         DNB => vec![format!("https://portal.dnb.de/opac/mvb/cover?isbn={key}")],
         DIGAR => vec![format!("https://www.digar.ee/arhiiv/nlib-digar:{cover}?thumb=1")],
         ISBN => {
@@ -218,7 +223,7 @@ pub fn sources(cover: u32, source: u8, isbns: &[String]) -> Vec<Vec<String>> {
 }
 
 fn archived(id: u32) -> String {
-    let path = if id < 8_000_000 {
+    let path = if id < FIRST_ARCHIVED {
         let item = format!("olcovers{}", id / 10_000);
         format!("{item}/{item}-L.zip/{id}-L.jpg")
     } else {
@@ -361,7 +366,7 @@ impl Covers {
         let place = timeout(MAX_WAIT, self.places.acquire()).await;
         let _place = place.map_err(|_| Failure::Unavailable)?;
 
-        let sizes = match self.download(sources, shape).await {
+        let sizes = match self.download(sources, shape, widths).await {
             Ok(image) => encoded(image, shape, widths, self.file(first, "avif")).await,
             Err(failure) => Err(failure),
         };
@@ -382,9 +387,10 @@ impl Covers {
         &self,
         sources: Vec<Vec<String>>,
         shape: Shape,
+        widths: Widths,
     ) -> Result<DynamicImage, Failure> {
         for mut group in sources {
-            group.sort_by_key(|address| is_limited(address));
+            group.sort_by_key(|address| (is_limited(address), !is_archived(address)));
             let mut failure = Failure::Missing;
             for address in group {
                 if is_limited(&address) && !may_ask_limited() {
@@ -393,6 +399,7 @@ impl Covers {
                         other => other,
                     });
                 }
+                let address = medium(&address, widths).unwrap_or(address);
                 match fetch_twice(&self.client, &address, shape).await {
                     Err(Failure::Missing) => {}
                     Err(other) => failure = other,
@@ -410,6 +417,20 @@ impl Covers {
 /// Open Library allows 100 requests by ISBN in 5 minutes, then refuses all others too.
 fn is_limited(address: &str) -> bool {
     address.contains("/b/isbn/")
+}
+
+/// Open Library only redirects to the archive for its newer covers.
+fn is_archived(address: &str) -> bool {
+    address.contains("/l_covers_")
+}
+
+/// Open Library has only the medium size of its older covers itself, the archive with the
+/// large ones takes seconds.
+fn medium(address: &str, widths: Widths) -> Option<String> {
+    let id = address.strip_prefix(OPEN_LIBRARY_COVERS)?.strip_suffix("-L.jpg")?;
+    let is_old = id.parse::<u32>().ok()? < FIRST_ARCHIVED;
+    let is_wide_enough = *widths.last()? <= MEDIUM_WIDTH;
+    (is_old && is_wide_enough).then(|| format!("{OPEN_LIBRARY_COVERS}{id}-M.jpg"))
 }
 
 fn may_ask_limited() -> bool {
@@ -772,6 +793,19 @@ pub mod tests {
     }
 
     #[test]
+    fn small_sizes_of_old_covers_avoid_the_archive() {
+        let old = "https://covers.openlibrary.org/b/id/7999999-L.jpg";
+        let new = "https://covers.openlibrary.org/b/id/8000000-L.jpg";
+        let by_isbn = "https://covers.openlibrary.org/b/isbn/9780140328721-L.jpg";
+        let smaller = "https://covers.openlibrary.org/b/id/7999999-M.jpg";
+        assert_eq!(medium(old, &[160]).as_deref(), Some(smaller));
+        assert_eq!(medium(old, &BOOK_WIDTHS), None);
+        assert_eq!(medium(new, &[160]), None);
+        assert_eq!(medium(by_isbn, &[160]), None);
+        assert!(is_archived(&archived(8_000_000)) && !is_archived(&archived(7_999_999)));
+    }
+
+    #[test]
     fn images_fill_their_place_without_growing() {
         let size = |width, height, shape, wanted| {
             let image = DynamicImage::ImageRgb8(gradient(width, height));
@@ -857,7 +891,7 @@ pub mod tests {
         let width = async |chosen: [&str; 2]| {
             let chosen = chosen.map(|name| format!("{address}/{name}")).to_vec();
             let sources = vec![chosen, vec![format!("{address}/other")]];
-            covers.download(sources, Shape::Book).await.map(|image| image.width())
+            covers.download(sources, Shape::Book, &[320]).await.map(|image| image.width())
         };
         assert!(matches!(width(["chosen", "missing"]).await, Ok(200)));
         assert!(matches!(width(["down", "chosen"]).await, Ok(200)));
@@ -877,7 +911,10 @@ pub mod tests {
         let covers = Covers::new(scratch("limited"));
         let width = async |chosen: [&str; 2]| {
             let chosen = chosen.map(|name| format!("{address}/{name}")).to_vec();
-            covers.download(vec![chosen], Shape::Book).await.map(|image| image.width())
+            covers
+                .download(vec![chosen], Shape::Book, &[320])
+                .await
+                .map(|image| image.width())
         };
         assert!(matches!(width(["b/isbn/both", "other"]).await, Ok(200)));
         assert_eq!(LIMITED.available_permits(), LIMITED_COVERS);
