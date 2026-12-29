@@ -4,6 +4,10 @@ What changed for visitors of [shlf.bid](https://shlf.bid) and users of its API. 
 no version numbers: `main` is what runs, so changes are listed by day. Changes that break
 programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days before.
 
+## 2026-12-29
+
+- The terms name an uptime goal of 99.9%, before 99%.
+
 ## 2026-12-28
 
 - "You might also like" and `/api/v1/recommend` find books by what few books share instead of
