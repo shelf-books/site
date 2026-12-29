@@ -200,18 +200,19 @@ existing log.
 ### Covers and purging
 
 Covers and author photos are fetched, trimmed and encoded to AVIF on the first request,
-kept on disk and served as immutable (`src/covers.rs`). The cover the
-catalogue chose always wins. Covers of other editions are only asked for if it does not
-exist, not if its source is down. Every size is made at once from the same picture, and
-sizes that would hardly differ share one file. At most two images are encoded and
-two decoded at once. A cover that takes longer than 8 seconds is answered with 503 and
-`Retry-After`, finished in the background and asked for once more by the page
-(`static/covers.js`). The covers of the 20,000 most read books of every language are
-prepared ahead, about one per second. Sources without a cover are asked again after 30 days,
-failing ones after 15 minutes. Each hour the site checks the disk: once less than 17% is free, it
-removes the least recently requested images until 20% is. The access time of a file is its last
-request, set by the site itself, so the disk should be mounted with `noatime`. Accepted images replace those of the catalogue for an hour at the browser
-and a week at Cloudflare.
+kept on disk and served as immutable (`src/covers.rs`). The cover the catalogue chose
+always wins. Covers of other editions are only asked for if it does not exist, not if
+its source is down. Only the requested size is made, as hardly anybody asks for a second
+one. At most two images are encoded and two decoded at once. A cover that takes longer
+than 8 seconds is answered with 503 and `Retry-After`, finished in the background and
+asked for once more by the page (`static/covers.js`). The covers of the 2,000 most read
+books of every language are prepared ahead in all sizes, about one per second. Sizes
+that would hardly differ share one file. Sources without a cover are asked again after
+30 days, failing ones after 15 minutes. Each hour the site checks the disk: once less
+than 17% is free, it removes the least recently requested images until 20% is. The
+access time of a file is its last request, set by the site itself, so the disk should be
+mounted with `noatime`. Accepted images replace those of the catalogue for an hour at
+the browser and a week at Cloudflare.
 
 `src/purge.rs` purges Cloudflare by cache tag, never everything: `shlf-catalogue` when a new
 catalogue is served or the code, templates or assets that make the pages changed
