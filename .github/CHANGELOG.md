@@ -4,6 +4,12 @@ What changed for visitors of [shlf.bid](https://shlf.bid) and users of its API. 
 no version numbers: `main` is what runs, so changes are listed by day. Changes that break
 programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days before.
 
+## 2026-12-30
+
+- The start page credits the new sources of the next catalogue: the libraries of Piedmont and
+  of Montreal, the books printed in Hong Kong, Crossref and Melinda, the union catalogue of
+  Finland.
+
 ## 2026-12-29
 
 - The terms name an uptime goal of 99.9%, before 99%.
