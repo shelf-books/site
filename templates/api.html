@@ -16,6 +16,7 @@
 <a href=#endpoints>{{ texts.get("api_endpoints") }}</a><div><a href=#search>{{ texts.get("search") }}</a><a href=#books>{{ texts.get("books") }}</a><a href=#isbn>{{ texts.get("detail_isbn") }}</a><a href=#series>{{ texts.get("detail_series") }}</a><a href=#authors>{{ texts.get("author") }}</a><a href=#catalogue>{{ texts.get("catalogue") }}</a><a href=#covers>{{ texts.get("api_covers") }}</a></div>
 <a href=#errors>{{ texts.get("api_errors_and_caching") }}</a>
 <a href=#clients>{{ texts.get("api_official_clients") }}</a>
+<a href=#apps>{{ texts.get("api_apps_using_shelf") }}</a>
 <a href=#mcp>{{ texts.get("api_mcp_server") }}</a>
 <a href=#downloads>{{ texts.get("api_downloads") }}</a>
 <a href=#compared>{{ texts.get("api_compared_with_other_book_apis") }}</a>
@@ -200,6 +201,13 @@ books = Bookinfo.search("dune", tag: "science-fiction", year_to: 1970)</code></p
 </div>
 <h3>{{ texts.get("api_your_language_is_missing") }}</h3>
 <p>{{ texts.get("api_if_you_write_a_client") }} <a href="https://github.com/shelf-books/bookinfo/issues/new?title=New%20client">{{ texts.get("api_open_an_issue") }}</a></p>
+<h2 id=apps>{{ texts.get("api_apps_using_shelf") }}</h2>
+<div class=scroll><table class=stacked>
+<tr><th scope=row><a href=https://unshelved.c0up.com/>Unshelved</a><td>{{ texts.get("api_app_unshelved") }}</tr>
+<tr><th scope=row><a href=https://www.midoka.app/>Midoka</a><td>{{ texts.get("api_app_midoka") }}</tr>
+<tr><th scope=row><a href=https://github.com/pernambucopirate/Folio>Folio</a><td>{{ texts.get("api_app_folio") }}</tr>
+</table></div>
+<p>{{ texts.get("api_if_your_app_uses_shelf") }} <a href="https://github.com/shelf-books/site/issues/new?title=New%20app">{{ texts.get("api_open_an_issue") }}</a></p>
 <h2 id=mcp>{{ texts.get("api_mcp_server") }}</h2>
 <p>{{ texts.get("api_mcp_intro") }}</p>
 <figure class=code><figcaption>URL</figcaption><pre><code>https://shlf.bid/mcp</code></pre></figure>
