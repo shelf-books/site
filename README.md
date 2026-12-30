@@ -49,6 +49,18 @@ The API is described at [shlf.bid/api](https://shlf.bid/api), with every request
 
 [![Run in Postman](https://run.pstmn.io/button.svg)](https://god.gw.postman.com/run-collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551%26entityType%3Dcollection%26workspaceId%3D8bf4b341-2878-4e2b-8e35-98ef9a6a3bb6)
 
+### Apps using Shelf
+
+| App | What it is |
+| --- | --- |
+| [Unshelved](https://unshelved.c0up.com/) | A free reading tracker for iPhone and iPad |
+| [Midoka](https://www.midoka.app/) | An anime, manga and figurine tracker for iPhone, iPad and the web |
+| [Folio](https://github.com/pernambucopirate/Folio) | A free, open-source reading tracker for Android |
+
+Does your app or website use Shelf?
+[Open an issue](https://github.com/shelf-books/site/issues/new?title=New%20app)
+with a link to it, so it can be listed here and on [shlf.bid/api](https://shlf.bid/api#apps).
+
 ## Agents
 
 `/mcp` is an MCP server (streamable HTTP, no sessions, no login). Its reading tools build an

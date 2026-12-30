@@ -59,6 +59,7 @@
   "api_free_with_quota": "Free with quota",
   "api_guide": "Guide",
   "api_if_you_write_a_client": "If you write a client for another language, open an issue with a link to it, so it can be added as an official client and documented here.",
+  "api_if_your_app_uses_shelf": "If your app or website uses Shelf, open an issue with a link to it, so it can be listed here.",
   "api_install": "Install",
   "api_is_the_book_api_really": "Is the book API really free?",
   "api_languages": "Languages",
