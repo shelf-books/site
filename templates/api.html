@@ -142,8 +142,11 @@ for (const { title, year, authors } of results) {
 <h3 id=covers>{{ texts.get("api_covers") }}</h3>
 <p>{{ texts.get("api_note_covers") }}</p>
 <a class=call href=/docs#/Covers/getCover><code><b>GET</b> /book/{id}/{language}/{160,320,640}.avif</code><span>{{ texts.get("api_book_cover") }}</span></a>
+<a class=call href=/docs#/Covers/getIsbnCover><code><b>GET</b> /api/v1/isbn/{isbn}/cover?width=320</code><span>{{ texts.get("api_cover_of_an_isbn") }}</span></a>
 <a class=call href=/docs#/Covers/getPhoto><code><b>GET</b> /author/{id}/{96,192}.avif</code><span>{{ texts.get("api_author_photo") }}</span></a>
-{% let operations = crate::pages::reference::operations("getCover getPhoto") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_book_cover") }}</figcaption><pre><code>&lt;img src="https://shlf.bid/book/82563/en/320.avif" width="320"
+{% let operations = crate::pages::reference::operations("getCover getIsbnCover getPhoto") %}{% include "operations.html" %}<figure class=code><figcaption>{{ texts.get("api_book_cover") }}</figcaption><pre><code>&lt;img src="https://shlf.bid/book/82563/en/320.avif" width="320"
+     alt="Harry Potter and the Philosopher's Stone" loading="lazy"&gt;
+&lt;img src="https://shlf.bid/api/v1/isbn/9780747532699/cover" width="320"
      alt="Harry Potter and the Philosopher's Stone" loading="lazy"&gt;</code></pre></figure>
 <h2 id=errors>{{ texts.get("api_errors_and_caching") }}</h2>
 <p>{{ texts.get("api_errors") }}</p>

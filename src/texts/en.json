@@ -34,6 +34,7 @@
   "api_closed_to_new_developers_since": "Closed to new developers since 2020",
   "api_compared_with_other_book_apis": "Compared with other book APIs",
   "api_cover_if_the_book_has": "Cover, if the book has one",
+  "api_cover_of_an_isbn": "Redirects to the cover of the book with an ISBN, also usable as an image address",
   "api_covers": "Covers",
   "api_download_files": "The whole catalogue, the facts from book websites and the edits of readers",
   "api_downloads": "Downloads and files for AI assistants",
