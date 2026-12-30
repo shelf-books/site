@@ -309,3 +309,12 @@ async fn markdown_keeps_what_the_pages_say() {
         assert!(!page.contains("<a ") && !page.contains("&#10;"), "{address}");
     }
 }
+
+#[test]
+fn a_surname_links_to_its_most_read_author() {
+    let snapshot = snapshot();
+    let link = |name: &str| author::author_link(&snapshot, name);
+    assert!(link("Frank Herbert").is_some());
+    assert_eq!(link("Herbert"), link("Frank Herbert"));
+    assert_eq!(link("Herbart"), None);
+}

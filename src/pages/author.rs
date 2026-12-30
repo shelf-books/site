@@ -205,8 +205,21 @@ fn details(snapshot: &Snapshot, view: &AuthorView, texts: Texts) -> Vec<Detail> 
     found.chain([influences]).filter(|detail| !detail.items.is_empty()).collect()
 }
 
-fn author_link(snapshot: &Snapshot, name: &str) -> Option<String> {
-    let index = snapshot.books.author_of_name(name)?;
+/// Libraries list a few books under a bare `Nietzsche`, who is not the one people mean.
+fn author_index(snapshot: &Snapshot, name: &str) -> Option<u32> {
+    if name.contains(char::is_whitespace) {
+        return snapshot.books.author_of_name(name);
+    }
+    let options = Options { limit: Some(1), ..Options::default() };
+    let found =
+        snapshot.search_authors(name, options).ok()?.results.into_iter().next()?;
+    let mut words = found.name.split(|letter: char| !letter.is_alphanumeric());
+    let is_named = words.any(|word| word.to_lowercase() == name.to_lowercase());
+    is_named.then(|| snapshot.books.author_of_number(found.id)).flatten()
+}
+
+pub(super) fn author_link(snapshot: &Snapshot, name: &str) -> Option<String> {
+    let index = author_index(snapshot, name)?;
     let language = snapshot.books.author_languages(index).next()?;
     let code = snapshot.books.code(language);
     Some(format!("/author/{}/{code}", snapshot.author_number(index)))
