@@ -13,6 +13,7 @@ https://shlf.bid/mcp instead.
 | Which book is meant | `GET /api/v1/search?q={words}`, optional `language=de` |
 | Everything about a book | `GET /api/v1/works/{id}` |
 | The book with an ISBN | `GET /api/v1/isbn/{isbn}` |
+| The cover of the book with an ISBN | `GET /api/v1/isbn/{isbn}/cover`, optional `width=640` |
 | Whether ISBNs are valid, and their other form | `GET /api/v1/isbn?isbns={isbn},{isbn}` |
 | The book with an id of another site | `GET /api/v1/works?record=ol:OL893414W` |
 | All editions, page by page | `GET /api/v1/works/{id}/editions`, optional `language=de` |

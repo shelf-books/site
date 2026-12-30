@@ -1840,6 +1840,85 @@
         }
       }
     },
+    "/api/v1/isbn/{isbn}/cover": {
+      "get": {
+        "operationId": "getIsbnCover",
+        "tags": [
+          "Covers"
+        ],
+        "summary": "Cover by ISBN",
+        "description": "Redirects to the cover of the book an ISBN-10 or ISBN-13 belongs to, so it works as the `src` of an image. It is the cover the catalogue shows for the book, not always that of this very edition.",
+        "parameters": [
+          {
+            "name": "isbn",
+            "in": "path",
+            "required": true,
+            "description": "ISBN-10 or ISBN-13, hyphens allowed",
+            "schema": {
+              "type": "string"
+            },
+            "example": "9780747532699"
+          },
+          {
+            "name": "width",
+            "in": "query",
+            "required": false,
+            "description": "Width to ask for. The image can be a few pixels wider or narrower",
+            "schema": {
+              "enum": [
+                160,
+                320,
+                640
+              ],
+              "default": 320
+            },
+            "example": 320
+          }
+        ],
+        "responses": {
+          "307": {
+            "description": "The address of the AVIF image is in `Location`",
+            "headers": {
+              "Location": {
+                "description": "Address of the cover",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "/book/82563/en/320.avif"
+              },
+              "Cache-Control": {
+                "$ref": "#/components/headers/Cache-Control"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/invalid"
+          },
+          "404": {
+            "description": "`not_found`: the ISBN is not in the catalogue or its book has no cover",
+            "content": {
+              "application/json": {
+                "example": {
+                  "error": {
+                    "code": "not_found",
+                    "message": "Cover not found"
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/limited"
+          },
+          "503": {
+            "$ref": "#/components/responses/unavailable"
+          }
+        }
+      }
+    },
     "/book/{id}/{language}/{width}.avif": {
       "get": {
         "operationId": "getCover",

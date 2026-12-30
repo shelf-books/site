@@ -144,6 +144,8 @@ async fn invalid_parameters_are_named() {
         ),
         ("recommend?ids=1,2,3,4,5,6,7,8,9,10,11", "ids needs 1-10 values"),
         ("isbn/123", "not a valid ISBN"),
+        ("isbn/123/cover", "not a valid ISBN"),
+        ("isbn/9780747532699/cover?width=200", "width must be one of 160, 320, 640"),
         (
             "search?sort=bad",
             "sort must be one of popular, year, newest, title, rating, random",
@@ -172,6 +174,7 @@ async fn invalid_parameters_are_named() {
         "tags/fantasy",
         "isbn/9780747532699/check",
         "isbn/9780306406157",
+        "isbn/9780306406157/cover",
     ] {
         let answer = get(&format!("/api/v1/{address}")).await;
         assert_eq!(answer.status, 404, "{address}");
@@ -359,7 +362,10 @@ async fn answers_match_the_published_specification() {
     let spec: Value = serde_json::from_str(crate::api::OPENAPI).unwrap();
     let mut documented: Vec<&String> =
         spec["paths"].as_object().unwrap().keys().collect();
-    documented.retain(|path| path.starts_with("/api/"));
+    documented.retain(|path| {
+        path.starts_with("/api/")
+            && spec["paths"][path]["get"]["responses"]["200"].is_object()
+    });
     for (path, address) in [
         ("/api/v1/search", "search?q=harry"),
         ("/api/v1/search", "search?tag=fantasy&limit=1"),
@@ -892,6 +898,20 @@ async fn isbns_are_checked_and_converted() {
         (&known["isbn"], &known["isbn10"]),
         (&"9780747532699".into(), &"0747532699".into())
     );
+}
+
+#[tokio::test]
+async fn an_isbn_leads_to_the_cover_of_its_book() {
+    let book = get("/api/v1/isbn/9780747532699").await.json()["book"].clone();
+    let (id, language) = (&book["id"], book["language"].as_str().expect("language"));
+    for (address, width) in
+        [("9780747532699/cover", 320), ("0-7475-3269-9/cover?width=640", 640)]
+    {
+        let answer = get(&format!("/api/v1/isbn/{address}")).await;
+        assert_eq!(answer.status, 307, "{address}");
+        let wanted = format!("/book/{id}/{language}/{width}.avif");
+        assert_eq!(answer.headers["location"], wanted.as_str());
+    }
 }
 
 #[tokio::test]

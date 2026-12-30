@@ -14,7 +14,7 @@ use axum::{
     extract::{MatchedPath, Path, Query, RawQuery, Request},
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::get,
 };
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,7 @@ const MAX_SUGGESTIONS: u32 = 20;
 const DEFAULT_LIMIT: u32 = 20;
 const MAX_IDS: usize = 100;
 const MAX_SEEDS: usize = 10;
+const COVER_WIDTHS: [&str; 3] = ["160", "320", "640"];
 const PAGE_CACHE: &str = "public, max-age=3600, s-maxage=604800, \
     stale-while-revalidate=604800, stale-if-error=2592000";
 const API_CACHE: &str = "public, max-age=3600, s-maxage=3600, \
@@ -65,6 +66,7 @@ pub fn router() -> Router {
         .route("/series/{id}", get(series))
         .route("/isbn", get(isbns))
         .route("/isbn/{isbn}", get(isbn))
+        .route("/isbn/{isbn}/cover", get(isbn_cover))
         .route("/languages", get(languages))
         .route("/tags", get(tags))
         .route("/changes", get(changes))
@@ -265,6 +267,7 @@ pub struct Parameters {
     sort: Option<String>,
     ids: Option<String>,
     isbns: Option<String>,
+    width: Option<String>,
     site: Option<String>,
     kind: Option<String>,
     id: Option<String>,
@@ -523,6 +526,24 @@ async fn series(
 
 async fn isbn(Extension(data): Loaded, Path(isbn): Path<String>) -> Answer {
     body(data.isbn(&isbn)?)
+}
+
+async fn isbn_cover(
+    Extension(data): Loaded,
+    Path(isbn): Path<String>,
+    Query(given): Given,
+) -> Answer {
+    let width = given.width.as_deref().unwrap_or("320");
+    if !COVER_WIDTHS.contains(&width) {
+        let allowed = COVER_WIDTHS.join(", ");
+        return Err(Error::invalid(format!("width must be one of {allowed}")).into());
+    }
+    let book = data.isbn(&isbn)?.book;
+    if !book.cover {
+        return Err(Error::not_found("Cover").into());
+    }
+    let address = format!("/book/{}/{}/{width}.avif", book.id, book.language);
+    Ok(Redirect::temporary(&address).into_response())
 }
 
 async fn isbns(Extension(data): Loaded, Query(given): Given) -> Answer {

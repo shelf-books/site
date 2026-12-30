@@ -27,6 +27,8 @@ https://shlf.bid/index.md for the start page, or send `Accept: text/markdown`.
   lists what each site states, with its id, address and how many sites agree;
   `GET /api/v1/facts?site=goodreads&id={site id}` finds the catalogue entry;
   `GET /api/v1/facts/suspects` lists entries whose facts look wrong
+- Covers: `GET /api/v1/isbn/{isbn}/cover?width=320` redirects to the cover of the book with an
+  ISBN, in the widths 160, 320 and 640
 - Every request takes `fields=title,authors.name` to answer only with those fields
 - [Instructions for agents](https://shlf.bid/.well-known/agent-skills/book-lookup/SKILL.md):
   which request answers which question, and how to read the answer
