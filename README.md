@@ -47,6 +47,9 @@ The API is described at [shlf.bid/api](https://shlf.bid/api), with every request
 [shlf.bid/docs](https://shlf.bid/docs) and as a Postman collection, also to import as
 [postman.json](https://github.com/shelf-books/bookinfo/blob/main/postman.json).
 
+[`openapi.json`](https://shlf.bid/openapi.json) describes every request and field in the
+OpenAPI 3.1 format, to generate a client or give to an AI assistant.
+
 [![Run in Postman](https://run.pstmn.io/button.svg)](https://god.gw.postman.com/run-collection/60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551?action=collection%2Ffork&source=rip_markdown&collection-url=entityId%3D60993900-5a48c6de-ba6e-4e22-9f15-0bbbeb5e1551%26entityType%3Dcollection%26workspaceId%3D8bf4b341-2878-4e2b-8e35-98ef9a6a3bb6)
 
 ### Apps using Shelf
