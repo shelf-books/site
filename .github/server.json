@@ -3,7 +3,7 @@
   "name": "bid.shlf/books",
   "title": "Shelf book catalogue",
   "description": "Search 20,400,000 books, authors and series in 33 languages: ISBNs, editions, reading order",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "websiteUrl": "https://shlf.bid/",
   "icons": [
     {
