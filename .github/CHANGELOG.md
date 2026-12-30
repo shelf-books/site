@@ -9,8 +9,8 @@ programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days be
 - The start page credits the new sources of the next catalogue: the libraries of Piedmont and
   of Montreal, the books printed in Hong Kong, Crossref and Melinda, the union catalogue of
   Finland.
-- The API page lists apps that use the API, starting with the reading tracker
-  [Unshelved](https://unshelved.c0up.com/).
+- The API page lists apps that use Shelf: [Unshelved](https://unshelved.c0up.com/),
+  [Midoka](https://www.midoka.app/) and [Folio](https://github.com/pernambucopirate/Folio).
 
 ## 2026-12-29
 
