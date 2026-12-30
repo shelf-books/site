@@ -471,7 +471,7 @@ impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         let tools = ServerCapabilities::builder().enable_tools().build();
         ServerConfig::new(tools)
-            .with_server_info(Implementation::new("shlf.bid", "1.1.0"))
+            .with_server_info(Implementation::new("shlf.bid", "1.1.1"))
             .with_instructions(Texts::default().sized(INSTRUCTIONS))
     }
 }
