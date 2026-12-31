@@ -4,6 +4,13 @@ What changed for visitors of [shlf.bid](https://shlf.bid) and users of its API. 
 no version numbers: `main` is what runs, so changes are listed by day. Changes that break
 programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days before.
 
+## 2026-12-31
+
+- Editions show the page counts of the catalogue, from its next release on. Before, only
+  those that book websites state.
+- The API description no longer says that every Open Library id works: `record` finds the
+  works and authors the catalogue lists.
+
 ## 2026-12-30
 
 - Influences named only by a surname link to the person meant: `Nietzsche` on the page of

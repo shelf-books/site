@@ -8,7 +8,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
-books = { git = "https://github.com/shelf-books/catalogue", rev = "7ab8f4d" }
+books = { git = "https://github.com/shelf-books/catalogue", rev = "a766196" }
 facts = { git = "https://github.com/shelf-books/crawler", rev = "d69548b" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
