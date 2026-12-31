@@ -242,3 +242,5 @@ Bugs and ideas go to the [issues](https://github.com/shelf-books/site/issues). H
 test and send changes is in [CONTRIBUTING.md](.github/CONTRIBUTING.md), how to report a
 vulnerability in [SECURITY.md](.github/SECURITY.md), and what changed in
 [CHANGELOG.md](.github/CHANGELOG.md).
+
+The code is mirrored daily on [Codeberg](https://codeberg.org/shelf-books/site).
