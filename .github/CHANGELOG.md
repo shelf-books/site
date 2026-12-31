@@ -8,6 +8,8 @@ programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days be
 
 - Editions show the page counts of the catalogue, from its next release on. Before, only
   those that book websites state.
+- Books without a page count of their own show the usual one of their printed editions, on
+  their page, for search engines and as `pages` in the API.
 - The API description no longer says that every Open Library id works: `record` finds the
   works and authors the catalogue lists.
 
