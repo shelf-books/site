@@ -4,7 +4,8 @@
 [![mcptry](https://mcptry.com/badge/bid.shlf/books)](https://mcptry.com/servers/bid.shlf/books)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/18790/badge)](https://www.bestpractices.dev/projects/18790)
 
-shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/android), in one Rust binary.
+shlf.bid: the book pages and API of [Shelf](https://github.com/shelf-books/android), one of the
+largest open book catalogues, in one Rust binary.
 
 <p align="center">
 <picture>

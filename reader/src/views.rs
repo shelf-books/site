@@ -963,6 +963,7 @@ fn printing(printing: Printing, code: &str) -> Edition {
             currency: price.currency.to_string(),
         }),
         cover: (printing.cover > 0).then_some(printing.cover),
+        pages: (printing.pages > 0).then_some(printing.pages),
         identifier: filled(printing.identifier),
         ..Edition::default()
     }
@@ -2748,6 +2749,14 @@ mod tests {
         assert_eq!(known, ["Mara Sund", "S. M."]);
         let known = aliases("M. J. Sund", "Mara Sund", &[], &["O. Vell"]);
         assert_eq!(known, ["O. Vell (pseudonym)"]);
+    }
+
+    #[test]
+    fn page_counts_of_the_catalogue_reach_the_edition() {
+        let printed =
+            |pages| Printing { pages, ..Printing::read(&mut books::Cursor(&[])) };
+        let pages = [0, 217].map(|pages| printing(printed(pages), "en").pages);
+        assert_eq!(pages, [None, Some(217)]);
     }
 
     #[test]
