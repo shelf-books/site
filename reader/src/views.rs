@@ -969,6 +969,16 @@ fn printing(printing: Printing, code: &str) -> Edition {
     }
 }
 
+/// The median, as single records can have wrong counts.
+fn usual_pages(editions: &[Edition]) -> Option<u32> {
+    let is_audio =
+        |edition: &&Edition| edition.formats.iter().any(|format| format == "audiobook");
+    let printed = editions.iter().filter(|edition| !is_audio(edition));
+    let mut pages: Vec<u32> = printed.filter_map(|edition| edition.pages).collect();
+    pages.sort_unstable();
+    pages.get(pages.len() / 2).copied()
+}
+
 const FORMAT_WORDS: [(&str, &[&str]); 5] = [
     ("audiobook", &["audio", "audiobook", "audible"]),
     ("ebook", &["ebook", "kindle", "epub"]),
@@ -2423,6 +2433,7 @@ impl Snapshot {
             self.is_own_isbn(id, isbn)
         });
         let editions = self.editions(id, printings);
+        let pages = count("page_count").or_else(|| usual_pages(&editions));
         Ok(WorkView {
             book,
             languages: members.collect(),
@@ -2444,7 +2455,7 @@ impl Snapshot {
             editions,
             form: owned(about.value("form")),
             audience: owned(about.value("audience")),
-            pages: count("page_count"),
+            pages,
             words: count("word_count"),
             narration: owned(about.value("narration")),
             pace: owned(about.value("pace")),
@@ -2757,6 +2768,24 @@ mod tests {
             |pages| Printing { pages, ..Printing::read(&mut books::Cursor(&[])) };
         let pages = [0, 217].map(|pages| printing(printed(pages), "en").pages);
         assert_eq!(pages, [None, Some(217)]);
+    }
+
+    #[test]
+    fn a_book_has_the_usual_page_count_of_its_printed_editions() {
+        let edition = |pages, format: &str| Edition {
+            pages,
+            formats: vec![format.into()],
+            ..Edition::default()
+        };
+        let mut editions = vec![
+            edition(Some(9000), "paperback"),
+            edition(None, "paperback"),
+            edition(Some(210), "hardcover"),
+            edition(Some(217), "paperback"),
+        ];
+        assert_eq!(usual_pages(&editions), Some(217));
+        editions = vec![edition(Some(8), "audiobook"), edition(None, "ebook")];
+        assert_eq!(usual_pages(&editions), None);
     }
 
     #[test]
