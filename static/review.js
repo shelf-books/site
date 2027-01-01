@@ -180,11 +180,9 @@ const settle = async (chosen, isTaken) => {
   } catch (error) {
     for (const { row } of chosen) row.classList.remove('busy');
     toast(error.message);
-    return;
   }
-  changes = changes.filter((change) => !chosen.includes(change) || change.flaw);
+  await load(next);
   if (!changes.length) celebrate();
-  show(next);
 };
 
 const visible = () => changes.filter(FILTERS[wanted]);
@@ -338,13 +336,20 @@ const recentRow = ({ batch, index, kind, id, field, value, old, about }) => {
   return element('li', {}, link, ` · ${field.replaceAll('_', ' ')}: ${(value || `removed ${old}`).slice(0, 90)} `, undo);
 };
 
-const load = async () => {
+const nameOf = ({ batch, index }) => `${batch} ${index}`;
+
+/** What the server still has waiting. Known changes keep their flaws and new values. */
+const load = async (next) => {
   const { waiting, recent } = await ask('/edits/queue');
-  changes = waiting.flatMap(({ batch, editor, note, added, edits, about, checks, places }) =>
-    edits.map((edit, at) => ({ batch, editor, note, added, edit, about: about[at], check: checks[at], index: places[at] })),
+  const known = new Map(changes.map((change) => [nameOf(change), change]));
+  const listed = waiting.flatMap(({ edits, about, checks, places, ...sent }) =>
+    edits.map((edit, at) => ({
+      ...sent, edit, about: about[at], check: checks[at], index: places[at],
+    })),
   );
+  changes = listed.map((change) => known.get(nameOf(change)) ?? change);
   recentBox.replaceChildren(element('summary', {}, 'Recently accepted'), element('ul', {}, ...recent.map(recentRow)));
-  show();
+  show(next);
 };
 
 addEventListener('keydown', (event) => {

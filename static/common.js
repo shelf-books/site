@@ -61,13 +61,17 @@ const textHash = (text) => hash(new TextEncoder().encode(text));
 
 const solved = (work, bits) =>
   new Promise((resolve, reject) => {
-    const worker = new Worker('/assets/pow.js');
-    worker.onerror = reject;
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      resolve(data);
+    const step = Math.min(navigator.hardwareConcurrency || 1, 8);
+    const workers = Array.from({ length: step }, () => new Worker('/assets/pow.js'));
+    const finish = (settle) => (result) => {
+      for (const worker of workers) worker.terminate();
+      settle(result);
     };
-    worker.postMessage({ work, bits });
+    for (const [start, worker] of workers.entries()) {
+      worker.onerror = finish(reject);
+      worker.onmessage = finish(({ data }) => resolve(data));
+      worker.postMessage({ work, bits, start, step });
+    }
   });
 
 const puzzle = async (text) => {

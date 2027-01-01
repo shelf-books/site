@@ -224,10 +224,10 @@ const thank = (count, links, again) => {
   if (key) setTimeout(() => links.slice(0, 3).map((link) => fetch(link, { cache: 'reload' })), 7000);
 };
 
-const remember = (page, name, edits, rows = []) => {
+const remember = (page, name, edits, rows = [], batch) => {
   const titled = edits.map((edit, index) => {
     const { label, preview } = rows[index] ?? {};
-    return { ...edit, label: label ?? edit.field, preview };
+    return { ...edit, label: label ?? edit.field, preview, batch, index };
   });
   own.add({ page, name, edits: titled });
 };
@@ -475,12 +475,12 @@ const submit = async (found, page, name, note, status) => {
   if (!found.length) throw new Error(say('Nothing is changed yet.'));
   const edits = found.map(([, edit]) => edit);
   try {
-    const { links } = await sendBatch(edits, note);
+    const { links, batch } = await sendBatch(edits, note);
     const rows = found.map(([row]) => ({
       label: row.isbn ? say('Edition %s', row.isbn) : (row.closest('.field')?.querySelector('h3')?.textContent.replace(' *', '') ?? say('Duplicate')),
       preview: row.querySelector('[name=value]')?.dataset.preview,
     }));
-    remember(page || links?.[0] || '/edit', name, edits, rows);
+    remember(page || links?.[0] || '/edit', name, edits, rows, batch);
     thank(edits.length, page ? [page] : (links ?? []), () => open(''));
   } catch (error) {
     if (!error.errors) throw error;

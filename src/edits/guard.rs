@@ -132,9 +132,12 @@ impl Guard {
         mac.chain_update(text)
     }
 
-    pub fn challenge(&self, network: &str) -> (String, u32) {
+    pub fn challenge(&self, network: &str, is_trusted: bool) -> (String, u32) {
         let batches = self.counts().batches.get(network).copied().unwrap_or(0);
-        let bits = (BITS + batches / BATCHES_PER_BIT).min(MAX_BITS);
+        let bits = match is_trusted {
+            true => 0,
+            false => (BITS + batches / BATCHES_PER_BIT).min(MAX_BITS),
+        };
         let nonce = hex(&random_bytes()[..16]);
         let text = format!("{nonce}.{}.{bits}", now() + TOKEN_SECONDS);
         let signature = self.signature(&format!("{text}.{network}")).finalize();
@@ -269,10 +272,14 @@ mod tests {
         assert!((0..READS_PER_NETWORK).all(|_| guard.may_read("a", 1)));
         assert!(!guard.may_read("a", 1) && guard.may_read("b", 1));
 
-        assert_eq!(guard.challenge("a").1, BITS);
+        assert_eq!(guard.challenge("a", false).1, BITS);
+        assert_eq!(guard.challenge("a", true).1, 0, "the key needs no puzzle");
         assert!((0..BATCHES_PER_NETWORK).all(|_| guard.may_suggest("a")));
         assert!(!guard.may_suggest("a") && guard.may_suggest("b"));
-        assert_eq!(guard.challenge("a").1, BITS + BATCHES_PER_NETWORK / BATCHES_PER_BIT);
+        assert_eq!(
+            guard.challenge("a", false).1,
+            BITS + BATCHES_PER_NETWORK / BATCHES_PER_BIT
+        );
         let others =
             (0..BATCHES_PER_HOUR).filter(|other| guard.may_suggest(&other.to_string()));
         assert_eq!(others.count() as u32, BATCHES_PER_HOUR - BATCHES_PER_NETWORK - 1);
