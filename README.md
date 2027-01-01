@@ -110,7 +110,8 @@ with the key it is on the pages at once.
 | `GET /i/{name}/{width}.avif` | Accepted images, kept forever |
 
 Spam has no readers, since nothing unchecked is public. Every batch and image needs a
-SHA-256 puzzle signed for one network (/24 or /48), which gets harder with use. Requests
+SHA-256 puzzle signed for one network (/24 or /48), which gets harder with use and is
+trivial with the key. Requests
 must come from the page itself. Networks and everyone have daily and hourly limits, and so
 does the queue. Fields have fixed forms, texts hold no links or markup, and changes must
 change something. Images are decoded and encoded anew. Values with a source at Wikipedia

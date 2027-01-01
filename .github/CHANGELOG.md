@@ -4,6 +4,14 @@ What changed for visitors of [shlf.bid](https://shlf.bid) and users of its API. 
 no version numbers: `main` is what runs, so changes are listed by day. Changes that break
 programs are announced in the [terms](https://shlf.bid/terms#promise) 90 days before.
 
+## 2027-01-01
+
+- Sending changes is faster: the check of the browser uses several processor cores, and
+  sources are looked up at the same time, for at most 5 seconds.
+- "Your suggestions" on a page no longer lists changes that were decided, also those to
+  editions and those the reviewer reworded or rejected.
+- The review page shows what was just accepted, and decided changes leave it.
+
 ## 2026-12-31
 
 - Editions show the page counts of the catalogue, from its next release on. Before, only

@@ -59,11 +59,11 @@ const put = (block, text) => {
 };
 
 /** Finds a number after the 64 letters of `work` whose hash starts with `bits` zeros. */
-const solve = (work, bits) => {
+const solve = ({ work, bits, start, step }) => {
   const first = new Uint32Array(16);
   put(first, work);
   const middle = compress(START, first);
-  for (let counter = 0; ; counter++) {
+  for (let counter = start; ; counter += step) {
     const text = `:${counter}`;
     const block = new Uint32Array(16);
     put(block, `${text}\x80`);
@@ -72,4 +72,4 @@ const solve = (work, bits) => {
   }
 };
 
-self.onmessage = ({ data: { work, bits } }) => self.postMessage(solve(work, bits));
+self.onmessage = ({ data }) => self.postMessage(solve(data));

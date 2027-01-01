@@ -44,7 +44,7 @@ use store::{Entry, Record, Store, random_hex};
 use tokio::{
     sync::{Mutex, Notify, Semaphore},
     task::spawn_blocking,
-    time::{MissedTickBehavior, interval},
+    time::{MissedTickBehavior, interval, timeout},
 };
 use translations::Translations;
 
@@ -56,7 +56,7 @@ const MANIFEST: &str = "manifest.json";
 const EXPORT_FORMAT: u32 = 1;
 const GRACE: Duration = Duration::from_secs(7 * 86_400);
 const READERS: usize = 4;
-const MAX_READ: usize = 3;
+const MAX_READING: Duration = Duration::from_secs(5);
 const MAX_BODY: usize = 60 << 10;
 const MAX_NOTE: usize = 500;
 const MAX_WAITING: usize = 5000;
@@ -630,7 +630,7 @@ async fn schema() -> Response {
 async fn challenge(State(edits): Site, headers: HeaderMap) -> Response {
     match edits.network(&headers) {
         Ok(network) => {
-            let (token, bits) = edits.guard.challenge(&network);
+            let (token, bits) = edits.guard.challenge(&network, edits.has_key(&headers));
             answer(StatusCode::OK, json!({ "token": token, "bits": bits }))
         }
         Err(refusal) => refusal,
@@ -1282,19 +1282,24 @@ async fn checks(edits: &Edits, view: &View, network: &str, batch: &[Edit]) -> Ve
     let judged = batch.iter().filter(|edit| edit.can_be_proven());
     let addresses: BTreeSet<&str> = judged.map(|edit| edit.source.as_str()).collect();
     let sources = addresses.into_iter();
-    let sources = sources.filter_map(|address| Some((address, Source::parse(address)?)));
-    let mut pages: HashMap<&str, Option<Page>> = HashMap::new();
-    for (address, source) in sources.take(MAX_READ) {
-        let Ok(_place) = edits.places.try_acquire() else { break };
+    let sources: Vec<(&str, Source)> =
+        sources.filter_map(|address| Some((address, Source::parse(address)?))).collect();
+    let read = async |at: usize| {
+        let (address, source) = sources.get(at)?;
+        let _place = edits.places.try_acquire().ok()?;
         if !edits.guard.may_read(network, 1) {
-            break;
+            return None;
         }
-        pages.insert(address, edits.reader.read(&source).await);
-    }
+        let page = timeout(MAX_READING, edits.reader.read(source)).await.ok()??;
+        Some((*address, page))
+    };
+    let (first, second, third) = tokio::join!(read(0), read(1), read(2));
+    let pages: HashMap<&str, Page> =
+        [first, second, third].into_iter().flatten().collect();
     let check = |edit: &Edit| {
         let page = pages.get(edit.source.as_str()).filter(|_| edit.can_be_proven());
         let target = view.target(&edit.kind, edit.id);
-        let (Some(Some(page)), Some(target)) = (page, target) else { return Check::Open };
+        let (Some(page), Some(target)) = (page, target) else { return Check::Open };
         match is_about(page, &target) && edit.is_proven(page) {
             true => Check::Proven,
             false => Check::Doubtful,
